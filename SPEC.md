@@ -184,7 +184,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 **tag.html**：`tag`: str；`posts`: 同 index；`pagination`（`base_url` 为 `/tag/<tag>`，`page_urls` 已含正确路径）；`page_title`: `"标签：<tag>"`
 **search.html**：`query`: str（截断到 80 字）；`posts`: list[dict]（最多 50 条，无分页，额外带 `snippet`）；`total`: int
 **archive.html**：`groups`: list[`{year:int, count:int, months: list[{month:int, count:int, posts: list[{slug,title,published_at}]}]}`]（年份降序、月份降序、组内时间降序）
-**about.html**：`about_md`: str（`site.about_md` 去掉开头重复的 `# H1` 后传入，避免和页面标题各出一个 h1）；`post_count`: int；`tag_count`: int。站名与作者信息仍从 `site.*` 取。
+**about.html**：`about_md`: str（`site.about_md` 去掉开头与「关于」重复的那行 `# H1` 后传入；层级本身由渲染层的 `_normalize_headings` 收敛，`utils.strip_leading_h1()` 只管去重标题文字）；`post_count`: int；`tag_count`: int。站名与作者信息仍从 `site.*` 取。
 
 > index/tag 的文章卡片统一展示：日期、标题（链接）、摘要、标签、"约 X 分钟"。
 > 空状态用 `.empty` 组件，如"还没有文章"。
@@ -592,8 +592,33 @@ def _split_tags(raw: str | None) -> list[str]
 2. `markdown.Markdown(...).convert()`：跑一遍扩展；
 3. `_add_lazy_images()`：给 `<img>` 补 `loading="lazy"`、`decoding="async"`；
 4. `_render_math_blocks()`：占位符与 arithmatex 的行内标记 → MathML；
-5. `_add_heading_anchors()`：h2/h3 末尾追加 `<a class="header-anchor" href="#id">#</a>`；
-6. `_fix_tasklist_a11y()`：任务列表复选框补 `aria-label="已完成|未完成"`。
+5. `_flatten_nested_anchors()`：拆掉嵌套 `<a>`（只留最内层标签，外层文字照留）；
+6. `_normalize_headings()`：标题层级归一化（正文只留 h2–h4、不跳级、id 唯一）；
+7. `_add_heading_anchors()`：h2/h3/h4 末尾追加 `<a class="header-anchor" href="#id">#</a>`；
+8. `_fix_tasklist_a11y()`：任务列表复选框补 `aria-label="已完成|未完成"`；
+9. `_wrap_tables()`：表格外面包一层可横向滚动的 `role="region"` 容器。
+
+#### 标题层级归一化（`_normalize_headings`）
+
+作者在 Markdown 里用 `#` 写小节是常事，而页面的 `<h1>` 已经被模板拿去放文章标题了。这里统一收敛，不靠作者自觉：
+
+| 规则 | 处理 | 为什么 |
+|---|---|---|
+| 正文 h1 | 降级成 h2 | 一页只能有一个 `<h1>`（文章标题），否则 TOC 与屏幕阅读器的标题大纲全乱 |
+| 最深 h4 | h5/h6 压回 h4 | 正文样式（`.prose h2/h3/h4`）与目录都只到 h4，更深的层级没有样式也没有目录位置 |
+| 不许跳级 | 层级 `min(层级, 上一层+1)` | h2 后直接写 h4 会让 axe 的 `heading-order` 报错，屏幕阅读器跳跃读标题 |
+| 首个标题 | 一律 h2 | 正文从 h2 起步，与文章标题的 h1 相接 |
+| 锚点 id | 有 id 保留，重复的后加 `-2`，没有的按标题文字补 | TOC 点击靠 `#id` 跳转，重复 id 会让「点第二处跳到第一处」 |
+
+归一化只改标题标签本身：`_protected_spans()` 先圈出 `<pre>/<code>/<script>/<style>/<textarea>` 区间，代码块里手写的 `<h1>` 样例保持原样；函数对已归一化的输入再跑一遍输出逐字节不变（幂等），同一次渲染里 `_add_heading_anchors` 之后不会再动 id。
+
+#### 嵌套锚点扁平化（`_flatten_nested_anchors`）
+
+`md_in_html` 会把内联 HTML 原样放行，于是 `[<a>X</a>](同 URL)` 这类写法能产出 `<a href="…"><a href="…">X</a></a>`：外层 `<a>` 里没有文字，浏览器把它算成一个 0 宽、可聚焦、`textContent` 为空的链接，标题的可访问名还会重复成「X X」。
+
+处理方式：用 `html.parser` 走一遍，遇到「`<a>` 里再开 `<a>`」就记住所有外层开始标签的位置，最后从后往前按偏移量删掉这些标签——**只删标签、不删内容**，于是内层链接与外层文字都留着；标签原文取自 `get_starttag_text()`，所以属性里带 `>` 也不会算错边界。孤立的 `</a>`（作者多敲了一个）一并清掉。
+
+不受影响的情形：单个 `<a>`、`<a>` 里包 `<img>`、`<a>` 里包 `<code>`——它们没有嵌套，`html.parser` 连一个 span 都不会产生。
 
 扩展清单（`EXTENSIONS` + `EXTENSION_CONFIGS`）：
 
@@ -609,7 +634,7 @@ def _split_tags(raw: str | None) -> list[str]
 | pymdownx.superfences + highlight | 围栏代码 | `<div class="language-x highlight"><pre>`（Pygments 服务端着色） |
 | pymdownx.tilde / caret / mark | `~~删除~~`、`~下~`、`^上^`、`^^下划线^^`、`==高亮==` | `<del>/<sub>/<sup>/<ins>/<mark>` |
 | pymdownx.arithmatex | 识别行内公式 | 仅作为识别层，输出由 `markdown_math` 换成 MathML |
-| toc | 标题 id | 自定义 `slugify`：保留中文，空格转 `-` |
+| toc | 标题 id | 自定义 `slugify`：保留中文，空格转 `-`；`toc_depth="2-4"`，h2–h4 都进目录（最终层级由 `_normalize_headings` 决定） |
 
 `nl2br` 是刻意保留的：单换行即换行，符合中文写作习惯；要严格 CommonMark 语义就从 `EXTENSIONS` 里删掉它。
 
@@ -659,7 +684,7 @@ latex2mathml==3.81.1        # 新增
 ### 15.6 验收命令
 
 ```bash
-.venv/bin/python scripts/check_markdown.py                 # 渲染断言 79 项
+.venv/bin/python scripts/check_markdown.py                 # 渲染断言 112 项
 .venv/bin/python scripts/verify_site.py --base <站点>       # 全站 55 项（含第 6 节渲染检查）
 BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 项
 ```
@@ -740,4 +765,4 @@ curl -sI http://<站点>/og/<slug>.png                     # HEAD 也 200
 .venv/bin/python scripts/check_og.py    # 折行禁则 + 页脚域名 + 真图，60 项（缺 Pillow 时退出码 2 跳过）
 ```
 
-再加上 §12 的五套脚本：`check_markdown.py` 81 项、`check_tokens.py` 34 对、`check_time.py` 40 项、`verify_site.py` 55 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 33 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。
+再加上 §12 的五套脚本：`check_markdown.py` 112 项、`check_tokens.py` 34 对、`check_time.py` 40 项、`verify_site.py` 55 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 33 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。

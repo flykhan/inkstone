@@ -21,6 +21,7 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from html.parser import HTMLParser
 
 import markdown
 from markupsafe import Markup
@@ -79,7 +80,9 @@ EXTENSION_CONFIGS = {
         "auto_title": False,
     },
     "pymdownx.tasklist": {"custom_checkbox": True, "clickable_checkbox": False},
-    "toc": {"permalink": False, "anchorlink": False, "toc_depth": "2-3", "slugify": _slugify},
+    # toc_depth 到 4：h4 小节也要有 id（目录要列出 h4），更深的层级由
+    # _normalize_headings 提前压到 h4，所以这里写 2-4 就够。
+    "toc": {"permalink": False, "anchorlink": False, "toc_depth": "2-4", "slugify": _slugify},
     "footnotes": {
         "BACKLINK_TEXT": "↩",
         "BACKLINK_TITLE": "回到正文第 %d 条引用",
@@ -96,8 +99,34 @@ _DECODING_ATTR_RE = re.compile(r"\s+decoding\s*=", re.IGNORECASE)
 _MATH_INLINE_RE = re.compile(r'<span class="arithmatex">\\\((.+?)\\\)</span>', re.S)
 _MATH_BLOCK_RE = re.compile(r'<div class="arithmatex">\\\[(.+?)\\\]</div>', re.S)
 
-# 给 h2/h3 追加可点击的锚点链接（保持标题文本本身不变）。
-_HEADING_RE = re.compile(r"<h([23]) id=\"([^\"]+)\">(.+?)</h\1>", re.S)
+# 给 h2/h3/h4 追加可点击的锚点链接（保持标题文本本身不变）。
+# 属性段单独捕获：归一化之后标题可能带 class 之类的额外属性，不能只认 id。
+_HEADING_RE = re.compile(r"<h([234])\b([^<>]*)>(.*?)</h\1>", re.S | re.I)
+
+# 正文标题的层级上限。CSS（`app/static/style.css` 的 `.prose h2/h3/h4`）与
+# 前端目录（`app/static/app.js` 的 `#article-body h2/h3/h4`）都只做到 h4，
+# 更深的层级既没有排版也没有目录条目，所以 h5/h6 一律提到 h4。
+MAX_BODY_HEADING = 4
+# 模板已经在页面上放了 <h1>（`post.html` 的 `.article__title`），
+# 正文标题的最低层级是 h2；正文里的 h1 全部降级。
+BODY_TOP_HEADING = 2
+
+# 正文标题归一化：整块匹配 <hN …>…</hN>，属性段不许出现 <>，正文里不会再嵌标题。
+_HEADING_BLOCK_RE = re.compile(
+    r"<h(?P<level>[1-6])(?P<attrs>(?:\s[^<>]*)?)>(?P<inner>.*?)</h(?P=level)\s*>",
+    re.S | re.I,
+)
+_ID_ATTR_RE = re.compile(r"""\bid\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+# 这些容器里的内容不是正文排版对象（代码、脚本），标题归一化必须整体跳过，
+# 否则作者在 <pre> 里贴的 HTML 片段会被改。
+_PROTECTED_BLOCK_RE = re.compile(
+    r"<(pre|code|script|style|textarea)\b[^>]*>.*?</\1\s*>", re.S | re.I
+)
+
+# 目录里不显示渲染器自己加的 # 锚点，算标题文本时也要先摘掉。
+_HEADER_ANCHOR_RE = re.compile(r'<a\b[^>]*class="[^"]*header-anchor[^"]*"[^>]*>.*?</a>', re.S | re.I)
+_TAG_RE = re.compile(r"<[^>]+>")
 
 
 # 块级公式：$$ … $$ 或 \[ … \]
@@ -323,21 +352,217 @@ def _render_math_blocks(html_text: str, blocks: list[str]) -> str:
 
 
 def _add_heading_anchors(html_text: str) -> str:
-    """给 h2/h3 末尾加一个 # 锚点链接，悬停可见，点击复制本节地址。"""
+    """给 h2/h3/h4 末尾加一个 # 锚点链接，悬停可见，点击复制本节地址。
+
+    id 由 `_normalize_headings` 保证存在且唯一，这里只负责追加锚点，
+    所以取不到 id 的标题（理论上不会出现）直接跳过，不生成半截 href。
+    """
 
     def _repl(match: re.Match) -> str:
-        level, anchor_id, inner = match.groups()
+        level, attrs, inner = match.groups()
+        found = _ID_ATTR_RE.search(attrs or "")
+        anchor_id = (found.group(1) or found.group(2) or "") if found else ""
         # 已经有锚点链接（例如作者手写的）就不重复添加。
-        if "header-anchor" in inner:
+        if not anchor_id or "header-anchor" in inner:
             return match.group(0)
         return (
-            f'<h{level} id="{anchor_id}">{inner}'
+            f"<h{level}{attrs}>{inner}"
             f'<a class="header-anchor" href="#{anchor_id}" '
             f'aria-label="复制本节链接" title="复制本节链接">#</a>'
             f"</h{level}>"
         )
 
     return _HEADING_RE.sub(_repl, html_text)
+
+
+def _protected_spans(html_text: str) -> list[tuple[int, int]]:
+    """返回代码/脚本容器的字符区间，标题归一化要跳过这些位置。"""
+    return [match.span() for match in _PROTECTED_BLOCK_RE.finditer(html_text)]
+
+
+def _heading_text(fragment: str) -> str:
+    """标题 HTML → 纯文本：去掉标签、摘掉渲染器自己加的 # 锚点、还原实体。"""
+    fragment = _HEADER_ANCHOR_RE.sub("", fragment)
+    return html.unescape(_TAG_RE.sub("", fragment)).strip()
+
+
+def _unique_id(base: str, used: set[str]) -> str:
+    """在 used 里取一个没被占用的 id；占用时依次尝试 base-2、base-3…"""
+    stem = base or "section"
+    candidate = stem
+    index = 2
+    while candidate in used:
+        candidate = f"{stem}-{index}"
+        index += 1
+    used.add(candidate)
+    return candidate
+
+
+def _normalize_headings(html_text: str) -> str:
+    """正文标题层级归一化：只允许 h2–h4，且不许跳级。
+
+    为什么要做：作者习惯在 Markdown 里用 `#` 写小节，于是正文冒出好几个
+    `<h1>`（模板已经给了一个文章标题的 h1，目录选择器又只认 h2/h3），
+    结果整页 5 个 h1、目录直接为空。渲染层统一收口比让作者逐篇改可靠。
+
+    规则（按文档顺序一趟扫完，逐条都有断言在 `scripts/check_markdown.py`）：
+
+    1. 正文里没有 h1：模板的 `.article__title` 是页面上唯一的 h1，正文 h1 降为 h2；
+    2. 不跳级：某标题的层级最多比前一个标题深一层（前一个按「模板 h1」起算），
+       所以 h2 后面直接写 h4 会收敛成 h3；
+    3. 层级夹在 [2, 4]：h5/h6 提到 h4（CSS 与目录都只到 h4）。
+
+    每个 h2–h4 都保证有唯一 id：本来有 id 的原样保留（同一 id 只留第一个，
+    后面的改名为 `id-2`），没有 id 的按标题文本 `_slugify` 生成。
+    归一化幂等——对已归一化的输出再跑一遍不会有任何改动。
+    """
+    if not re.search(r"<h[1-6]\b", html_text, re.I):
+        return html_text
+
+    protected = _protected_spans(html_text)
+    # 文档里所有已占用的 id：手写锚点、脚注、代码块外层容器等都算。
+    used_ids = {
+        match.group(1) or match.group(2) or ""
+        for match in _ID_ATTR_RE.finditer(html_text)
+    }
+    kept_ids: set[str] = set()
+    # 起点是 1：模板的 <h1> 已经在文档里，正文标题不能比它深超过一层。
+    previous_level = 1
+
+    def _repl(match: re.Match) -> str:
+        nonlocal previous_level
+        if any(start <= match.start() < end for start, end in protected):
+            return match.group(0)
+
+        level = int(match.group("level"))
+        # 先按「不跳级」压平，再夹到 [2, 4]，顺序不能反：
+        # 反过来的话 h6 → 4 会被判成「从 1 跳到 4」，再压一次才落到 2，
+        # 语义就变成「深标题反而变浅」，读者看层级关系会断。
+        level = min(level, previous_level + 1)
+        level = min(max(level, BODY_TOP_HEADING), MAX_BODY_HEADING)
+        previous_level = level
+
+        attrs = match.group("attrs") or ""
+        inner = match.group("inner")
+        found = _ID_ATTR_RE.search(attrs)
+        if found:
+            current = found.group(1) or found.group(2) or ""
+            if current in kept_ids:
+                # 同一 id 出现两次（作者用 attr_list 手写、或 h1 降级后撞车）：
+                # 后面那个改名，前面的保持不动——已有锚点链接仍然可用。
+                new_id = _unique_id(current, used_ids)
+                quote = '"' if found.group(1) is not None else "'"
+                attrs = (
+                    attrs[: found.start()]
+                    + f"id={quote}{new_id}{quote}"
+                    + attrs[found.end():]
+                )
+            else:
+                new_id = current
+        else:
+            # 降级/提升过的标题可能没有 id（toc 扩展只给 toc_depth 内的标题发 id），
+            # 这里按正文文本补一个，规则与 toc 的 slugify 完全一致。
+            new_id = _unique_id(_slugify(_heading_text(inner)), used_ids)
+            attrs = f'{attrs.rstrip()} id="{new_id}"'
+        kept_ids.add(new_id)
+        return f"<h{level}{attrs}>{inner}</h{level}>"
+
+    return _HEADING_BLOCK_RE.sub(_repl, html_text)
+
+
+class _AnchorNestingParser(HTMLParser):
+    """找出嵌套的 <a>，记录要删掉的标签位置。
+
+    用 HTMLParser 而不是正则：标签属性里允许出现 `>`（`<a title="a>b">`），
+    正则切标签会在这里切错，把属性值当成标签边界。
+    """
+
+    def __init__(self, source: str) -> None:
+        # convert_charrefs=False：只做结构分析，不碰文本，实体保持原样。
+        super().__init__(convert_charrefs=False)
+        self._source = source
+        # getpos() 给的是 (行号, 列)，换算成绝对偏移才能回原文切片。
+        self._line_starts = [0]
+        for line in source.splitlines(keepends=True):
+            self._line_starts.append(self._line_starts[-1] + len(line))
+        self._stack: list[dict] = []
+        self.nodes: list[dict] = []
+        self.stray_ends: list[tuple[int, int]] = []
+        self.max_depth = 0
+
+    def _offset(self) -> int:
+        line, column = self.getpos()
+        index = line - 1
+        if 0 <= index < len(self._line_starts):
+            return self._line_starts[index] + column
+        return len(self._source)
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag != "a":
+            return
+        raw = self.get_starttag_text() or "<a>"
+        start = self._offset()
+        node = {"start": start, "start_end": start + len(raw), "end": None, "drop": False}
+        if self._stack:
+            # 已经有一层未闭合的 <a>：它以及更外层的祖先都得摘掉标签，
+            # 只留最内层（否则三层嵌套摘掉最外层还剩两层）。
+            for ancestor in self._stack:
+                ancestor["drop"] = True
+        self._stack.append(node)
+        self.nodes.append(node)
+        self.max_depth = max(self.max_depth, len(self._stack))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != "a":
+            return
+        start = self._offset()
+        end = self._source.find(">", start)
+        end_end = (end + 1) if end != -1 else len(self._source)
+        if self._stack:
+            node = self._stack.pop()
+            node["end"] = start
+            node["end_end"] = end_end
+        else:
+            # 多出来的 </a>：浏览器直接忽略，留着也没意义，一并清掉。
+            self.stray_ends.append((start, end_end))
+
+    def removal_spans(self) -> list[tuple[int, int]]:
+        spans: list[tuple[int, int]] = list(self.stray_ends)
+        for node in self.nodes:
+            if not node["drop"]:
+                continue
+            spans.append((node["start"], node["start_end"]))
+            if node["end"] is not None:
+                spans.append((node["end"], node["end_end"]))
+        return spans
+
+
+def _flatten_nested_anchors(html_text: str) -> str:
+    """嵌套 <a> 扁平化：外层锚点只丢标签、保留里面的文字与内层链接。
+
+    为什么必须做：`md_in_html` 让作者写的内联 HTML 原样通过，正文里
+    `<a href=…><a href=…>X</a></a>` 这种写法浏览器会把标签拆开，
+    产生两个 0 宽的空链接（可 Tab 聚焦、可访问名为空），h4 的可访问名
+    还会把内层文字念两遍。渲染层统一收口，作者不用记这条禁忌。
+
+    只处理 <a> 的嵌套关系：单个 <a>、<a> 里嵌 <img>/<code>/<span> 一律不动；
+    `<a/>` 这种自闭合写法由 HTMLParser 走 start+end 两个回调，天然不算嵌套。
+    """
+    if "<a" not in html_text.lower():
+        return html_text
+    parser = _AnchorNestingParser(html_text)
+    try:
+        parser.feed(html_text)
+        parser.close()
+    except Exception:  # noqa: BLE001 —— 解析异常时宁可原样输出，也不能让文章打不开
+        return html_text
+    spans = parser.removal_spans()
+    if not spans:
+        return html_text
+    # 从后往前删：这样前面的偏移量始终有效，不用重新计算。
+    for start, end in sorted(spans, reverse=True):
+        html_text = html_text[:start] + html_text[end:]
+    return html_text
 
 
 def render_markdown(text: str) -> Markup:
@@ -353,6 +578,10 @@ def render_markdown(text: str) -> Markup:
     rendered = converter.convert(source)
     rendered = _add_lazy_images(rendered)
     rendered = _render_math_blocks(rendered, math_blocks)
+    # 顺序固定成「先拆嵌套锚点、再归一化标题」：两步都不改可见文字，但先拆掉
+    # 外层 <a> 标签，后面按标题文本生成 id 时输入结构是确定的，重复渲染可复现。
+    rendered = _flatten_nested_anchors(rendered)
+    rendered = _normalize_headings(rendered)
     rendered = _add_heading_anchors(rendered)
     rendered = _fix_tasklist_a11y(rendered)
     rendered = _wrap_tables(rendered)

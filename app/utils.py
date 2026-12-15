@@ -266,11 +266,18 @@ _LEADING_H1_RE = re.compile(r"\A\s*#[ \t]+(?P<text>[^\n#][^\n]*)\n?")
 
 
 def strip_leading_h1(markdown_text: str, title: str = "") -> str:
-    """去掉正文开头的一级标题。
+    """去掉正文开头那一行「与文章标题重复」的一级标题。
 
-    文章页自身已经有 <h1> 标题，正文再写一个 `# 标题` 会出现两个 h1，
-    对 SEO 与读屏软件都不友好。只在开头这一行与文章标题一致（或不传标题）时去掉，
-    避免误删作者真的想保留的小节标题。
+    职责已经收窄，只做一件事：**去重标题文字**。文章页顶部已经有
+    `<h1 class="article__title">{{ post.title }}</h1>`，作者又在正文开头补一行
+    `# 同一个标题` 时，页面上会把同一句话读两遍。
+
+    标题的**层级**不归这里管了：`app/markdown_render.render_markdown()` 的
+    `_normalize_headings()` 已经把正文里所有 h1 降级到 h2，页面上永远只有模板
+    那一个 h1。两处分工写在各自 docstring 里，不要在这里再补结构处理。
+
+    只有在开头这行与文章标题一致（或不传标题）时才删，避免误删作者真的想保留的
+    小节标题——现在就算误删了层级也不会乱，但文字不能丢。
     """
     if not markdown_text:
         return markdown_text

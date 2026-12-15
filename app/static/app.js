@@ -164,7 +164,10 @@
 
   var tocList = $("#toc-list");
   if (tocList) {
-    var headings = $$("#article-body h2[id], #article-body h3[id]");
+    // 正文层级由渲染器归一到 h2–h4（app/markdown_render.py 的 _normalize_headings），
+    // 所以目录按 h2/h3/h4 三级取，条目数与标题数才对得上；缩进由 CSS 的
+    // .toc__item--h3 / .toc__item--h4 跟着层级走。
+    var headings = $$("#article-body h2[id], #article-body h3[id], #article-body h4[id]");
     var tocLinks = [];
 
     if (headings.length === 0) {

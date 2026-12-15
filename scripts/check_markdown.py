@@ -22,6 +22,7 @@ import re
 import sys
 import traceback
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 # 允许从仓库根目录之外调用：把仓库根塞进 sys.path 后再导入应用模块。
@@ -166,6 +167,55 @@ ALT_DELIMITERS = (
 
 
 # ---------------------------------------------------------------------------
+# 标题层级 / 嵌套锚点夹具（对应线上那几篇踩过的写法）
+# ---------------------------------------------------------------------------
+
+# 「用 # 写小节」：作者拿 h1 当小节标题，线上这篇因此有 5 个 <h1>、目录为空。
+# 期望：全部降级，正文最浅 h2、较深的各自收敛，标题序列 2,2,3,3,4,4,2。
+MULTI_H1_DOC = (
+    "# 云flare 域名解析\n"
+    "\n"
+    "正文一。\n"
+    "\n"
+    "## nginx 安装\n"
+    "\n"
+    "#### 下载 ArchLinux\n"
+    "\n"
+    "##### 压到第四级\n"
+    "\n"
+    "###### 第六级也压到第四级\n"
+    "\n"
+    "# 参考文献\n"
+)
+
+# 跳级：h2 之后直接 h4、再直接 h6。期望收敛成 2,3,4（逐级只差一层）。
+SKIP_LEVEL_DOC = (
+    "## 一级小节\n"
+    "\n"
+    "#### 作者直接跳到四级\n"
+    "\n"
+    "###### 又直接跳到六级\n"
+)
+
+# 只写一段 h4 开头的文档：正文第一个标题必须是 h2，不能从 h4 起步。
+ONLY_DEEP_DOC = "#### 起步就是四级\n\n正文。\n"
+
+# 嵌套锚点：作者写 [<a>X</a>](同一URL)，md_in_html 原样放行，线上因此出现 0 宽空链接。
+NESTED_ANCHOR_DOC = (
+    '## 下载 <a href="https://archlinux.org/download/">'
+    '<a href="https://archlinux.org/download/">ArchLinux</a></a> 镜像\n'
+    "\n"
+    '<a href="https://example.com/a"><a href="https://example.com/a">外层文字</a></a>'
+    " 普通段落。\n"
+    "\n"
+    '<a href="https://example.com/b">普通单层链接</a>\n'
+    "\n"
+    '<a href="https://example.com/c"><img src="/static/favicon.svg" alt="图示"></a>\n'
+    "\n"
+    '<a href="https://example.com/d"><code>ls -l</code></a>\n'
+)
+
+# ---------------------------------------------------------------------------
 # 断言收集与输出
 # ---------------------------------------------------------------------------
 
@@ -286,6 +336,40 @@ def pre_segments(html: str) -> list[str]:
 def strip_inner_tags(fragment: str) -> str:
     """去掉标签只留文本（用于检查 MathML 里是否残留 LaTeX 命令）。"""
     return re.sub(r"<[^>]+>", "", fragment)
+
+
+def heading_levels(html: str) -> list[int]:
+    """按文档顺序取正文标题层级：`<h2 …>` → 2。"""
+    return [int(match) for match in re.findall(r"<h([1-6])\b", html, flags=re.IGNORECASE)]
+
+
+def max_anchor_depth(html: str) -> int:
+    """用 HTMLParser 数 <a> 的最大嵌套深度（正则数不了属性里的 > 与配对）。"""
+
+    class _Counter(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=False)
+            self.depth = 0
+            self.peak = 0
+
+        def handle_starttag(self, tag, attrs) -> None:
+            if tag.lower() == "a":
+                self.depth += 1
+                self.peak = max(self.peak, self.depth)
+
+        def handle_endtag(self, tag) -> None:
+            if tag.lower() == "a" and self.depth:
+                self.depth -= 1
+
+    counter = _Counter()
+    counter.feed(html)
+    counter.close()
+    return counter.peak
+
+
+def empty_anchor_spans(html: str) -> list[str]:
+    """找出内容为空的 <a>：`<a …></a>`，浏览器里就是 0 宽、可聚焦的空链接。"""
+    return re.findall(r"<a\b[^>]*>\s*</a>", html, flags=re.IGNORECASE)
 
 
 # ---------------------------------------------------------------------------
@@ -686,6 +770,180 @@ def check_quoted_math(checks: Checks, render) -> None:
                   snippet(str(render("比较 a > b 与 $x$。")), "a &gt; b"))
 
 
+def check_heading_normalization(checks: Checks, render) -> None:
+    """标题层级归一化：正文只留 h2–h4、不跳级、id 唯一且幂等。"""
+    section = "标题层级归一化"
+
+    try:
+        html = str(render(MULTI_H1_DOC))
+    except Exception as exc:  # noqa: BLE001
+        checks.expect(section, "多 h1 文档渲染不抛异常", False,
+                      "render_markdown 正常返回", f"{type(exc).__name__}: {exc}")
+        return
+    checks.expect(section, "多 h1 文档渲染不抛异常", True, "render_markdown 正常返回", "已正常返回")
+
+    node = find_tag(html, r"<h1\b[^>]*>")
+    checks.expect(section, "正文里不出现 <h1>（页面上只有模板那一个）", node is None,
+                  "没有任何 <h1>", node or "未出现")
+
+    levels = heading_levels(html)
+    # 期望：h1→h2、h2 保持、h4 提到 h3、h5 提到 h4、h6 压到 h4、末尾 h1→h2
+    checks.expect(section, "多 h1 文档的标题序列为 2,2,3,4,4,2", levels == [2, 2, 3, 4, 4, 2],
+                  "[2, 2, 3, 4, 4, 2]", f"实际：{levels}")
+
+    jumps = [(before, after) for before, after in zip(levels, levels[1:]) if after - before > 1]
+    checks.expect(section, "标题不跳级（相邻层级差 ≤ 1）", not jumps,
+                  "没有「深了不止一层」的相邻标题", f"跳级处：{jumps}")
+
+    too_deep = [level for level in levels if level > 4]
+    checks.expect(section, "正文最深不超过 h4（CSS 与目录都只到 h4）", not too_deep,
+                  "所有标题层级 ≤ 4", f"过深：{too_deep}")
+
+    first = levels[:1]
+    checks.expect(section, "正文第一个标题是 h2", first == [2], "[2]", f"{first}")
+
+    skip_html = str(render(SKIP_LEVEL_DOC))
+    skip_levels = heading_levels(skip_html)
+    checks.expect(section, "h2→h4→h6 收敛为 2,3,4", skip_levels == [2, 3, 4],
+                  "[2, 3, 4]", f"{skip_levels}")
+
+    deep_html = str(render(ONLY_DEEP_DOC))
+    deep_levels = heading_levels(deep_html)
+    checks.expect(section, "首个标题就写 h4 的文档被提到 h2", deep_levels[:1] == [2],
+                  "[2]", f"{deep_levels}")
+
+    heading_tags = re.findall(r"<h[2-4]\b[^<>]*>", html, flags=re.IGNORECASE)
+    missing = [tag for tag in heading_tags if not re.search(r"\bid\s*=", tag, re.IGNORECASE)]
+    checks.expect(section, "每个 h2/h3/h4 都有 id（目录与锚点都靠它）", not missing,
+                  '每个标题带 id="…"',
+                  f"{len(missing)}/{len(heading_tags)} 个没有 id：{missing[:2]}")
+
+    ids = re.findall(r'\bid\s*=\s*"([^"]*)"', html)
+    duplicated = sorted({value for value in ids if ids.count(value) > 1})
+    checks.expect(section, "标题 id 全局唯一（不产生重复锚点）", not duplicated,
+                  "没有重复 id", f"{duplicated[:5]}")
+
+    keep_html = str(render("## 少的原因\n\n正文。\n\n# 也是小节\n"))
+    checks.expect(section, "降级后的标题仍带自己的锚点 id",
+                  'id="少的原因"' in keep_html and 'id="也是小节"' in keep_html,
+                  'id="少的原因" / id="也是小节"（降级后按文本补 id）',
+                  snippet(keep_html, "也是小节", 60, 40))
+
+    from app.markdown_render import _normalize_headings  # 局部导入：直接测归一化本身
+
+    again = _normalize_headings(html)
+    checks.expect(section, "归一化幂等（对已归一化输出再跑一遍完全不变）", again == html,
+                  "输出与输入逐字节相同",
+                  "长度相同但内容不同" if len(again) == len(html) else f"长度 {len(html)} → {len(again)}")
+
+    twice = _normalize_headings(again)
+    checks.expect(section, "归一化连跑三次仍稳定", twice == again, "三次结果相同",
+                  f"第二次 {len(again)} 字符 / 第三次 {len(twice)} 字符")
+
+    duplicated_html = _normalize_headings('<h2 id="dup">一</h2><h2 id="dup">二</h2>')
+    checks.expect(section, "重复 id 自动改名（前者不动、后者加后缀）",
+                  'id="dup"' in duplicated_html and 'id="dup-2"' in duplicated_html,
+                  '<h2 id="dup">…</h2><h2 id="dup-2">…</h2>', duplicated_html)
+
+    protected_html = _normalize_headings(
+        "<pre><code>&lt;h1&gt;样例&lt;/h1&gt;</code></pre><h1>真的</h1>"
+    )
+    checks.expect(section, "代码块里的标题样例不被改写",
+                  "&lt;h1&gt;样例&lt;/h1&gt;" in protected_html
+                  and '<h2 id="真的">真的</h2>' in protected_html,
+                  "<pre> 内原样 + 正文 h1 → h2", protected_html)
+
+
+def check_nested_anchors(checks: Checks, render) -> None:
+    """嵌套 <a> 扁平化：只留内层标签，外层只丢标签不丢文字。"""
+    section = "嵌套锚点"
+
+    try:
+        html = str(render(NESTED_ANCHOR_DOC))
+    except Exception as exc:  # noqa: BLE001
+        checks.expect(section, "嵌套锚点文档渲染不抛异常", False,
+                      "render_markdown 正常返回", f"{type(exc).__name__}: {exc}")
+        return
+    checks.expect(section, "嵌套锚点文档渲染不抛异常", True, "render_markdown 正常返回", "已正常返回")
+
+    depth = max_anchor_depth(html)
+    checks.expect(section, "<a> 嵌套深度不超过 1", depth <= 1, "<= 1", f"{depth}")
+
+    empties = empty_anchor_spans(html)
+    checks.expect(section, "没有 0 宽空链接（<a …></a>）", not empties,
+                  "不出现内容为空的 <a>", f"{len(empties)} 个：{empties[:2]}")
+
+    checks.expect(section, "外层锚点的文字没有丢", "外层文字" in html,
+                  "「外层文字」仍在正文里", snippet(html, "外层文字"))
+
+    checks.expect(section, "内层链接被保留",
+                  'href="https://archlinux.org/download/"' in html and "ArchLinux" in html,
+                  'href="https://archlinux.org/download/" 与文字 ArchLinux',
+                  snippet(html, "archlinux.org/download/"))
+
+    heading = find_tag(html, r"<h2\b[^>]*>.*?</h2>")
+    heading_text = strip_inner_tags(heading or "")
+    checks.expect(section, "标题可访问名不重复（ArchLinux 只出现一次）",
+                  heading_text.count("ArchLinux") == 1,
+                  "1 次", f"{heading_text.count('ArchLinux')} 次：{_shorten(heading_text, 60)}")
+
+    checks.expect(section, "普通单层 <a> 原样保留",
+                  '<a href="https://example.com/b">普通单层链接</a>' in html,
+                  "单层链接一个字符没改", snippet(html, "普通单层链接"))
+
+    checks.expect(section, "<a> 里嵌 <img> 不被破坏",
+                  re.search(r'<a href="https://example\.com/c"><img[^>]*></a>', html) is not None,
+                  '<a href="…"><img …></a>', snippet(html, "example.com/c"))
+
+    checks.expect(section, "<a> 里嵌 <code> 不被破坏",
+                  '<a href="https://example.com/d"><code>ls -l</code></a>' in html,
+                  '<a href="…"><code>ls -l</code></a>', snippet(html, "ls -l"))
+
+    once = str(render(NESTED_ANCHOR_DOC))
+    checks.expect(section, "嵌套锚点文档渲染幂等", once == html, "两次输出完全相同",
+                  f"长度 {len(once)} vs {len(html)}")
+
+    from app.markdown_render import _flatten_nested_anchors  # 局部导入：直接测扁平化本身
+
+    tricky = _flatten_nested_anchors('<a title="a>b" href="/x"><a href="/y">内层</a></a>')
+    checks.expect(section, "标签属性里的 > 不破坏扁平化",
+                  max_anchor_depth(tricky) <= 1 and "内层" in tricky and 'title="a>b"' not in tricky,
+                  "外层整段摘掉、内层与文字留下", tricky)
+
+    triple = _flatten_nested_anchors('<a href="/1">A<a href="/2">B<a href="/3">C</a></a></a>')
+    checks.expect(section, "三层嵌套只留最内层", triple == 'AB<a href="/3">C</a>',
+                  'AB<a href="/3">C</a>', triple)
+
+    stray = _flatten_nested_anchors('<a href="/x">X</a></a>')
+    checks.expect(section, "多余的 </a> 被清理", stray == '<a href="/x">X</a>',
+                  '<a href="/x">X</a>', stray)
+
+
+def check_toc_contract(checks: Checks, render) -> None:
+    """目录契约：h2–h4 都能进目录，前端选择器与缩进样式跟着层级走。"""
+    section = "目录结构"
+
+    html = str(render(MULTI_H1_DOC))
+    total = len(re.findall(r"<h[2-4]\b", html, flags=re.IGNORECASE))
+    with_id = len(re.findall(r"<h[2-4]\b[^<>]*\bid\s*=", html, flags=re.IGNORECASE))
+    checks.expect(section, "目录可选条目数 == h2–h4 标题数",
+                  total > 0 and total == with_id,
+                  f"两者相等且 > 0", f"标题 {total} 个 / 带 id {with_id} 个")
+
+    js_path = REPO_ROOT / "app" / "static" / "app.js"
+    js = js_path.read_text(encoding="utf-8") if js_path.exists() else ""
+    checks.expect(section, "前端目录选择器覆盖 h4",
+                  "#article-body h4[id]" in js,
+                  "app.js 里选择器含 #article-body h4[id]",
+                  snippet(js, "article-body h2[id]", 0, 120))
+
+    css_path = REPO_ROOT / "app" / "static" / "style.css"
+    css = css_path.read_text(encoding="utf-8") if css_path.exists() else ""
+    checks.expect(section, "目录 h4 缩进样式存在",
+                  ".toc__item--h4" in css,
+                  "style.css 里有 .toc__item--h4", snippet(css, "--h4", 40, 40))
+
+
 def check_isolation(checks: Checks, html: str) -> None:
     """代码块隔离：围栏里的数学/强调语法必须原样保留。"""
     section = "代码块隔离"
@@ -815,6 +1073,9 @@ def main(argv: list[str] | None = None) -> int:
     check_bad_formula(checks, render_markdown)
     check_alt_delimiters(checks, render_markdown)
     check_quoted_math(checks, render_markdown)
+    check_heading_normalization(checks, render_markdown)
+    check_nested_anchors(checks, render_markdown)
+    check_toc_contract(checks, render_markdown)
     check_isolation(checks, html)
     check_stability(checks, render_markdown)
 

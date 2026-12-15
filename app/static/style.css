@@ -1611,6 +1611,13 @@ img.side-card__avatar {
   font-size: 0.75rem;
 }
 
+/* 正文最深到 h4（渲染器把 h5/h6 压到 h4），目录也要有对应的一级缩进，
+   否则 h4 条目和 h3 一样长，读者看不出层级关系。 */
+.toc__item--h4 a {
+  padding-left: 2.7rem;
+  font-size: 0.7188rem;
+}
+
 .toc__item a:hover {
   color: var(--ink);
 }

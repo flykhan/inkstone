@@ -83,14 +83,6 @@ def _post_url(slug: str) -> str:
     return f"/post/{quote(slug)}"
 
 
-_LEADING_H1_RE = re.compile(r"\A\s*#[^#\n][^\n]*\n?", re.MULTILINE)
-
-
-def _strip_leading_h1(markdown_text: str) -> str:
-    """去掉 Markdown 开头的 `# 标题`（关于页的正文常常重复页面标题）。"""
-    return _LEADING_H1_RE.sub("", markdown_text or "", count=1)
-
-
 # ---------------------------------------------------------------- 分享 / SEO 辅助
 
 # Markdown 内联图片：![alt](url) 或 ![alt](<url with space> "title")
@@ -430,7 +422,8 @@ def archive(request: Request):
 @router.get("/about", response_class=HTMLResponse)
 def about(request: Request):
     # 关于页已经有 <h1>关于</h1>，去掉正文开头重复的一级标题，避免出现两个 h1。
-    about_md = _strip_leading_h1(repo.get_setting("about_md", ""))
+    # 和文章页走同一套：只去掉与页面标题重复的那一行，层级交给渲染器归一化。
+    about_md = strip_leading_h1(repo.get_setting("about_md", ""), "关于")
     return render(
         request,
         "about.html",
