@@ -33,7 +33,7 @@ BUILD_DIST_ARGS ?= --target-python $(PY_TARGET) --target-platform $(CROSS_PLATFO
 ALLOW_CROSS ?= 0
 NFPM    ?= nfpm
 
-.PHONY: help init dev build up down logs ps restart smoke verify md tokens time test clean shell dist dist-deb dist-rpm
+.PHONY: help init dev build up down logs ps restart smoke verify md tokens time og test clean shell dist dist-deb dist-rpm
 
 # 出包前核对产物本身：vendor 里的 .so 必须是 ARCH 对应架构、PY_TARGET 对应小版本。
 # 查的是实际文件而不是「构建机是什么」，所以交叉打包（x86 机器上打 arm64 包）也能过。
@@ -72,6 +72,7 @@ help: ## 显示帮助
 	  '  verify   全站巡检（scripts/verify_site.py，检查可达性/结构/SEO/缓存头）' \
 	  '  md       Markdown/数学渲染断言（scripts/check_markdown.py）' \
 	  '  time     时区偏移记录/回显与老库迁移断言（scripts/check_time.py）' \
+	  '  og       分享卡折行禁则/页脚域名/真图断言（scripts/check_og.py）' \
 	  '  test     smoke 的别名' \
 	  '  shell    进入运行中的容器 shell' \
 	  '  dist     打便携包 dist/inkstone-<version>.tar.gz（含 vendor，CPython 3.12）' \
@@ -123,6 +124,9 @@ tokens: ## 配色对比度与硬编码颜色检查
 
 time: ## 时区偏移记录/回显与老库迁移断言
 	.venv/bin/python scripts/check_time.py
+
+og: ## 分享卡折行禁则/页脚域名/真图断言（需要 Pillow）
+	.venv/bin/python scripts/check_og.py
 
 test: smoke ## smoke 的别名
 

@@ -71,6 +71,11 @@ jobs:
       - name: 配色 token 对比度（scripts/check_tokens.py）
         run: python scripts/check_tokens.py
 
+      # 折行禁则与页脚域名是排版规范，不是审美偏好：行首出现「，」这种硬伤
+      # 一旦回归，分享卡就会被很多人第一眼看到。断言放在起服务之前，失败快。
+      - name: 分享卡排版断言（scripts/check_og.py）
+        run: python scripts/check_og.py
+
       - name: 准备演示数据
         run: |
           set -eu

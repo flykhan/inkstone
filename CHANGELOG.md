@@ -35,6 +35,7 @@
 - `scripts/check_time.py`：偏移归一、导入解析、回显格式与老库迁移的断言（仅标准库，`make time` 可跑）。
 - 每篇文章自动生成社交分享卡：新增 `GET/HEAD /og/<slug>.png`，返回 1200×630 PNG，磁盘缓存按 slug + `updated_at` 归一，文章改过就自动换新图。文章页的 `og:image` / `twitter:image` 改为指向卡片并补上 `og:image:width/height/alt`，`twitter:card` 仍是 `summary_large_image`。实现见 `app/og_card.py`，契约见 `SPEC.md` §16。
 - 卡片字体随仓库分发：`app/static/fonts/og-title.otf`（文泉驿微米黑 GB2312 子集，1.12 MB，Apache-2.0），另有 `scripts/build_og_font.py` 用于重新裁剪。运行时不需要 fontTools，也不联网。
+- `scripts/check_og.py`（`make og`）：把分享卡排版规范变成断言——6 条真实标题（含逗号、书名号、引号、括号、英文单词、超长截断）逐行校验行首避头、行尾避尾、单行不超宽、截断必带 `…`；另校验页脚域名过滤与一张真 PNG 的尺寸。缺 Pillow 时退出码 2 跳过。
 
 ### Changed
 
@@ -47,6 +48,9 @@
 - 后台媒体库的上传说明补一条：只在页面上显示成小图的图片，先在本地缩到 2 倍显示尺寸再传。
 - Pillow 变成**可选**依赖，只服务分享卡：`requirements.txt` 里保持注释，Docker 用 `--build-arg WITH_OG_CARD=1`（默认 1）才装（镜像 231 MB → 261 MB），deb/rpm 改成 `Recommends: python3-pillow`。
 - 新增环境变量 `OG_CARD`（运行期开关）、`OG_CACHE_DIR`、`OG_FONT_PATH`。缺 Pillow、缺字体或 `OG_CARD=false` 时 `/og/*.png` 返回 404、`og:image` 退回正文首图，站点其余部分不变。
+- 分享卡折行按中文排版禁则走：折行前把标点粘进相邻排版单元（`_glue_kinsoku()`），行首不再出现 `，。、；：！？）】…`，行尾不再出现 `（【「《`。截断时也不再出现「英…」这种把标题尾字啃掉一半的样子（英文单词整词保留或整词丢弃）。
+- 分享卡两行标题不再出现「尾巴只剩五个字」的孤行：行数够用时按 100%→58% 的可用宽度重排一遍，取「最窄那行最宽」的版式，行数一变就停（截断在三行的标题优先保证信息量，不参与重排）。
+- 分享卡页脚只印对外域名：`SITE_URL` 是 `localhost` / `127.0.0.1` / IP 字面量 / `*.local` / 带非 80·443 端口时一律不印，测试机上的 `127.0.0.1:8202` 不会再印到卡上。域名同时进缓存指纹，切生产域名会重新出图。
 
 ### Fixed
 

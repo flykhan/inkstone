@@ -396,6 +396,7 @@ myblog/
 │   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
 │   ├── check_markdown.py    # Markdown/数学渲染断言（81 项）
 │   ├── check_tokens.py      # 配色对比度与硬编码颜色检查（离线，不起服务）
+│   ├── check_og.py          # 分享卡折行禁则/页脚域名/真图断言（需要 Pillow）
 │   ├── build_og_font.py     # 裁剪分享卡字体子集（构建期用，需要 fontTools）
 │   ├── seed_demo.py         # 灌演示数据
 │   ├── demo_posts.py        # 演示文章与评论内容

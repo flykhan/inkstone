@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import os
 import tempfile
@@ -137,7 +138,11 @@ def repo_site_title() -> str:
 
 
 def fingerprint(post: dict) -> str:
-    """缓存指纹：slug + 更新时间 + 标题 + 站点名 + 版式版本，任一变化都会换键。"""
+    """缓存指纹：slug + 更新时间 + 标题 + 站点名 + 页脚域名 + 版式版本。
+
+    域名也算在内：同一个库换了 `SITE_URL`（从测试域名切到生产域名），
+    页脚那行字会变，缓存键必须跟着变，否则拿到旧图。
+    """
     raw = "\x00".join(
         [
             str(CACHE_VERSION),
@@ -145,6 +150,7 @@ def fingerprint(post: dict) -> str:
             str(post.get("updated_at") or ""),
             str(post.get("title") or ""),
             str(repo_site_title()),
+            _card_host(settings.site_url),
         ]
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -207,6 +213,15 @@ def _load_font(size: int, bold: bool = False):
 # 这些 ASCII 字符算「单词内部」，不在这里断开——否则 "sitemap" 会被劈成 "s"+"itemap"。
 _WORD_CHARS = frozenset("-+.'_@/#&%=")
 
+# 中文排版禁则：这两类字符不能出现在行的开头 / 结尾。
+# 做法是把它们和相邻的排版单元「粘」成一个 token（见 _glue_kinsoku），
+# 折行时自然不会从中间断开——比「先切再回头修」稳，不会牵出超宽行。
+_NO_LINE_START = frozenset(
+    "，。、；：！？）］｝〕〉》」』】〗…‥—～·%,.;:!?)]}"
+    "”’·〞々〟∶"
+)
+_NO_LINE_END = frozenset("（［｛〔〈《「『【〖“‘([{〝")
+
 
 def _wrap_tokens(text: str) -> list[str]:
     """切成折行用的最小单元：英文/数字整词一个 token，中日韩逐字一个 token，
@@ -226,49 +241,195 @@ def _wrap_tokens(text: str) -> list[str]:
     return tokens
 
 
-def _wrap(draw, text: str, font, max_width: int, max_lines: int) -> list[str]:
-    """按像素宽度折行；超出 max_lines 时在末行加省略号。
+def _glue_kinsoku(tokens: list[str]) -> list[str]:
+    """按中文排版禁则把 token 粘成更大的排版单元。
 
-    中文没有词边界，逐字走；英文单词整体不拆（真的比整行还宽时才逐字劈开）。
+    * 避头（行首禁则）：`，。、；：！？）】…` 等不能起行，粘到前一个单元上；
+    * 避尾（行尾禁则）：`（【「` 等不能收行，连同后一个单元一起粘。
+
+    粘完之后贪心折行就自动满足禁则，不需要事后回头修——回头挪字会把下一行
+    顶宽，反而要再修一次。
     """
-    text = " ".join((text or "").split())
-    if not text:
-        return []
+    glued: list[str] = []
+    index = 0
+    total = len(tokens)
+    while index < total:
+        unit = tokens[index]
+        index += 1
+        # 避头：后随的闭合标点并进来（中间的空格也一起吞掉，避免行首出现空格）
+        while index < total:
+            nxt = tokens[index]
+            if nxt == " ":
+                # 空格后面紧跟避头标点时才并，否则空格仍留作断点
+                if index + 1 < total and tokens[index + 1] in _NO_LINE_START:
+                    unit += nxt
+                    index += 1
+                    continue
+                break
+            if nxt in _NO_LINE_START:
+                unit += nxt
+                index += 1
+                continue
+            break
+        # 避尾：单元末尾是开启标点时，把后面的内容一起粘上（最多 3 个，防跑飞）
+        guard = 0
+        while index < total and unit.rstrip() and unit.rstrip()[-1] in _NO_LINE_END:
+            unit += tokens[index]
+            index += 1
+            guard += 1
+            if guard >= 3:
+                break
+        glued.append(unit)
+    return glued
+
+
+def _greedy_lines(draw, tokens: list[str], font, width: int) -> list[str]:
+    """按给定宽度贪心排布，返回排好的行。token 已经是禁则粘过的单元。"""
     lines: list[str] = []
     current = ""
-    for token in _wrap_tokens(text):
+    for token in tokens:
         if token == " ":
             if current and not current.endswith(" "):
                 current += " "
             continue
-        if draw.textlength((current + token).rstrip(), font=font) <= max_width:
+        if draw.textlength((current + token).rstrip(), font=font) <= width:
             current += token
             continue
         if current.strip():
             lines.append(current.rstrip())
             current = ""
-        if draw.textlength(token, font=font) <= max_width:
+        if draw.textlength(token, font=font) <= width:
             current = token
             continue
         # 单个单词就超宽：只能逐字断
         for char in token:
-            if draw.textlength(current + char, font=font) <= max_width or not current:
+            if draw.textlength(current + char, font=font) <= width or not current:
                 current += char
             else:
                 lines.append(current)
                 current = char
     if current.strip():
         lines.append(current.rstrip())
+    return lines
+
+
+def _balance_lines(draw, tokens: list[str], font, max_width: int, line_count: int) -> list[str]:
+    """行数不变的前提下把行排匀，避免「第二行只剩五个字」的孤行。
+
+    做法：按 100%、94%、88%… 的可用宽度各排一遍，只要行数没变多就留下，
+    评分取「最窄那行尽量宽」。中文标题两行时最常见的就是这种尾巴，排匀之后
+    观感差很多；行数变了说明宽度压太狠，直接停。
+    """
+    best: list[str] | None = None
+    best_fill = -1.0
+    for factor in (1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58):
+        width = max(1, int(max_width * factor))
+        candidate = _greedy_lines(draw, tokens, font, width)
+        if len(candidate) != line_count:
+            continue
+        fill = min(draw.textlength(line, font=font) for line in candidate)
+        if fill > best_fill:
+            best, best_fill = candidate, fill
+    return best or _greedy_lines(draw, tokens, font, max_width)
+
+
+def _wrap(draw, text: str, font, max_width: int, max_lines: int) -> list[str]:
+    """按像素宽度折行；超出 max_lines 时在末行加省略号。
+
+    中文没有词边界，逐字走；英文单词整体不拆（真的比整行还宽时才逐字劈开）。
+    折行单元已经按禁则粘过（见 _glue_kinsoku），所以行首不会出现 `，。、`，
+    行尾不会出现 `（《「`。
+    """
+    text = " ".join((text or "").split())
+    if not text:
+        return []
+    tokens = _glue_kinsoku(_wrap_tokens(text))
+    lines = _greedy_lines(draw, tokens, font, max_width)
+    if 1 < len(lines) <= max_lines:
+        # 行数够用，才有资格谈排匀（截断标题优先保证信息量）
+        lines = _balance_lines(draw, tokens, font, max_width, len(lines))
+    lines = _fix_orphan_marks(draw, lines, font, max_width)
     if len(lines) <= max_lines:
         return lines
 
     # 行数用尽：截断末行并加省略号
     lines = lines[:max_lines]
-    last = lines[-1]
+    last = lines[-1].rstrip()
     while last and draw.textlength(last + "…", font=font) > max_width:
+        last = last[:-1]
+    # 别把英文单词截成半截（"sitem…"）：退回最近的 ASCII 词边界
+    while last and last[-1].isascii() and last[-1].isalnum():
         last = last[:-1]
     lines[-1] = last.rstrip() + "…"
     return lines
+
+
+def _fix_orphan_marks(draw, lines: list[str], font, max_width: int) -> list[str]:
+    """兜底：粘单元之外仍可能出现「行首标点」（超宽单词被逐字劈开时）。
+
+    能把标点并回上一行就并（并完不超宽才并），否则把上一行末字挪下来，
+    最多修 3 轮。正常标题走不到这里——这是给病态输入留的后路。
+    """
+    lines = [line for line in (item.strip() for item in lines) if line]
+    for _ in range(3):
+        changed = False
+        for index in range(1, len(lines)):
+            head = lines[index][0]
+            if head not in _NO_LINE_START:
+                continue
+            merged = lines[index - 1] + head
+            if draw.textlength(merged, font=font) <= max_width:
+                lines[index - 1] = merged
+                lines[index] = lines[index][1:].lstrip()
+                changed = True
+                break
+            if len(lines[index - 1]) > 1:
+                tail = lines[index - 1][-1]
+                lines[index - 1] = lines[index - 1][:-1].rstrip()
+                lines[index] = tail + lines[index]
+                changed = True
+                break
+        for index in range(len(lines) - 1):
+            tail = lines[index][-1]
+            if tail not in _NO_LINE_END:
+                continue
+            merged = lines[index] + lines[index + 1]
+            if draw.textlength(merged, font=font) <= max_width:
+                lines[index] = merged
+                lines[index + 1] = ""
+                changed = True
+                break
+            lines[index + 1] = lines[index][-1] + lines[index + 1]
+            lines[index] = lines[index][:-1].rstrip()
+            changed = True
+            break
+        lines = [line for line in lines if line]
+        if not changed:
+            break
+    return lines
+
+
+def _card_host(url: str) -> str:
+    """卡片页脚印的域名：只印对外看得懂的裸域名。
+
+    回环地址、内网 IP、带非标准端口的调试地址一律不印——`127.0.0.1:8202`
+    这种东西印在分享卡上是纯噪声，生产域名（如 `flykhan.com`）才印。
+    """
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:
+        return ""
+    host = (parts.hostname or "").strip().lower()
+    if not host or host == "localhost" or host.endswith(".local"):
+        return ""
+    try:
+        ipaddress.ip_address(host)
+        return ""  # IPv4/IPv6 字面量：测试机或内网，不印
+    except ValueError:
+        pass
+    if parts.port and parts.port not in (80, 443):
+        return ""
+    return host
 
 
 def _title_layout(title: str) -> tuple[int, int]:
@@ -361,7 +522,7 @@ def render(post: dict, site: dict) -> bytes:
     author = (site.get("author_name") or "").strip()
     date_text = format_date(post.get("published_at") or post.get("created_at"))
     byline = " · ".join([part for part in (author, date_text) if part])
-    host = urlsplit(settings.site_url).netloc
+    host = _card_host(settings.site_url)
 
     image = _draw_card(
         title=post.get("title") or "",
