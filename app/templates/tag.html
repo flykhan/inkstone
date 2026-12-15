@@ -5,13 +5,18 @@
 {% block title %}标签：{{ tag }} · {{ site.site_title }}{% endblock %}
 {% block meta_description %}浏览「{{ site.site_title }}」中标签为「{{ tag }}」的文章。{% endblock %}
 
+{% block head %}
+  {#- 这个标签的独立订阅源：只含该标签的已发布文章，见 routes_public.tag_feed。 -#}
+  <link rel="alternate" type="application/rss+xml" title="标签 RSS" href="/tag/{{ tag|urlencode }}/feed.xml">
+{% endblock %}
+
 {% block content %}
   <div class="shell page-shell">
     <header class="page-head">
       <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Tagged</p>
       <h1 class="page-head__title"><span class="page-head__hash">#</span>{{ tag }}</h1>
       <p class="page-head__sub">
-        共 {{ pagination.total_items }} 篇打了这个标签的文章 · <a href="/tags">全部标签</a>
+        共 {{ pagination.total_items }} 篇打了这个标签的文章 · <a href="/tags">全部标签</a> · <a href="/tag/{{ tag|urlencode }}/feed.xml">订阅这个标签</a>
       </p>
     </header>
 

@@ -129,7 +129,7 @@ async def attach_context(request: Request, call_next):
         raw_length = request.headers.get("content-length", "")
         body_limit = (
             settings.max_import_bytes
-            if path == "/admin/import"
+            if path in {"/admin/import", "/admin/media"}
             else settings.max_body_bytes
         )
         if raw_length.isdigit() and int(raw_length) > body_limit:
@@ -204,7 +204,14 @@ app.include_router(admin_router)
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 404:
-        response = render(request, "404.html", page_title="页面不存在", status_code=404)
+        # 404 页给一条退路：顺手列出最近 5 篇，比只有一个「返回首页」有用。
+        response = render(
+            request,
+            "404.html",
+            page_title="页面不存在",
+            recent_posts=repo.list_published(5, 0),
+            status_code=404,
+        )
     else:
         response = PlainTextResponse(str(exc.detail), status_code=exc.status_code)
     apply_security_headers(response)

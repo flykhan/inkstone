@@ -1,0 +1,200 @@
+{% extends "admin/base.html" %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="/static/admin-extra.css?v={{ asset_version }}">
+{% endblock %}
+
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">媒体库</span>
+</nav>
+{% endblock %}
+
+{% block heading %}
+<h1 class="admin-heading__title">{{ page_title }}</h1>
+<p class="admin-heading__sub">站点上传目录里的全部文件，按修改时间倒序排列。</p>
+{% endblock %}
+
+{% block actions %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/tools">导出 / 备份</a>
+{% endblock %}
+
+{% block content %}
+{% set upload_error = error|default(none) %}
+{% set items = upload_results|default(none) %}
+{% set result_summary = upload_summary|default(none) %}
+
+<div class="media-stats" role="group" aria-label="媒体库统计">
+  <div class="media-stat">
+    <span class="media-stat__label">文件数</span>
+    <span class="media-stat__value">{{ media_count }}</span>
+    <span class="media-stat__hint">上传目录里的文件总数</span>
+  </div>
+  <div class="media-stat">
+    <span class="media-stat__label">总占用</span>
+    <span class="media-stat__value">{{ media_bytes }}</span>
+    <span class="media-stat__hint">随备份一起计算空间</span>
+  </div>
+</div>
+
+{% if upload_error %}
+<div class="admin-alert admin-alert--err" role="alert">{{ upload_error }}</div>
+{% endif %}
+
+<section class="admin-card" aria-labelledby="media-upload-title">
+  <div class="admin-card__head">
+    <div>
+      <h2 class="admin-card__title" id="media-upload-title">上传文件</h2>
+      <p class="admin-card__sub">支持 PNG / JPG / GIF / WebP / SVG，单个 ≤ 10 MB，单次合计 ≤ 20 MB</p>
+    </div>
+  </div>
+  <div class="admin-card__body">
+    <form id="media-upload-form" action="/admin/media" method="post"
+          enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+      <label class="media-drop" id="media-drop" for="media-files">
+        <input class="sr-only" id="media-files" name="files" type="file" multiple
+               accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+               aria-describedby="media-upload-hint">
+        <span class="media-drop__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/>
+            <circle cx="8.5" cy="9.5" r="1.4"/>
+            <path d="M4.2 16.8 9 12l3.4 3.4 2.4-2 4.9 4.6"/>
+          </svg>
+        </span>
+        <span class="media-drop__title">拖拽图片到这里，或 <span class="media-drop__cta">点击选择</span></span>
+        <span class="media-drop__hint" id="media-upload-hint">
+          可一次选择多个文件；文件名会自动转成小写短横线格式，重名自动加 -2、-3。
+        </span>
+      </label>
+
+      <div class="media-upload__bar" id="media-upload-bar" hidden aria-hidden="true">
+        <span class="media-upload__bar-fill"></span>
+      </div>
+
+      <div class="media-upload__foot">
+        <p class="media-upload__status" id="media-upload-status" role="status" aria-live="polite">
+          还没有选择文件。
+        </p>
+        <button type="submit" class="admin-btn" id="media-upload-submit">上传</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if items %}
+<section class="admin-card media-results" aria-labelledby="media-results-title">
+  <div class="admin-card__head">
+    <div>
+      <h2 class="admin-card__title" id="media-results-title">上传结果</h2>
+      <p class="admin-card__sub">
+        共 {{ result_summary.total }} 个文件：成功 {{ result_summary.ok }}，失败 {{ result_summary.failed }}
+      </p>
+    </div>
+  </div>
+  <div class="admin-card__body">
+    <ul class="media-result-list">
+      {% for item in items %}
+      <li class="media-result media-result--{{ item.status }}">
+        <span class="media-result__dot" aria-hidden="true"></span>
+        <span class="media-result__file">{{ item.filename }}</span>
+        {% if item.size_human %}<span class="media-result__size">{{ item.size_human }}</span>{% endif %}
+        <span class="media-result__message">{{ item.message }}</span>
+        {% if item.url %}
+        <a class="media-result__link" href="{{ item.url }}" target="_blank" rel="noopener">查看</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+<section class="media-library" aria-labelledby="media-library-title">
+  <div class="media-library__head">
+    <h2 class="media-library__title" id="media-library-title">全部文件</h2>
+    {% if files %}<span class="media-library__count">{{ media_count }} 个</span>{% endif %}
+  </div>
+
+  {% if files %}
+  <ul class="media-grid">
+    {% for f in files %}
+    <li class="media-card">
+      <a class="media-card__thumb" href="{{ f.url }}" target="_blank" rel="noopener"
+         data-ext="{{ f.ext }}" title="在新标签页打开 {{ f.name }}">
+        {% if f.is_image %}
+        <img src="{{ f.url }}" alt="{{ f.alt }}" loading="lazy" decoding="async">
+        {% else %}
+        <span class="media-card__ext">{{ f.ext }}</span>
+        {% endif %}
+      </a>
+      <div class="media-card__body">
+        <p class="media-card__name" title="{{ f.name }}">{{ f.name }}</p>
+        <p class="media-card__meta">
+          <span>{{ f.size_human }}</span>
+          <span class="media-card__dot" aria-hidden="true">·</span>
+          <time datetime="{{ f.mtime_human }}">{{ f.mtime_human }}</time>
+        </p>
+      </div>
+      <div class="media-card__actions">
+        <button type="button" class="admin-btn admin-btn--ghost admin-btn--sm"
+                data-copy="{{ f.url }}" data-copy-label="图片地址">
+          复制 URL
+        </button>
+        <button type="button" class="admin-btn admin-btn--ghost admin-btn--sm"
+                data-copy="![]({{ f.url }})" data-copy-label="Markdown 片段">
+          复制 Markdown
+        </button>
+        <form class="media-card__delete" action="/admin/media/delete" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="name" value="{{ f.name }}">
+          <button type="submit" class="admin-btn admin-btn--danger admin-btn--sm"
+                  data-confirm="确定删除「{{ f.name }}」？已引用它的文章会变成裂图，且无法恢复。">
+            删除
+          </button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="media-empty">
+    <span class="media-empty__art" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5"
+           stroke-linecap="round" stroke-linejoin="round" focusable="false">
+        <rect x="7" y="10" width="34" height="28" rx="3.5"/>
+        <circle cx="17" cy="20" r="2.6"/>
+        <path d="M8.5 33.5 20 22.5l7 7 4.5-4.5 8 8.5"/>
+      </svg>
+    </span>
+    <h2 class="media-empty__title">媒体库还是空的</h2>
+    <p class="media-empty__text">
+      把图片拖进上面的虚线框，或者点「点击选择」挑几张。上传后这里会显示缩略图、文件大小和修改时间，
+      并给出可直接粘进文章的 URL 与 Markdown 片段。
+    </p>
+    <ul class="media-empty__tips">
+      <li>单文件最大 10 MB，一次最多 20 MB / 20 个文件</li>
+      <li>SVG 可以做图标，但含脚本的 SVG 会被拒绝</li>
+      <li>删除前请确认没有文章还引用着这张图</li>
+    </ul>
+  </div>
+  {% endif %}
+</section>
+
+<div class="media-toast" id="media-toast" role="status" aria-live="polite" hidden></div>
+
+<noscript>
+  <p class="media-noscript">
+    当前浏览器未启用 JavaScript：拖拽与文件名预检不可用，但仍可直接选择文件并点击「上传」。
+  </p>
+</noscript>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/admin-extra.js?v={{ asset_version }}" defer></script>
+{% endblock %}

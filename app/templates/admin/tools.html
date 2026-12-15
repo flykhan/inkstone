@@ -1,0 +1,130 @@
+{% extends "admin/base.html" %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="/static/admin-extra.css?v={{ asset_version }}">
+{% endblock %}
+
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">工具</span>
+</nav>
+{% endblock %}
+
+{% block heading %}
+<h1 class="admin-heading__title">{{ page_title }}</h1>
+<p class="admin-heading__sub">把内容带得走：导出全部文章为 Markdown，或下载一份数据库快照。</p>
+{% endblock %}
+
+{% block actions %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/media">媒体库</a>
+{% endblock %}
+
+{% block content %}
+<div class="tools-stats" role="group" aria-label="站点概况">
+  <div class="tools-stat">
+    <span class="tools-stat__label">数据库大小</span>
+    <span class="tools-stat__value">{{ db_size_human }}</span>
+    <span class="tools-stat__hint">{{ db_name }}（含 WAL）</span>
+  </div>
+  <div class="tools-stat">
+    <span class="tools-stat__label">文章数</span>
+    <span class="tools-stat__value">{{ post_total }}</span>
+    <span class="tools-stat__hint">已发布 {{ post_published }} · 草稿 {{ post_drafts }}</span>
+  </div>
+  <div class="tools-stat">
+    <span class="tools-stat__label">评论数</span>
+    <span class="tools-stat__value">{{ comment_total }}</span>
+    <span class="tools-stat__hint">含待审核与被拒的评论</span>
+  </div>
+  <div class="tools-stat">
+    <span class="tools-stat__label">媒体占用</span>
+    <span class="tools-stat__value">{{ upload_bytes_human }}</span>
+    <span class="tools-stat__hint">{{ upload_count }} 个文件</span>
+  </div>
+</div>
+
+<div class="tools-grid">
+  <section class="admin-card tools-card" aria-labelledby="tools-export-title">
+    <div class="admin-card__head">
+      <div>
+        <h2 class="admin-card__title" id="tools-export-title">导出全部文章</h2>
+        <p class="admin-card__sub">Markdown ZIP · 每篇一个 .md + YAML frontmatter</p>
+      </div>
+    </div>
+    <div class="admin-card__body">
+      <p class="tools-card__text">
+        打包站点上的 <strong>{{ post_total }}</strong> 篇文章（含 {{ post_drafts }} 篇草稿）。
+        正文按原样输出，frontmatter 里带
+        <code>title</code>、<code>date</code>、<code>tags</code>、<code>slug</code>、
+        <code>summary</code>、<code>status</code>，可以直接被「导入」页读回来，
+        也可以喂给 Hugo、Hexo、Obsidian 等任何吃 Markdown 的工具。
+      </p>
+      <ul class="tools-card__list">
+        <li>文件名：<code>&lt;slug&gt;.md</code>，压缩包按发布时间排序</li>
+        <li>额外附一份 <code>README.txt</code> 说明字段含义与回导方式</li>
+        <li>只读操作，不改动数据库里的任何内容</li>
+      </ul>
+      <form action="/admin/tools/export-markdown" method="post" class="tools-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button type="submit" class="admin-btn">下载 Markdown ZIP</button>
+        <span class="tools-form__hint">浏览器会直接下载，页面不会跳走。</span>
+      </form>
+    </div>
+  </section>
+
+  <section class="admin-card tools-card" aria-labelledby="tools-backup-title">
+    <div class="admin-card__head">
+      <div>
+        <h2 class="admin-card__title" id="tools-backup-title">数据库备份</h2>
+        <p class="admin-card__sub">SQLite 快照 · 一致性副本</p>
+      </div>
+    </div>
+    <div class="admin-card__body">
+      <p class="tools-card__text">
+        用 SQLite 的 <code>backup()</code> 接口生成一份一致性快照（{{ db_size_human }}），
+        而不是直接拷贝正在写入的数据库文件，所以导出过程中站点照常可用。
+        下载前服务端会先跑一次 <code>PRAGMA integrity_check</code>。
+      </p>
+      <ul class="tools-card__list">
+        <li>包含文章、标签、评论、设置与管理员账号</li>
+        <li>文件名为 <code>zhishang-backup-日期-时间.db</code></li>
+        <li>临时文件在响应结束后立即删除</li>
+      </ul>
+      <form action="/admin/tools/backup-db" method="post" class="tools-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button type="submit" class="admin-btn admin-btn--ghost">下载数据库备份</button>
+        <span class="tools-form__hint">备份内含密码哈希与评论邮箱，请勿公开分享。</span>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="admin-card tools-note" aria-labelledby="tools-note-title">
+  <div class="admin-card__head">
+    <div>
+      <h2 class="admin-card__title" id="tools-note-title">备份与回滚建议</h2>
+      <p class="admin-card__sub">两条链路配合使用</p>
+    </div>
+  </div>
+  <div class="admin-card__body">
+    <ol class="tools-note__steps">
+      <li><strong>日常</strong>：每月下载一次数据库备份，放进自己的加密盘或对象存储；文件很小，多留几份不心疼。</li>
+      <li><strong>搬家</strong>：导出 Markdown ZIP，新站点上用「导入」批量上传，slug 冲突时按需跳过或覆盖。</li>
+      <li><strong>恢复</strong>：把备份文件名改回 <code>{{ db_name }}</code>，覆盖到数据目录后重启服务；建议先备份当前库再操作。</li>
+      <li><strong>图片</strong>：Markdown 里的 <code>/uploads/…</code> 引用不在 ZIP 内，换站时请一并拷贝上传目录。</li>
+    </ol>
+  </div>
+</section>
+
+<noscript>
+  <p class="media-noscript">
+    当前浏览器未启用 JavaScript：两个下载按钮都是普通表单提交，仍然可用。
+  </p>
+</noscript>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/admin-extra.js?v={{ asset_version }}" defer></script>
+{% endblock %}

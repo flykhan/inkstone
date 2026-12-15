@@ -74,6 +74,12 @@
                  value="{{ site.footer_text }}">
           <p class="field__hint">可以使用 <code>{year}</code> 占位符，展示时会替换为当前年份。</p>
         </div>
+        <div class="field">
+          <label class="field__label" for="site-repo-url">项目地址（GitHub）</label>
+          <input class="input" id="site-repo-url" name="site_repo_url" type="url" maxlength="200"
+                 value="{{ site.site_repo_url }}" placeholder="https://github.com/用户名/仓库">
+          <p class="field__hint">显示在页脚与关于页；留空则不显示。</p>
+        </div>
         <div class="field field--full">
           <label class="checkbox-field" for="allow-comments">
             <input type="checkbox" id="allow-comments" name="allow_comments" value="1"

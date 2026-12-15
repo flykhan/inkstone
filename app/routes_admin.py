@@ -1,28 +1,40 @@
-"""后台路由：登录、仪表盘、文章 CRUD、评论审核、站点设置、Markdown 预览与导入。"""
+"""后台路由：登录、仪表盘、文章 CRUD、评论审核、站点设置、Markdown 预览与导入、
+媒体库（上传 / 列表 / 删除）以及工具页（文章导出、数据库备份）。"""
 
 from __future__ import annotations
 
 import hmac
+import io
+import json
 import logging
+import os
 import secrets
 import math
+import re
+import sqlite3
+import tempfile
+import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import (
+    FileResponse,
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
+    StreamingResponse,
 )
+from starlette.background import BackgroundTask
 
 from . import auth, frontmatter, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import render_admin
-from .utils import normalize_tags, slugify
+from .utils import normalize_tags, parse_iso, slugify, taglist
 
 logger = logging.getLogger("paper.import")
 
@@ -449,6 +461,7 @@ async def save_settings(request: Request):
         "author_name": _field(form, "author_name", 80) or "纸上",
         "author_bio": _field(form, "author_bio", 300),
         "footer_text": _field(form, "footer_text", 200),
+        "site_repo_url": _field(form, "site_repo_url", 200),
         "about_md": str(form.get("about_md") or "")[:50000],
         "posts_per_page": str(per_page),
         "allow_comments": "1"
@@ -745,4 +758,514 @@ async def import_markdown(request: Request):
         summary=summary,
         error=None,
         page_title="导入",
+    )
+
+
+# ---------------------------------------------------------------- 媒体库
+#
+# 上传目录与 main.py 的静态挂载保持一致：<数据库所在目录>/uploads → /uploads。
+# 文件名处理原则：先压平（只留最后一段，去掉任何路径分隔符），再 slug 化，
+# 最后用 O_EXCL 写入，所以「覆盖已存在文件」和「穿越到目录外」都不可能发生。
+
+MEDIA_MAX_BYTES = 10 * 1024 * 1024
+MEDIA_BATCH_BYTES = 20 * 1024 * 1024
+MEDIA_MAX_FILES = 20
+MEDIA_ALLOWED_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+
+# 保留字母、数字、下划线、中文、点与连字符，其余统一折叠成 "-"。
+_MEDIA_NAME_RE = re.compile(r"[^\w.\-]+", re.UNICODE)
+_MEDIA_DASH_RE = re.compile(r"-{2,}")
+# SVG 会在同源下渲染：含脚本的 SVG 等于把 XSS 手写进站内，直接拒绝。
+_MEDIA_SVG_RISK_RE = re.compile(
+    r"<\s*script|<\s*foreignobject|javascript:|\son[a-z]{3,}\s*=", re.IGNORECASE
+)
+
+
+def _uploads_dir(create: bool = True) -> Path:
+    """上传目录：与 settings.db_path 同级的 uploads。"""
+    directory = Path(settings.db_path).expanduser().resolve().parent / "uploads"
+    if create:
+        directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _human_size(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    if size < 1024 * 1024 * 1024:
+        return f"{size / 1024 / 1024:.2f} MB"
+    return f"{size / 1024 / 1024 / 1024:.2f} GB"
+
+
+def _flatten_name(raw: str) -> str:
+    """把任意上传名压成「只有文件名」的一段，路径与 Windows 分隔符都被丢掉。"""
+    flat = str(raw or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    return flat.lstrip(".").strip()
+
+
+def _media_stem_and_suffix(raw: str) -> tuple[str, str]:
+    """解析上传名 → (slug 化主名, 小写扩展名)；不合法时抛 ValueError。"""
+    flat = _flatten_name(raw)
+    if not flat or flat in {".", ".."}:
+        raise ValueError("文件名无效")
+
+    stem, dot, extension = flat.rpartition(".")
+    if not dot or not stem:
+        raise ValueError("文件缺少扩展名")
+    suffix = "." + extension.lower()
+    if suffix == "." or suffix not in MEDIA_ALLOWED_SUFFIXES:
+        allowed = " / ".join(item.lstrip(".") for item in MEDIA_ALLOWED_SUFFIXES)
+        raise ValueError(f"仅支持 {allowed}")
+
+    clean = _MEDIA_NAME_RE.sub("-", stem)
+    clean = _MEDIA_DASH_RE.sub("-", clean).strip("-._ ")
+    clean = clean.lower()[:60].strip("-._ ")
+    if not clean:
+        # 纯符号名经过 slug 化会变成空串，退化成一个不会撞车的兜底名。
+        clean = f"upload-{int(time.time())}-{secrets.token_hex(2)}"
+    return clean, suffix
+
+
+def _store_media(directory: Path, stem: str, suffix: str, data: bytes) -> str:
+    """以独占方式写入，重名自动加 -2 / -3；返回最终文件名。"""
+    for index in range(1, 1000):
+        name = f"{stem}{suffix}" if index == 1 else f"{stem}-{index}{suffix}"
+        try:
+            with open(directory / name, "xb") as handle:
+                handle.write(data)
+        except FileExistsError:
+            continue
+        return name
+    raise OSError("同名文件过多，请改名后重试")
+
+
+def _media_file_path(raw: str) -> Path | None:
+    """把用户给的文件名解析成安全路径；越界、不存在、不是文件都返回 None。"""
+    flat = _flatten_name(raw)
+    if not flat or flat in {".", ".."}:
+        return None
+    directory = _uploads_dir(create=False)
+    try:
+        candidate = (directory / flat).resolve(strict=True)
+        root = directory.resolve()
+    except (OSError, RuntimeError):
+        return None
+    # 软链接指向外部目录时 resolved 的 parent 也会变，这一句同时挡住两种越界。
+    if candidate.parent != root or not candidate.is_file():
+        return None
+    return candidate
+
+
+def _list_media_files() -> list[dict]:
+    """列出上传目录里的文件（按修改时间倒序）。"""
+    directory = _uploads_dir(create=False)
+    if not directory.is_dir():
+        return []
+
+    items: list[dict] = []
+    for entry in directory.iterdir():
+        if entry.name.startswith("."):
+            continue
+        try:
+            if not entry.is_file():
+                continue
+            stat = entry.stat()
+        except OSError:
+            continue
+        suffix = entry.suffix.lower()
+        items.append(
+            {
+                "name": entry.name,
+                "url": "/uploads/" + quote(entry.name),
+                "ext": suffix.lstrip(".").upper() or "FILE",
+                "is_image": suffix in MEDIA_ALLOWED_SUFFIXES,
+                "alt": entry.stem,
+                "size": stat.st_size,
+                "size_human": _human_size(stat.st_size),
+                "mtime": stat.st_mtime,
+                "mtime_human": datetime.fromtimestamp(
+                    stat.st_mtime, tz=timezone.utc
+                ).astimezone(settings.timezone).strftime("%Y-%m-%d %H:%M"),
+            }
+        )
+    items.sort(key=lambda item: (-item["mtime"], item["name"]))
+    return items
+
+
+def _media_flash(request: Request) -> list[dict]:
+    """媒体库自己的轻提示（不复用 utils.build_flash，避免动公共文件）。"""
+    messages: list[dict] = []
+    ok_code = request.query_params.get("ok")
+    if ok_code == "media_deleted":
+        messages.append({"kind": "ok", "text": "文件已删除。"})
+    elif ok_code == "media_uploaded":
+        count = request.query_params.get("n") or ""
+        messages.append(
+            {
+                "kind": "ok",
+                "text": f"已上传 {count} 个文件。" if count.isdigit() else "上传完成。",
+            }
+        )
+    return messages
+
+
+def _render_media(
+    request: Request,
+    *,
+    results: list[dict] | None = None,
+    summary: dict | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    files = _list_media_files()
+    return render_admin(
+        request,
+        "admin/media.html",
+        active_nav="media",
+        files=files,
+        media_count=len(files),
+        media_bytes=_human_size(sum(item["size"] for item in files)),
+        upload_results=results,
+        upload_summary=summary,
+        error=error,
+        flash=_media_flash(request),
+        page_title="媒体库",
+        status_code=status_code,
+    )
+
+
+def _media_result(
+    filename: str,
+    status: str,
+    message: str,
+    *,
+    name: str = "",
+    url: str = "",
+    size: int = 0,
+) -> dict:
+    return {
+        "filename": filename,
+        "status": status,
+        "message": message,
+        "name": name,
+        "url": url,
+        "size_human": _human_size(size) if size else "",
+    }
+
+
+@router.get("/admin/media", response_class=HTMLResponse)
+def media_page(request: Request):
+    if not _current_user(request):
+        return _login_redirect()
+    return _render_media(request)
+
+
+@router.post("/admin/media", response_class=HTMLResponse)
+async def media_upload(request: Request):
+    if not _current_user(request):
+        return _login_redirect()
+    form = await request.form()
+    if not _csrf_ok(request, form):
+        return PlainTextResponse("CSRF 校验失败", status_code=400)
+
+    uploads = [
+        item
+        for item in form.getlist("files")
+        if hasattr(item, "filename") and hasattr(item, "read")
+    ]
+    if not uploads:
+        return _render_media(
+            request, error="请选择至少一个文件。", status_code=400
+        )
+    if len(uploads) > MEDIA_MAX_FILES:
+        return _render_media(
+            request,
+            error=f"一次最多上传 {MEDIA_MAX_FILES} 个文件，请分批上传。",
+            status_code=400,
+        )
+
+    directory = _uploads_dir()
+    results: list[dict] = []
+    batch_bytes = 0
+
+    for upload in uploads:
+        original = str(getattr(upload, "filename", "") or "")
+        display = _flatten_name(original) or "未命名文件"
+        try:
+            raw = await upload.read()
+        except Exception:  # noqa: BLE001 - 单个文件读失败不影响其余文件
+            logger.exception("读取上传文件失败：%s", display)
+            results.append(_media_result(display, "error", "读取上传文件失败"))
+            continue
+
+        try:
+            stem, suffix = _media_stem_and_suffix(original)
+        except ValueError as exc:
+            results.append(_media_result(display, "error", str(exc)))
+            continue
+
+        if not raw:
+            results.append(_media_result(display, "error", "文件内容为空"))
+            continue
+        if len(raw) > MEDIA_MAX_BYTES:
+            results.append(_media_result(display, "error", "单个文件不能超过 10 MB"))
+            continue
+        if batch_bytes + len(raw) > MEDIA_BATCH_BYTES:
+            results.append(
+                _media_result(display, "error", "本批累计超过 20 MB，请分批上传")
+            )
+            continue
+        if suffix == ".svg":
+            if _MEDIA_SVG_RISK_RE.search(raw.decode("utf-8", "ignore")):
+                results.append(
+                    _media_result(display, "error", "SVG 内含脚本或事件属性，已拒绝")
+                )
+                continue
+
+        try:
+            saved = _store_media(directory, stem, suffix, raw)
+        except OSError:
+            logger.exception("保存上传文件失败：%s", display)
+            results.append(_media_result(display, "error", "保存失败，请稍后重试"))
+            continue
+
+        batch_bytes += len(raw)
+        results.append(
+            _media_result(
+                display,
+                "ok",
+                "已保存" if saved == f"{stem}{suffix}" else f"已保存为 {saved}",
+                name=saved,
+                url="/uploads/" + quote(saved),
+                size=len(raw),
+            )
+        )
+
+    summary = {
+        "total": len(results),
+        "ok": sum(1 for item in results if item["status"] == "ok"),
+        "failed": sum(1 for item in results if item["status"] == "error"),
+    }
+    return _render_media(request, results=results, summary=summary)
+
+
+@router.post("/admin/media/delete")
+async def media_delete(request: Request):
+    if not _current_user(request):
+        return _login_redirect()
+    form = await request.form()
+    if not _csrf_ok(request, form):
+        return PlainTextResponse("CSRF 校验失败", status_code=400)
+
+    target = _media_file_path(str(form.get("name") or ""))
+    if target is None:
+        return _render_media(
+            request, error="文件不存在或文件名不合法。", status_code=404
+        )
+    try:
+        target.unlink()
+    except OSError:
+        logger.exception("删除上传文件失败：%s", target.name)
+        return _render_media(request, error="删除失败，请稍后重试。", status_code=500)
+    return RedirectResponse("/admin/media?ok=media_deleted", status_code=303)
+
+
+# ---------------------------------------------------------------- 工具：导出 / 备份
+
+
+def _db_file() -> Path:
+    return Path(settings.db_path).expanduser()
+
+
+def _db_size_bytes() -> int:
+    """数据库实际占用：主库 + WAL + 共享内存，只算存在的那几个。"""
+    base = _db_file()
+    total = 0
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(str(base) + suffix)
+        try:
+            if candidate.is_file():
+                total += candidate.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def _yaml_string(value) -> str:
+    """用 JSON 的双引号字符串当 YAML 标量：转义规则兼容，中文不转义。"""
+    return json.dumps(str(value or ""), ensure_ascii=False)
+
+
+def _post_date_iso(post: dict) -> str:
+    raw = post.get("published_at") or post.get("created_at")
+    moment = parse_iso(raw)
+    if moment is None:
+        moment = datetime.now(timezone.utc)
+    return moment.astimezone(settings.timezone).isoformat(timespec="seconds")
+
+
+def _export_post_markdown(post: dict) -> str:
+    """一篇一文件：YAML frontmatter + 原文正文。"""
+    tags = taglist(post.get("tags") or "")
+    tag_line = "[" + ", ".join(_yaml_string(tag) for tag in tags) + "]"
+    lines = [
+        "---",
+        f"title: {_yaml_string(post.get('title'))}",
+        f"date: {_post_date_iso(post)}",
+        f"tags: {tag_line}",
+        f"slug: {_yaml_string(post.get('slug'))}",
+        f"summary: {_yaml_string(post.get('summary'))}",
+        f"status: {_yaml_string(post.get('status') or 'draft')}",
+        "---",
+        "",
+    ]
+    body = str(post.get("content_md") or "").rstrip()
+    return "\n".join(lines) + body + "\n"
+
+
+def _export_readme(posts: list[dict], generated_at: str) -> str:
+    published = sum(1 for post in posts if post.get("status") == "published")
+    return (
+        "纸上 · 文章导出包\n"
+        "=================\n\n"
+        f"生成时间：{generated_at}\n"
+        f"导出文章：{len(posts)} 篇（其中已发布 {published} 篇，草稿 "
+        f"{len(posts) - published} 篇）\n\n"
+        "每个 <slug>.md 是一篇文章，正文是 Markdown 原文，未做任何转换。\n"
+        "文件开头的 YAML frontmatter 字段含义：\n\n"
+        "  title    文章标题\n"
+        "  date     发布时间（ISO 8601，带站点时区偏移）\n"
+        "  tags     标签数组\n"
+        "  slug     站内地址：/post/<slug>\n"
+        "  summary  摘要\n"
+        "  status   published（已发布）/ draft（草稿）\n\n"
+        "如何导回\n"
+        "--------\n"
+        "后台「导入」页（/admin/import）可以直接上传这些 .md 文件，\n"
+        "一次可多选；文件内已声明的字段优先于页面上的选项。\n"
+        "slug 与现有文章冲突时，导入页可以选「跳过」或「覆盖」。\n"
+    )
+
+
+@router.get("/admin/tools", response_class=HTMLResponse)
+def tools_page(request: Request):
+    if not _current_user(request):
+        return _login_redirect()
+    files = _list_media_files()
+    counts = repo.post_counts()
+    return render_admin(
+        request,
+        "admin/tools.html",
+        active_nav="tools",
+        db_size_human=_human_size(_db_size_bytes()),
+        db_name=_db_file().name,
+        post_total=counts["all"],
+        post_published=counts["published"],
+        post_drafts=counts["drafts"],
+        comment_total=repo.count_comments(),
+        upload_count=len(files),
+        upload_bytes_human=_human_size(sum(item["size"] for item in files)),
+        page_title="工具",
+    )
+
+
+@router.post("/admin/tools/export-markdown")
+async def export_markdown(request: Request):
+    """把全部文章打包成一个 Markdown ZIP（内存生成，边读边发）。"""
+    if not _current_user(request):
+        return _login_redirect()
+    form = await request.form()
+    if not _csrf_ok(request, form):
+        return PlainTextResponse("CSRF 校验失败", status_code=400)
+
+    posts = repo.list_posts(limit=100000, offset=0)
+    posts.sort(
+        key=lambda post: (
+            post.get("published_at") or post.get("created_at") or "",
+            int(post.get("id") or 0),
+        )
+    )
+
+    now = datetime.now(settings.timezone)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "README.txt",
+            _export_readme(posts, now.strftime("%Y-%m-%d %H:%M")),
+        )
+        for post in posts:
+            filename = f"{post['slug'] or 'post-' + str(post['id'])}.md"
+            archive.writestr(filename, _export_post_markdown(post))
+    buffer.seek(0)
+
+    filename = f"zhishang-posts-{now.strftime('%Y%m%d')}.zip"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    return StreamingResponse(
+        buffer, media_type="application/zip", headers=headers
+    )
+
+
+def _discard(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:  # pragma: no cover - 清理失败不影响已发出的响应
+        logger.warning("临时备份文件清理失败：%s", path)
+
+
+@router.post("/admin/tools/backup-db")
+async def backup_database(request: Request):
+    """用 sqlite3 的 backup() 生成一致性副本，而不是直接拷正在写的 .db。"""
+    if not _current_user(request):
+        return _login_redirect()
+    form = await request.form()
+    if not _csrf_ok(request, form):
+        return PlainTextResponse("CSRF 校验失败", status_code=400)
+
+    source_file = _db_file()
+    if not source_file.is_file():
+        raise HTTPException(status_code=404)
+
+    handle, temp_name = tempfile.mkstemp(prefix="zhishang-backup-", suffix=".db")
+    os.close(handle)
+    temp_path = Path(temp_name)
+    try:
+        source = sqlite3.connect(str(source_file), timeout=15)
+        try:
+            target = sqlite3.connect(str(temp_path))
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+        finally:
+            source.close()
+
+        check = sqlite3.connect(str(temp_path))
+        try:
+            result = check.execute("PRAGMA integrity_check").fetchone()
+        finally:
+            check.close()
+        if not result or str(result[0]).lower() != "ok":
+            raise HTTPException(status_code=500, detail="备份文件校验未通过")
+    except Exception:
+        _discard(temp_path)
+        logger.exception("生成数据库备份失败")
+        raise
+
+    stamp = datetime.now(settings.timezone).strftime("%Y%m%d-%H%M%S")
+    filename = f"zhishang-backup-{stamp}.db"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+    }
+    return FileResponse(
+        temp_path,
+        media_type="application/octet-stream",
+        headers=headers,
+        background=BackgroundTask(_discard, temp_path),
     )

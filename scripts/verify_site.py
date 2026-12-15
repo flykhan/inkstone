@@ -22,11 +22,13 @@ SEO/元信息是否齐全、RSS 与 sitemap 是否合法、HTTP 缓存与安全�
   3. SEO / 元信息
   4. RSS / Sitemap
   5. HTTP 头
+  6. Markdown / 数学渲染
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import http.cookiejar as cookiejar
 import json
 import re
@@ -52,6 +54,10 @@ SECTION_HTML = "2. HTML 结构"
 SECTION_SEO = "3. SEO / 元信息"
 SECTION_FEED = "4. RSS / Sitemap"
 SECTION_HEAD = "5. HTTP 头"
+SECTION_MD = "6. Markdown / 数学渲染"
+
+# 第 6 节的探测上限：文章多时不必全站翻，够找到几篇含公式的就够断言。
+MAX_MATH_PROBE_POSTS = 15
 
 
 # ---------------------------------------------------------------------------
@@ -997,6 +1003,173 @@ def verify_headers(ctx: Context) -> None:
 
 
 # ---------------------------------------------------------------------------
+# 第 6 节：Markdown / 数学渲染
+# ---------------------------------------------------------------------------
+
+
+class VisibleText(HTMLParser):
+    """收集正文可见文本，跳过 <pre>/<code>/<script>/<style> 与标签属性。
+
+    用途：断言「正文里没有裸 $$」这类问题。代码块里的美元符号、data-tex
+    属性里保留的 LaTeX 原文都不算泄漏，必须排除。
+    """
+
+    _SKIP_TAGS = ("pre", "code", "script", "style", "textarea")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() in self._SKIP_TAGS:
+            self._depth += 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # 自闭合标签（<br />、<math />）不改变跳过深度。
+        return
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in self._SKIP_TAGS and self._depth:
+            self._depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._depth:
+            self.parts.append(data)
+
+
+def page_visible_text(html_text: str) -> str:
+    """把 HTML 压成可见文本（失败时返回空串，不阻断巡检）。"""
+    parser = VisibleText()
+    try:
+        parser.feed(html_text)
+    except Exception:  # noqa: BLE001 - 解析器极端情况不应中断巡检
+        return ""
+    return "".join(parser.parts)
+
+
+def _article_paths_from_sitemap(ctx: Context, limit: int) -> list[str]:
+    """按 sitemap 文档顺序取前 limit 篇文章路径（取不到时返回空列表）。"""
+    sitemap = ctx.sitemap if ctx.sitemap is not None else ctx.site.fetch("/sitemap.xml")
+    if sitemap.status != 200:
+        return []
+    try:
+        root = ET.fromstring(sitemap.body)
+    except ET.ParseError:
+        return []
+    paths: list[str] = []
+    for node in root.iter():
+        if not node.tag.endswith("loc") or not (node.text or "").strip():
+            continue
+        path = urllib.parse.urlsplit(node.text.strip()).path or "/"
+        if path.startswith("/post/"):
+            paths.append(path)
+            if len(paths) >= limit:
+                break
+    return paths
+
+
+def _math_leftovers(html_text: str) -> str:
+    """检查 MathML 里是否残留 LaTeX 命令，返回第一处残留（没有则空串）。"""
+    for segment in re.findall(r"<math\b.*?</math>", html_text, flags=re.S | re.I):
+        # <annotation> 里本来就可以放 TeX 原文（MathML 的标准做法），先摘掉。
+        body = re.sub(r"<annotation\b.*?</annotation>", " ", segment, flags=re.S | re.I)
+        plain = html.unescape(re.sub(r"<[^>]+>", "", body)).strip()
+        match = re.search(r"\\[A-Za-z]+|\\begin\{|\\end\{", plain)
+        if match:
+            return f"残留 {match.group(0)!r}（公式文本：{plain[:40]!r}）"
+    return ""
+
+
+def verify_markdown(ctx: Context) -> None:
+    """第 6 节：正文里的 Markdown 扩展与 LaTeX 是否真的渲染出来了。
+
+    只在「站点确实有数学内容」时做硬断言；演示库没有公式文章时整节记跳过，
+    避免把「还没写数学文章」误判成「渲染器坏了」。
+    """
+    checker = ctx.checker
+    site = ctx.site
+
+    math_checks = (
+        "<math> 开闭标签成对",
+        "公式标签内无未渲染的 LaTeX 命令",
+        "正文无裸 $$（排除 pre/code）",
+    )
+
+    paths = _article_paths_from_sitemap(ctx, MAX_MATH_PROBE_POSTS)
+    if not paths:
+        for name in ("站点存在含公式的文章",) + math_checks:
+            checker.skipped(SECTION_MD, name, "sitemap.xml 里没有文章 URL，无从探测")
+        return
+
+    fetched: list[tuple[str, str]] = []
+    unreachable: list[str] = []
+    for path in paths:
+        resp = site.fetch(path)
+        if resp.status == 200 and resp.is_html:
+            fetched.append((path, resp.text))
+        else:
+            unreachable.append(f"{path}（{_fmt_status(resp)}）")
+
+    if not fetched:
+        checker.failed(SECTION_MD, "sitemap 里的文章页可抓取",
+                       "；".join(unreachable[:5]) or "所有文章页都抓不到")
+        return
+
+    detail = f"{len(fetched)}/{len(paths)} 篇可读"
+    if unreachable:
+        detail += f"，{len(unreachable)} 篇抓取失败（{unreachable[0]}）"
+    checker.passed(SECTION_MD, "sitemap 里的文章页可抓取", detail)
+
+    # 含公式的页面：有 math 容器且真的有 MathML
+    math_pages = [(path, text) for path, text in fetched if 'class="math' in text]
+    real_pages = [(path, text) for path, text in math_pages if re.search(r"<math\b", text, re.I)]
+
+    if not math_pages:
+        for name in math_checks:
+            checker.skipped(
+                SECTION_MD, name,
+                f"探测的 {len(fetched)} 篇文章都没有 class=\"math\"（站点暂无数学内容）",
+            )
+        return
+
+    if not real_pages:
+        checker.failed(SECTION_MD, "至少一篇文章渲染了 MathML",
+                       f"{len(math_pages)} 篇出现 class=\"math\"，但内部没有 <math> 元素："
+                       + ", ".join(path for path, _ in math_pages[:3]))
+    else:
+        formula_total = sum(text.count('class="math') for _, text in real_pages)
+        checker.passed(
+            SECTION_MD, "至少一篇文章渲染了 MathML",
+            f"{len(real_pages)}/{len(fetched)} 篇含公式（共 {formula_total} 个 math 容器）："
+            + ", ".join(path for path, _ in real_pages[:3]),
+        )
+
+    broken = [path for path, text in real_pages if text.count("<math") != text.count("</math>")]
+    _aggregate(checker, SECTION_MD, math_checks[0], broken,
+               f"{len(real_pages)} 篇含公式页面 <math>/</math> 均成对")
+
+    offenders = []
+    for path, text in real_pages:
+        leftover = _math_leftovers(text)
+        if leftover:
+            offenders.append(f"{path}：{leftover}")
+    _aggregate(checker, SECTION_MD, math_checks[1], offenders,
+               "MathML 文本里没有 \\frac / \\begin 之类的原文")
+
+    # 裸 $$ 在所有已抓取文章里都查：公式没渲染出来的页面正是最需要抓的那种。
+    offenders = []
+    for path, text in fetched:
+        plain = page_visible_text(text)
+        position = plain.find("$$")
+        if position >= 0:
+            context = " ".join(plain[max(0, position - 30):position + 40].split())
+            offenders.append(f"{path}：正文出现 $$（…{context}…）")
+    _aggregate(checker, SECTION_MD, math_checks[2], offenders,
+               f"{len(fetched)} 篇文章正文均无裸 $$")
+
+
+# ---------------------------------------------------------------------------
 # 入口
 # ---------------------------------------------------------------------------
 
@@ -1004,7 +1177,7 @@ def verify_headers(ctx: Context) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="verify_site.py",
-        description="「纸上」博客全站巡检：可达性、HTML 结构、SEO、RSS/Sitemap、HTTP 头。",
+        description="「纸上」博客全站巡检：可达性、HTML 结构、SEO、RSS/Sitemap、HTTP 头、Markdown/数学渲染。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例：\n"
@@ -1039,6 +1212,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_seo(ctx)
         verify_feeds(ctx)
         verify_headers(ctx)
+        verify_markdown(ctx)
     except KeyboardInterrupt:
         print("已中断。", file=sys.stderr)
         return 130

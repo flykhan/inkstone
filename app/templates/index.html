@@ -4,6 +4,11 @@
 
 {% block title %}{% if pagination.page > 1 %}第 {{ pagination.page }} 页 · {% endif %}{{ site.site_title }}{% endblock %}
 
+{% block head %}
+  {% if pagination.prev_url %}<link rel="prev" href="{{ pagination.prev_url }}">{% endif %}
+  {% if pagination.next_url %}<link rel="next" href="{{ pagination.next_url }}">{% endif %}
+{% endblock %}
+
 {% block content %}
   {% if pagination.page == 1 %}
     <section class="masthead shell">

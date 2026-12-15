@@ -1,0 +1,48 @@
+[Unit]
+# 「纸上」博客 — 裸机 systemd 单元示例
+#
+# 用法：
+#   sudo cp deploy/zhishang.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now zhishang
+#
+# 路径约定（按自己的实际位置改）：
+#   代码与虚拟环境  /opt/zhishang-blog（.venv 在本目录下）
+#   环境变量        /etc/zhishang-blog.env（600 root:root，systemd 以 root 读入后再降权）
+#   数据目录        /data（DB_PATH=/data/blog.db，uploads 与 .secret_key 同目录）
+Description=zhishang blog (uvicorn)
+Documentation=file:/opt/zhishang-blog/DEPLOYMENT.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=blog
+Group=blog
+WorkingDirectory=/opt/zhishang-blog
+EnvironmentFile=/etc/zhishang-blog.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/zhishang-blog/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+Restart=always
+RestartSec=3
+# uvicorn 收到 SIGTERM 会等在途请求结束；超过这个时间再 SIGKILL
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# 加固：除 /data 外整个文件系统只读。
+# 代码放在 /home 下时要把 ProtectHome=yes 改成 no，否则服务读不到代码。
+ReadWritePaths=/data
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

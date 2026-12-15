@@ -1,0 +1,234 @@
+/* ==========================================================================
+   代码高亮 — 服务端 Pygments 输出的 token 配色
+   --------------------------------------------------------------------------
+   与正文同一套「纸／墨／朱」色板：关键字用朱砂、字符串用竹青、注释用灰墨。
+   深浅两套都从 style.css 的 token 派生，不引入新色值。
+   类名是 Pygments 的缩写（k=keyword、s=string、c=comment、m=number…）。
+   ========================================================================== */
+
+.highlight {
+  --hl-keyword: var(--accent-strong);
+  --hl-string: var(--pine);
+  --hl-number: #8a5a2b;
+  --hl-comment: var(--muted);
+  --hl-name: var(--ink);
+  --hl-func: var(--ink);
+  --hl-builtin: #5a6b7a;
+  --hl-operator: var(--ink-2);
+  --hl-punct: var(--ink-2);
+  --hl-error: var(--accent);
+  --hl-heading: var(--ink);
+  --hl-diff-add: var(--pine);
+  --hl-diff-del: var(--accent);
+  --hl-highlight-line: rgba(179, 69, 39, 0.09);
+}
+
+[data-theme="dark"] .highlight {
+  --hl-keyword: #e9a07c;
+  --hl-string: #9dc4ac;
+  --hl-number: #d4a373;
+  --hl-comment: #8d8478;
+  --hl-name: #e6e0d4;
+  --hl-func: #e6e0d4;
+  --hl-builtin: #9fb3c2;
+  --hl-operator: #c8c1b3;
+  --hl-punct: #c8c1b3;
+  --hl-error: #ef9a80;
+  --hl-heading: #f2ede4;
+  --hl-diff-add: #9dc4ac;
+  --hl-diff-del: #ef9a80;
+  --hl-highlight-line: rgba(224, 138, 99, 0.12);
+}
+
+.highlight pre {
+  color: var(--hl-name);
+}
+
+/* 注释与文档字符串 */
+.highlight .c,
+.highlight .c1,
+.highlight .cm,
+.highlight .cs,
+.highlight .ch,
+.highlight .cp,
+.highlight .cpf {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+/* 关键字与控制流 */
+.highlight .k,
+.highlight .kc,
+.highlight .kd,
+.highlight .kn,
+.highlight .kp,
+.highlight .kr,
+.highlight .kt,
+.highlight .ow {
+  color: var(--hl-keyword);
+}
+
+/* 字符串、正则、转义 */
+.highlight .s,
+.highlight .s1,
+.highlight .s2,
+.highlight .sa,
+.highlight .sb,
+.highlight .sc,
+.highlight .sd,
+.highlight .se,
+.highlight .sh,
+.highlight .si,
+.highlight .sr,
+.highlight .ss,
+.highlight .sx {
+  color: var(--hl-string);
+}
+
+/* 数字与常量 */
+.highlight .m,
+.highlight .mb,
+.highlight .mf,
+.highlight .mh,
+.highlight .mi,
+.highlight .mo,
+.highlight .il {
+  color: var(--hl-number);
+}
+
+/* 函数与类名 */
+.highlight .nf,
+.highlight .fm,
+.highlight .nc,
+.highlight .nn,
+.highlight .nd {
+  color: var(--hl-func);
+  font-weight: 600;
+}
+
+/* 内建名、属性、变量 */
+.highlight .nb,
+.highlight .bp,
+.highlight .ne,
+.highlight .nl,
+.highlight .nt {
+  color: var(--hl-builtin);
+}
+
+.highlight .nv,
+.highlight .vc,
+.highlight .vg,
+.highlight .vi,
+.highlight .vm,
+.highlight .na,
+.highlight .no {
+  color: var(--hl-name);
+}
+
+/* 运算符与标点 */
+.highlight .o,
+.highlight .p,
+.highlight .pm {
+  color: var(--hl-operator);
+}
+
+/* 标题（Markdown / reStructuredText） */
+.highlight .gh,
+.highlight .gu,
+.highlight .gp {
+  color: var(--hl-heading);
+  font-weight: 600;
+}
+
+/* 错误与 diff */
+.highlight .err {
+  color: var(--hl-error);
+  border-bottom: 1px dotted currentColor;
+}
+
+.highlight .gi {
+  color: var(--hl-diff-add);
+}
+
+.highlight .gd {
+  color: var(--hl-diff-del);
+}
+
+.highlight .hll {
+  background: var(--hl-highlight-line);
+}
+
+/* Pygments 用 <span class="w"> 表示空白，别让它继承颜色 */
+.highlight .w {
+  color: inherit;
+}
+/* ---------- 代码外壳：语言角标 + 复制按钮（由 app.js 注入） ---------- */
+
+.prose .code-block {
+  position: relative;
+  margin: 1.75em 0;
+  padding: 0;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.prose .code-block__bar {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.75rem 0.45rem 1.1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.prose .code-block__lang {
+  opacity: 0.9;
+}
+
+.prose .code-block__copy {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  cursor: pointer;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease),
+    background-color 0.16s var(--ease);
+}
+
+.prose .code-block__copy:hover {
+  color: var(--ink);
+  border-color: var(--line-2);
+  background: var(--surface);
+}
+
+.prose .code-block__copy.is-copied {
+  color: var(--pine);
+}
+
+.prose .code-block__copy.is-failed {
+  color: var(--accent);
+}
+
+.prose .code-block pre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  background: transparent;
+  overflow-x: auto;
+}
+
+.prose .code-block pre code {
+  font-size: 0.875rem;
+  line-height: 1.7;
+}

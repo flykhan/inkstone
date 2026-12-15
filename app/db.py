@@ -90,6 +90,7 @@ DEFAULT_SETTINGS = {
         "- 评论先进入待审队列，由站长决定是否公开\n\n"
         "> 保持好奇，保持记录。\n"
     ),
+    "site_repo_url": "https://github.com/flykhan/zhishang-blog",
     "posts_per_page": "8",
     "allow_comments": "1" if settings.allow_comments else "0",
 }
@@ -231,10 +232,17 @@ def _seed(con: sqlite3.Connection) -> None:
             # 安全默认：未配置 ADMIN_PASSWORD 时生成随机初始口令，并写入数据目录供查看。
             password = secrets.token_urlsafe(12)
             generated = True
+        # 只有随机生成的初始密码才强制要求修改；显式配置了 ADMIN_PASSWORD 就视为
+        # 作者已经想清楚要用这个密码，后台不再反复提示。
         con.execute(
             "INSERT INTO users(username, password_hash, must_change_password, created_at)"
-            " VALUES(?, ?, 1, ?)",
-            (settings.admin_username, hash_password(password), utc_now_iso()),
+            " VALUES(?, ?, ?, ?)",
+            (
+                settings.admin_username,
+                hash_password(password),
+                1 if generated else 0,
+                utc_now_iso(),
+            ),
         )
         logger.info("已创建管理员账号：%s", settings.admin_username)
         if generated:

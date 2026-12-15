@@ -11,10 +11,12 @@
 ## 目录
 
 - [功能特性](#功能特性)
+- [Markdown 与数学公式](#markdown-与数学公式)
 - [Markdown 导入](#markdown-导入)
 - [技术栈](#技术栈)
 - [快速开始（Docker）](#快速开始docker)
 - [已发布镜像（Docker Hub）](#已发布镜像docker-hub)
+- [部署](#部署)
 - [本地开发](#本地开发)
 - [设计系统](#设计系统)
 - [环境变量](#环境变量)
@@ -30,6 +32,8 @@
 ## 功能特性
 
 - **Markdown 写作**：标准 Markdown 渲染，编辑页支持实时预览、字数统计、`Ctrl/Cmd+S` 保存
+- **完整 Markdown 扩展**：表格（列对齐）、围栏代码（Pygments 服务端着色）、脚注、定义列表、缩写、属性列表、`[TOC]` 与标题锚点、提示块、任务列表、折叠块、删除线 / 高亮 / 上下标；逐条对照见 [docs/MARKDOWN.md](docs/MARKDOWN.md)
+- **数学公式**：行内 `$…$` / `\(…\)`、块级 `$$…$$` / `\[…\]`，服务端渲染成 MathML——页面不带公式 JS、断网可用、屏幕阅读器能读，RSS 的 `content:encoded` 里也是结构化数学而不是 TeX 原文
 - **草稿 / 发布**：草稿仅后台可见，发布后进入首页、归档、标签、RSS 与 sitemap
 - **首页**：站点报头 + 精选大卡片（自动取正文首图作封面）+ 最新文章列表 + 侧栏（作者统计、热门标签、最近更新）
 - **标签与归档**：标签索引按文章数排序并画出权重条、按年/月归档、按标签翻页
@@ -48,6 +52,21 @@
 - **可访问性**：跳转正文链接、`:focus-visible` 焦点环、`aria-current`、`prefers-reduced-motion`、评论表单蜜罐
 - **无外部依赖**：不引用任何 CDN、在线字体、第三方 JS/CSS，可完全离线运行
 - **容器友好**：非 root（UID 10001）、`/data` 数据卷、`HEALTHCHECK`、优雅停机
+
+---
+
+## Markdown 与数学公式
+
+正文支持标准 Markdown 加一组扩展语法，完整对照手册在 [docs/MARKDOWN.md](docs/MARKDOWN.md)（每条语法都附实际渲染结果，文末有一份可整段复制的示例文章）。几个最常用的入口：
+
+- **数学公式**：行内 `$a^2+b^2=c^2$` 或 `\(a^2+b^2=c^2\)`；块级用独占一行的 `$$ … $$` 或 `\[ … \]`。渲染在服务端完成，输出 MathML，页面里没有 KaTeX / MathJax 之类的 JS，也不下载公式字体。
+- **提示块**：`!!! note "标题"` + 缩进四格正文，类型可用 `note` / `tip` / `warning` / `danger` / `info`。
+- **折叠块**：`??? tip "标题"`（`???+` 默认展开）。
+- **脚注**：正文写 `[^1]`，文末写 `[^1]: 注释内容`。
+- **任务列表与表格**：`- [ ]` / `- [x]`；管道表格用 `:---` / `:---:` / `---:` 控制列对齐。
+- **标题锚点**：`## 中文标题` 自动生成 `id="中文标题"` 与可点击的 `#` 锚点，`[TOC]` 输出二级、三级标题目录。
+
+LaTeX 一侧走 `latex2mathml`，支持分式、根号、上下标、希腊字母、求和与积分、矩阵（`pmatrix` / `bmatrix`）、多行对齐（`aligned`，内部转成 `align*`）、分段函数（`cases`）、`\text{}` 混排。`\require` 宏包加载、TikZ 绘图、`equation` / `align` 的自动编号不在支持范围内，解析失败时降级成带原始 TeX 的 `code.math-error`，不影响正文其余部分。
 
 ---
 
@@ -187,6 +206,22 @@ docker compose -f docker-compose.release.yml up -d
 
 ---
 
+## 部署
+
+完整步骤在 [DEPLOYMENT.md](DEPLOYMENT.md)：环境变量逐项说明、Caddy / Nginx 反向代理、数据备份与恢复、升级、运维检查、常见问题。反向代理与 systemd 示例文件在 [deploy/](deploy/)（`Caddyfile`、`nginx.conf`、`zhishang.service`）。
+
+三条路径，挑一条：
+
+| 路径 | 命令 |
+|---|---|
+| 从源码构建 | `cp .env.example .env` → 改 `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
+| 用已发布镜像 | `docker run -d --name zhishang-blog -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/zhishang-blog:1.1.1` |
+| 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/zhishang.service](deploy/zhishang.service) |
+
+不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
+
+---
+
 ## 本地开发
 
 本地开发不依赖 Docker，只需 Python 3.9+。最省事的是：
@@ -310,8 +345,13 @@ docker compose up -d
 ```text
 myblog/
 ├── SPEC.md                  # 接口契约与实现规范（开发文档）
+├── DEPLOYMENT.md            # 部署指南（三种方式、环境变量、反代、备份、排错）
+├── deploy/                  # Caddyfile / nginx.conf / zhishang.service 示例
 ├── docs/
-│   └── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
+│   ├── DATABASE.md          # 数据库说明（表结构、索引、备份恢复、常用 SQL）
+│   ├── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
+│   ├── MARKDOWN.md          # Markdown 与 LaTeX 数学语法手册
+│   └── schema.sql           # 从真实库导出的 DDL，可手工建空库
 ├── requirements.txt         # Python 依赖
 ├── app/                     # 应用源码
 │   ├── main.py              # FastAPI 入口（app.main:app）
@@ -358,6 +398,8 @@ myblog/
 ## 数据备份与恢复
 
 数据全部保存在 Docker 卷 `blog-data` 中，核心是单文件 SQLite 数据库 `/data/blog.db`。
+
+表结构、索引、WAL 参数、常用 SQL 与已知限制见 [docs/DATABASE.md](docs/DATABASE.md)，其中第 5 节专门讲备份与恢复；完整 DDL 在 [docs/schema.sql](docs/schema.sql)，可以 `sqlite3 data/blog.db < docs/schema.sql` 手工建一个空库。下面留在 README 的是最常用的几条命令。
 
 ### 方式一：在线备份数据库（推荐，无需停机）
 

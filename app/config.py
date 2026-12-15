@@ -97,7 +97,6 @@ class Settings:
     allow_comments: bool
     cookie_secure: bool
     session_max_age: int
-    port: int
     trust_proxy: bool
     max_body_bytes: int
     max_import_bytes: int
@@ -126,7 +125,6 @@ settings = Settings(
     allow_comments=_env_bool("ALLOW_COMMENTS", True),
     cookie_secure=_env_bool("COOKIE_SECURE", False),
     session_max_age=_env_int("SESSION_MAX_AGE", 604800),
-    port=_env_int("PORT", 8000),
     trust_proxy=_env_bool("TRUST_PROXY", False),
     max_body_bytes=_env_int("MAX_BODY_BYTES", 1_048_576),
     max_import_bytes=_env_int("MAX_IMPORT_BYTES", 26_214_400),

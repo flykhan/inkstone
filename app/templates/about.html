@@ -24,6 +24,9 @@
         <div><dt>文章</dt><dd>{{ post_count }}</dd></div>
         <div><dt>标签</dt><dd>{{ tag_count }}</dd></div>
         <div><dt>订阅</dt><dd><a href="/feed.xml">RSS</a></dd></div>
+        {% if site.site_repo_url %}
+          <div><dt>源码</dt><dd><a href="{{ site.site_repo_url }}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></dd></div>
+        {% endif %}
       </dl>
     </section>
 

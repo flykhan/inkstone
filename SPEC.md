@@ -572,3 +572,88 @@ def _split_tags(raw: str | None) -> list[str]
 |---|---|
 | `app/main.py` 公共页缓存分支的注释 | 注释说「配合 ETag 得到 304」，但动态 HTML 响应没有 ETag（只有静态文件有），实际每次都是 200；要真拿到 304 得再加 ETag 中间件 |
 | `app/templates/admin/base.html`、`admin/login.html` | 引用 `/static/style.css`、`/static/admin.css`、`/static/admin.js` 时没带 `?v={{ asset_version }}`，拿不到 immutable 缓存 |
+
+---
+
+## 15. 2026 增量：完整 Markdown、数学公式、订阅分发
+
+### 15.1 Markdown 渲染管线
+
+入口不变：`app/markdown_render.render_markdown(text) -> Markup`。内部顺序固定，改动时必须保持这个次序：
+
+1. `_extract_display_math()`：抽走块级公式（`$$…$$`、`\[…\]`、独占一段的 `\begin{env}…\end{env}`），替换成 `@@MATHBLOCKn@@` 占位符；
+   抽之前先 `_mask_fences()` 把围栏代码块里的 `$`/`\` 换成 `\x00`/`\x01`，避免正则跨过围栏吃掉后面的公式；
+2. `markdown.Markdown(...).convert()`：跑一遍扩展；
+3. `_add_lazy_images()`：给 `<img>` 补 `loading="lazy"`、`decoding="async"`；
+4. `_render_math_blocks()`：占位符与 arithmatex 的行内标记 → MathML；
+5. `_add_heading_anchors()`：h2/h3 末尾追加 `<a class="header-anchor" href="#id">#</a>`；
+6. `_fix_tasklist_a11y()`：任务列表复选框补 `aria-label="已完成|未完成"`。
+
+扩展清单（`EXTENSIONS` + `EXTENSION_CONFIGS`）：
+
+| 扩展 | 作用 | 输出要点 |
+|---|---|---|
+| tables / sane_lists / nl2br / attr_list / md_in_html | 基础与表格 | 表格对齐用内联 `style="text-align:…"` |
+| footnotes | 脚注 | `<div class="footnote">`，返回链接 `.footnote-backref`，文案「回到正文第 N 条引用」 |
+| def_list / abbr | 定义列表、缩写 | `<dl>/<dt>/<dd>`、`<abbr title>` |
+| admonition | `!!! note "标题"` 提示块 | `<div class="admonition note"><p class="admonition-title">` |
+| pymdownx.blocks.admonition / blocks.details | `/// note \| 标题` 等价写法 | 同上；`/// details` 为 `<details>` |
+| pymdownx.details | `??? tip "标题"` 折叠 | `<details class="tip">`（class 是提示类型） |
+| pymdownx.tasklist | `- [x]` 任务列表 | `<ul class="task-list">` + checkbox |
+| pymdownx.superfences + highlight | 围栏代码 | `<div class="language-x highlight"><pre>`（Pygments 服务端着色） |
+| pymdownx.tilde / caret / mark | `~~删除~~`、`~下~`、`^上^`、`^^下划线^^`、`==高亮==` | `<del>/<sub>/<sup>/<ins>/<mark>` |
+| pymdownx.arithmatex | 识别行内公式 | 仅作为识别层，输出由 `markdown_math` 换成 MathML |
+| toc | 标题 id | 自定义 `slugify`：保留中文，空格转 `-` |
+
+`nl2br` 是刻意保留的：单换行即换行，符合中文写作习惯；要严格 CommonMark 语义就从 `EXTENSIONS` 里删掉它。
+
+### 15.2 数学公式
+
+| 项 | 约定 |
+|---|---|
+| 行内定界符 | `$…$`、`\(…\)` |
+| 块级定界符 | `$$…$$`、`\[…\]`、独占一段的 `\begin{env}…\end{env}` |
+| 渲染方式 | 服务端 LaTeX → MathML（`latex2mathml`），**零前端 JS、零字体文件**，RSS 与复制正文都保留结构化公式 |
+| 行内输出 | `<span class="math math--inline" data-tex="…"><math display="inline">` |
+| 块级输出 | `<div class="math math--block" data-tex="…"><math display="block">` |
+| 解析失败 | `<code class="math-error" title="公式解析失败：…">$原文$</code>`，不抛异常、不吞后文 |
+| 环境归一 | `aligned / align / alignedat / gather / gathered / eqnarray` → `align*`（latex2mathml 只有它输出正确的 `<mtable>`，且不带编号） |
+| 反斜杠转义 | `\$` 输出字面 `$`；`$5 与 $10` 这类金额不会被误判（arithmatex `smart_dollar`） |
+| 不支持 | KaTeX 宏包扩展（`\require`、自定义宏）、TikZ、依赖 amsmath 自动编号的 `equation` |
+| 依赖 | `latex2mathml==3.81.1` |
+
+### 15.3 代码高亮
+
+- `pymdownx.highlight` 用 Pygments 服务端着色，输出 `<div class="language-python highlight">`；
+- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，深浅两套自动跟随；
+- 语言角标与「复制」按钮由 `app.js` 注入：如果 `<pre>` 的父元素是 `.highlight`，直接把工具条挂进去，不再套一层（避免内边距翻倍）。
+
+### 15.4 新增路由与模块
+
+| 路由 | 说明 |
+|---|---|
+| `GET /feed.json` | JSON Feed 1.1，≤20 篇，`content_html` 为渲染后正文（含 MathML） |
+| `GET /tag/{tag}/feed.xml` | 按标签订阅，`atom:self` 指向自身，`item` 数等于该标签文章数 |
+| `GET /manifest.webmanifest` | 动态读取站点设置（名称、描述），图标指向 `/static/apple-touch-icon.png` 与 `/static/favicon.svg` |
+| `GET /` 的 404 分支 | `render(..., recent_posts=repo.list_published(5, 0))`，模板用 `recent_posts|default([])` 兜底 |
+
+`app/feeds.py` 是订阅内容的唯一构造处，公开 `build_rss()`、`build_json_feed()`、`build_manifest()`，纯函数、不读库；`routes_public.py` 只负责取数与响应头。
+
+### 15.5 依赖变更
+
+```
+markdown==3.11.4            # 原 3.7
+pymdown-extensions==14.0    # 新增
+pygments==2.21.0            # 新增
+latex2mathml==3.81.1        # 新增
+```
+
+三者都是纯 Python，Dockerfile 的多阶段构建不需要额外系统包。
+
+### 15.6 验收命令
+
+```bash
+.venv/bin/python scripts/check_markdown.py                 # 渲染断言 79 项
+.venv/bin/python scripts/verify_site.py --base <站点>       # 全站 55 项（含第 6 节渲染检查）
+BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 项
+```

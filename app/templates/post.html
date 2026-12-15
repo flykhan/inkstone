@@ -16,9 +16,14 @@
   <meta property="article:published_time" content="{{ post.published_at or post.created_at }}">
   <meta property="article:modified_time" content="{{ post.updated_at or post.published_at or post.created_at }}">
   <meta property="article:author" content="{{ site.author_name }}">
+  {% for tag in post.tags|taglist %}
+    <meta property="article:tag" content="{{ tag }}">
+  {% endfor %}
 {% endblock %}
 {% block jsonld %}
   <script type="application/ld+json">{{ article_jsonld|safe }}</script>
+  {#- 面包屑结构化数据：首页 → 首个标签 → 文章。 -#}
+  <script type="application/ld+json">{{ breadcrumb_jsonld|safe }}</script>
 {% endblock %}
 
 {% block content %}

@@ -349,3 +349,35 @@
 - 中文标题不做词级避头尾：`text-wrap: pretty` 只优化末行长度，两行标题仍可能在词中断行（如「并/发」）。
 - 分页器把全部页码算进 `pagination.page_urls`，文章量上千时应改成窗口式生成。
 - `/api/search` 一次最多返回 20 条，完整搜索页最多 50 条，不做分页。
+
+---
+
+## 13. 正文扩展元素（完整 Markdown 与数学）
+
+渲染器输出的类名是契约，样式按这张表实现。改渲染器时要同步本表与 `scripts/check_markdown.py`。
+
+| 元素 | 类名 / 结构 | 样式要点 |
+|---|---|---|
+| 行内公式 | `.math .math--inline` > `<math display="inline">` | 字号 `1.14em`、`white-space: nowrap`、显式数学字体栈 |
+| 块级公式 | `.math .math--block` > `<math display="block">` | 居中、`margin: 1.5em 0`、容器内横向滚动，内层 `width: max-content` |
+| 解析失败 | `.math-error` | 极浅朱砂底 + 虚线下边，`cursor: help`，可复制原文 |
+| 脚注引用 | `<sup id="fnref:x"><a class="footnote-ref">` | 上标小字，hover 朱砂 |
+| 脚注区 | `.footnote` / `.footnote-backref` | 分隔线、0.9375rem、返回箭头灰字 |
+| 提示块 | `.admonition .note/.info/.tip/.warning/.danger` + `.admonition-title` | `--adm` 变量派生色条与浅底，深色提高底色透明度 |
+| 折叠块 | `<details class="tip|note|…">` + `<summary>` | 自绘 chevron，`[open]` 旋转 |
+| 任务列表 | `.task-list` / `.task-list-item` / `.task-list-indicator` | 原生 input 视觉隐藏，方框自绘，勾选朱砂 |
+| 行内语义 | `del`、`mark`、`ins`、`sub`、`sup`、`kbd` | `mark` 是荧光底，与搜索结果 `mark.hl` 区分 |
+| 标题锚点 | `.header-anchor` | 绝对定位到标题右侧，默认透明，hover/focus 显现，不挤动排版 |
+| 代码块 | `.code-block`（由 app.js 注入到 `.highlight` 或包一层） | 语言角标 + 复制按钮，外壳圆角与底板在 `highlight.css` |
+| 代码着色 | `.highlight` 内 Pygments token 类 | 颜色全部来自 `highlight.css` 的 `--hl-*` 变量，深浅自动切换 |
+
+数学字号的经验值：Chrome 的 MathML 走数学字体，光学尺寸比正文小一档，`1.14em`（行内）/ `1.28em`（块级）才和中文正文齐平。修改前先看 `/post/<含公式的文章>` 在 1440 与 390 两个宽度下的效果。
+
+## 14. 页面级 SEO 结构
+
+| 页面 | 结构化数据 | 其它 |
+|---|---|---|
+| 全站 | `WebSite` JSON-LD | canonical、OG、Twitter Card、`/feed.xml`、`/feed.json`、`/manifest.webmanifest` |
+| 文章页 | `Article` + `BreadcrumbList` | `article:tag`、`article:published_time/modified_time`、`rel=prev/next` 不适用 |
+| 首页分页 | 无 | `<link rel="prev">` / `<link rel="next">` 指向相邻页 |
+| 标签页 | 无 | 每个标签有自己的 RSS：`/tag/<tag>/feed.xml` |

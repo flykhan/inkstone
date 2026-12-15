@@ -315,6 +315,217 @@
     syncPreviewMode();
   }
 
+  /* ---------- 编辑器：Markdown 语法帮助抽屉 ---------- */
+  const helpDialog = document.getElementById("md-help");
+  const helpTrigger = document.getElementById("md-help-open");
+  const helpClose = helpDialog ? helpDialog.querySelector("[data-mdhelp-close]") : null;
+  const helpSearch = document.getElementById("md-help-search");
+  const helpCount = document.getElementById("md-help-count");
+  const helpEmpty = document.getElementById("md-help-empty");
+  const helpStatus = document.getElementById("md-help-status");
+  const helpGroups = helpDialog
+    ? Array.prototype.slice.call(helpDialog.querySelectorAll("[data-mdhelp-group]"))
+    : [];
+  const helpItems = helpDialog
+    ? Array.prototype.slice.call(helpDialog.querySelectorAll("[data-mdhelp-item]"))
+    : [];
+
+  const HELP_COPY_ICON =
+    '<svg class="mdhelp__copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+    ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' +
+    ' focusable="false"><rect x="9" y="9" width="11" height="11" rx="2"/>' +
+    '<path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+  const HELP_DONE_ICON =
+    '<svg class="mdhelp__copy-done" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+    ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' +
+    ' focusable="false"><path d="M5 12.5 10 17.5 19 7"/></svg>';
+
+  // 复制文本：优先 Clipboard API，非安全上下文回退到 execCommand
+  const copyHelpText = (text) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.setAttribute("aria-hidden", "true");
+        area.style.position = "fixed";
+        area.style.top = "-9999px";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        area.setSelectionRange(0, area.value.length);
+        const ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        if (ok) resolve();
+        else reject(new Error("copy failed"));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  };
+
+  const normalizeQuery = (value) =>
+    (value || "").toLowerCase().replace(/[\s\u3000]+/g, " ").trim();
+
+  const filterHelp = () => {
+    if (helpGroups.length === 0) return;
+    const query = normalizeQuery(helpSearch ? helpSearch.value : "");
+    const tokens = query ? query.split(" ") : [];
+    let visible = 0;
+
+    helpGroups.forEach((group) => {
+      const titleNode = group.querySelector(".mdhelp__group-title");
+      const title = normalizeQuery(titleNode ? titleNode.textContent : "");
+      // 关键词命中分组名时，整组都留下（搜「数学」比只留一条更顺手）
+      const groupMatches =
+        tokens.length > 0 && tokens.every((token) => title.indexOf(token) !== -1);
+      let shown = 0;
+
+      group.querySelectorAll("[data-mdhelp-item]").forEach((item) => {
+        const haystack = normalizeQuery(
+          (item.getAttribute("data-keywords") || "") + " " + item.textContent
+        );
+        const matched =
+          tokens.length === 0 ||
+          groupMatches ||
+          tokens.every((token) => haystack.indexOf(token) !== -1);
+        item.hidden = !matched;
+        if (matched) shown += 1;
+      });
+
+      group.hidden = shown === 0;
+      visible += shown;
+    });
+
+    if (helpCount) {
+      helpCount.textContent = tokens.length
+        ? "找到 " + visible + " 条"
+        : "共 " + helpItems.length + " 条语法";
+    }
+    if (helpEmpty) helpEmpty.hidden = visible !== 0;
+  };
+
+  if (helpDialog) {
+    let helpReturnFocus = null;
+    const supportsModal = typeof helpDialog.showModal === "function";
+    // 老浏览器里 <dialog> 是未知元素，没有 .open 属性，用属性判断兜底
+    const helpIsOpen = () =>
+      supportsModal ? helpDialog.open : helpDialog.hasAttribute("open");
+
+    const openHelp = () => {
+      if (helpIsOpen()) return;
+      helpReturnFocus = document.activeElement;
+      if (helpSearch) helpSearch.value = "";
+      filterHelp();
+      if (supportsModal) {
+        helpDialog.showModal();
+      } else {
+        helpDialog.setAttribute("open", "");
+      }
+      document.body.classList.add("mdhelp-open");
+      if (helpSearch) helpSearch.focus();
+    };
+
+    const closeHelp = () => {
+      if (!helpIsOpen()) return;
+      if (typeof helpDialog.close === "function") {
+        helpDialog.close();
+      } else {
+        helpDialog.removeAttribute("open");
+        restoreHelpFocus();
+      }
+    };
+
+    const restoreHelpFocus = () => {
+      document.body.classList.remove("mdhelp-open");
+      const target =
+        helpReturnFocus && document.contains(helpReturnFocus) ? helpReturnFocus : helpTrigger;
+      helpReturnFocus = null;
+      if (target && typeof target.focus === "function") target.focus();
+    };
+
+    if (supportsModal) {
+      helpDialog.addEventListener("close", restoreHelpFocus);
+    } else {
+      // 老浏览器没有 showModal：自己处理 Esc 与焦点归还
+      helpDialog.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeHelp();
+      });
+    }
+
+    if (helpTrigger) helpTrigger.addEventListener("click", openHelp);
+    if (helpClose) helpClose.addEventListener("click", closeHelp);
+    if (helpSearch) helpSearch.addEventListener("input", filterHelp);
+
+    // 点遮罩（dialog 自身留白区）关闭
+    helpDialog.addEventListener("click", (event) => {
+      if (event.target === helpDialog) closeHelp();
+    });
+
+    // 给每条语法挂复制按钮（模板里不重复写 38 个图标）
+    Array.prototype.forEach.call(helpDialog.querySelectorAll(".mdhelp__code"), (box) => {
+      if (box.querySelector("[data-mdhelp-copy]")) return;
+      const code = box.querySelector("code");
+      if (!code) return;
+      const item = box.closest("[data-mdhelp-item]");
+      const firstKeyword = item
+        ? (item.getAttribute("data-keywords") || "").split(" ")[0]
+        : "";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "mdhelp__copy";
+      button.setAttribute("data-mdhelp-copy", "");
+      button.title = "复制语法";
+      button.setAttribute(
+        "aria-label",
+        firstKeyword ? "复制「" + firstKeyword + "」的语法" : "复制这段语法"
+      );
+      button.innerHTML = HELP_COPY_ICON + HELP_DONE_ICON;
+      box.appendChild(button);
+    });
+
+    helpDialog.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      const button = target.closest("[data-mdhelp-copy]");
+      if (!button) return;
+      const box = button.closest(".mdhelp__code");
+      const code = box ? box.querySelector("code") : null;
+      if (!code) return;
+      const text = code.textContent;
+      copyHelpText(text)
+        .then(() => {
+          button.classList.add("is-copied");
+          button.title = "已复制";
+          if (helpStatus) helpStatus.textContent = "已复制：" + text.split("\n")[0];
+          window.clearTimeout(button._mdhelpTimer);
+          button._mdhelpTimer = window.setTimeout(() => {
+            button.classList.remove("is-copied");
+            button.title = "复制语法";
+            if (helpStatus) helpStatus.textContent = "";
+          }, 1500);
+        })
+        .catch(() => {
+          if (helpStatus) helpStatus.textContent = "复制失败，请手动选中代码。";
+        });
+    });
+
+    // Ctrl/⌘ + / 开合面板（与 Ctrl+S 互不干扰，后者在别处单独处理）
+    document.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.key !== "/" && event.code !== "Slash") return;
+      event.preventDefault();
+      if (helpIsOpen()) closeHelp();
+      else openHelp();
+    });
+
+    filterHelp();
+  }
+
   /* ---------- 编辑器：状态胶囊与未保存提示 ---------- */
   const statusSelect = document.getElementById("post-status");
   const statusPill = document.getElementById("editor-status");

@@ -16,7 +16,7 @@ SERVICE ?= blog
 IMAGE   ?= zhishang-blog:latest
 BASE_URL ?= http://localhost:8080
 
-.PHONY: help init dev build up down logs ps restart smoke verify test clean shell
+.PHONY: help init dev build up down logs ps restart smoke verify md test clean shell
 
 help: ## 显示帮助
 	@printf '%s\n' \
@@ -34,6 +34,7 @@ help: ## 显示帮助
 	  '  ps       查看服务状态' \
 	  '  smoke    执行冒烟测试（也可以直接跑 scripts/smoke_test.sh）' \
 	  '  verify   全站巡检（scripts/verify_site.py，检查可达性/结构/SEO/缓存头）' \
+	  '  md       Markdown/数学渲染断言（scripts/check_markdown.py）' \
 	  '  test     smoke 的别名' \
 	  '  shell    进入运行中的容器 shell' \
 	  '  clean    停止并删除容器、网络、数据卷与镜像（危险：会删除所有数据）' \
@@ -72,7 +73,10 @@ smoke: ## 冒烟测试
 	BASE_URL="$(BASE_URL)" ./scripts/smoke_test.sh
 
 verify: ## 全站巡检
-	.venv/bin/python scripts/verify_site.py --base "$(BASE_URL)" 
+	.venv/bin/python scripts/verify_site.py --base "$(BASE_URL)"
+
+md: ## Markdown / 数学渲染断言
+	.venv/bin/python scripts/check_markdown.py
 
 test: smoke ## smoke 的别名
 

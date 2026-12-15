@@ -185,7 +185,12 @@
         item.className = "toc__item toc__item--" + heading.tagName.toLowerCase();
         var link = doc.createElement("a");
         link.href = "#" + heading.id;
-        link.textContent = heading.textContent;
+        // 标题里可能带有 .header-anchor（渲染器追加的 # 链接），目录里不要重复显示。
+        var labelSource = heading.cloneNode(true);
+        labelSource.querySelectorAll(".header-anchor").forEach(function (node) {
+          node.remove();
+        });
+        link.textContent = (labelSource.textContent || "").trim();
         link.addEventListener("click", function (event) {
           event.preventDefault();
           heading.scrollIntoView({
@@ -287,24 +292,41 @@
   }
 
   $$(".prose pre").forEach(function (pre) {
-    if (pre.parentElement && pre.parentElement.classList.contains("code-block")) {
+    var parent = pre.parentElement;
+    if (!parent || parent.classList.contains("code-block__shell")) {
       return;
     }
+
+    // 服务端高亮后的结构是 <div class="language-x highlight"><pre>…</pre></div>，
+    // 直接把工具条挂进这个 div，避免再套一层导致内边距翻倍。
+    var shell = null;
+    if (parent.classList.contains("highlight") || parent.classList.contains("codehilite")) {
+      shell = parent;
+      if (shell.classList.contains("code-block")) {
+        return;
+      }
+      shell.classList.add("code-block", "code-block__shell");
+    } else {
+      if (parent.classList.contains("code-block")) {
+        return;
+      }
+      shell = doc.createElement("div");
+      shell.className = "code-block";
+      pre.parentNode.insertBefore(shell, pre);
+      shell.appendChild(pre);
+    }
+
     var code = pre.querySelector("code") || pre;
-    var wrapper = doc.createElement("div");
-    wrapper.className = "code-block";
-    pre.parentNode.insertBefore(wrapper, pre);
-    wrapper.appendChild(pre);
+    var language = "code";
+    var className = (shell.className || "") + " " + (code.className || "");
+    var match = /language-([\w-]+)/.exec(className);
+    if (match && match[1] !== "text") {
+      language = match[1];
+    }
 
     var bar = doc.createElement("div");
     bar.className = "code-block__bar";
 
-    var language = "code";
-    var className = code.className || "";
-    var match = className.match(/language-([\w-]+)/);
-    if (match) {
-      language = match[1];
-    }
     var label = doc.createElement("span");
     label.className = "code-block__lang";
     label.textContent = language;
@@ -325,15 +347,10 @@
       );
     });
     bar.appendChild(copyButton);
-    wrapper.appendChild(bar);
-
-    var hint = doc.createElement("span");
-    hint.className = "code-block__scroll-hint";
-    hint.setAttribute("aria-hidden", "true");
-    wrapper.appendChild(hint);
+    shell.insertBefore(bar, shell.firstChild);
 
     var checkScroll = function () {
-      wrapper.classList.toggle("is-scrollable", pre.scrollWidth - pre.clientWidth > 4);
+      shell.classList.toggle("is-scrollable", pre.scrollWidth - pre.clientWidth > 4);
     };
     checkScroll();
     window.addEventListener("resize", checkScroll);

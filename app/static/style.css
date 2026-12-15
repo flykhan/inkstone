@@ -1340,7 +1340,7 @@ button {
 
 .about__stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
   gap: 1rem;
   margin: 0;
   padding-top: 1.25rem;
@@ -1740,10 +1740,35 @@ button {
 }
 
 .prose table {
-  width: 100%;
+  /* 表格自身变成滚动容器：过宽时在正文内横向滚动，不撑破版心。 */
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
   margin: 1.75em 0;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: 0.9375rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.prose table::-webkit-scrollbar {
+  height: 8px;
+}
+
+.prose table::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.prose table::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line-2);
+}
+
+/* 表格里的公式按表格字号缩一点，别让一格公式把整列挤到折行。 */
+.prose table math {
+  font-size: 1.04em;
 }
 
 .prose th,
@@ -1761,6 +1786,462 @@ button {
 
 .prose tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+
+/* ---------- 16b. 完整 Markdown / 数学扩展元素 ---------- */
+/* 数学（服务端 MathML）、脚注、定义列表、缩写、任务列表、提示块、折叠块、
+   行内语义。所有颜色都由现有 token 派生，深浅色自动跟随，不写死颜色值。 */
+
+/* 行内公式：整体不换行。Chrome 的 MathML 走数学字体，光学尺寸本来就比正文小，
+   所以字号要往上补一档才跟中文齐平。 */
+.prose math {
+  color: inherit;
+  font-size: 1.14em;
+  /* Chrome 只有在拿到带 MATH 表的字体时才会拉伸括号/大括号（cases 的大括号、
+     pmatrix 的圆括号），所以这里显式给一条数学字体栈，最后回落到 math 通用族。 */
+  font-family: "Latin Modern Math", "STIX Two Math", "Noto Sans Math",
+    "DejaVu Math TeX Gyre", math;
+}
+
+.prose .math--inline {
+  white-space: nowrap;
+}
+
+/* 块级公式：居中、上下留白 1.5em，超宽时容器内横向滚动。 */
+.prose .math--block {
+  display: block;
+  margin: 1.5em 0;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+/* 宽度跟随公式本身：装得下时 margin auto 居中，装不下时左起滚动，左边不会被裁掉。
+   不设 max-width —— MathML 内部换行（mspace linebreak）需要容器肯横向长大。 */
+.prose .math--block math {
+  display: block;
+  width: max-content;
+  max-width: none;
+  margin-inline: auto;
+  font-size: 1.28em;
+}
+
+.prose .math--block::-webkit-scrollbar {
+  height: 8px;
+}
+
+.prose .math--block::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.prose .math--block::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line-2);
+}
+
+/* 解析失败的公式：降级成可复制的原始 TeX，别做成红色报错条。 */
+.prose .math-error {
+  padding: 0.1em 0.35em;
+  border-bottom: 1px dashed var(--accent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);
+  cursor: help;
+  overflow-wrap: anywhere;
+}
+
+/* 脚注：正文里的角标 + 文末的注释区。 */
+.prose .footnote-ref,
+.prose .footnote-ref a {
+  border-bottom: 0;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.prose .footnote-ref a {
+  padding: 0 0.12em;
+}
+
+.prose .footnote {
+  margin-top: 3em;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.85;
+}
+
+.prose .footnote hr {
+  width: 100%;
+  margin: 0 0 1.25em;
+  border-top: 1px solid var(--line-2);
+}
+
+.prose .footnote ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.prose .footnote li {
+  margin-bottom: 0.6em;
+}
+
+.prose .footnote li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.prose .footnote p {
+  margin-bottom: 0.5em;
+}
+
+.prose .footnote-backref {
+  margin-left: 0.25em;
+  border-bottom: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-decoration: none;
+}
+
+.prose .footnote-backref:hover {
+  color: var(--accent);
+}
+
+/* 从脚注角标跳回正文时，被定位到的那条注释闪一下底。 */
+.prose .footnote li:target {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* 定义列表：术语在上，释义缩进一层、左侧一条极淡的竖线。 */
+.prose dl {
+  margin: 0 0 1.35em;
+}
+
+.prose dt {
+  margin-top: 1.1em;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.prose dt:first-child {
+  margin-top: 0;
+}
+
+.prose dd {
+  margin: 0.35em 0 0 0;
+  padding-left: 1.1em;
+  border-left: 2px solid
+    color-mix(in srgb, var(--line-2) 70%, transparent);
+  color: var(--ink-2);
+}
+
+/* 缩写：点线下划线 + help 光标。 */
+.prose abbr[title] {
+  border-bottom: 0;
+  text-decoration: underline dotted
+    color-mix(in srgb, var(--muted) 65%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  cursor: help;
+}
+
+/* 任务列表：去掉圆点，复选框与文字垂直居中。
+   渲染器用 pymdownx 的 custom_checkbox：原生 input 视觉隐藏，方框由
+   .task-list-indicator 画出来，勾选后填朱砂底色 + 对勾。 */
+.prose ul.task-list {
+  padding-left: 0.2em;
+  list-style: none;
+}
+
+.prose li.task-list-item {
+  margin-bottom: 0.4em;
+  list-style: none;
+}
+
+.prose li.task-list-item::marker {
+  content: none;
+}
+
+.prose .task-list-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.55em;
+  /* 用行内方式跟文字走：多行条目时方框贴着首行居中，不会飘在两行中间。 */
+  vertical-align: middle;
+}
+
+.prose li.task-list-item input[type="checkbox"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.prose .task-list-indicator {
+  position: relative;
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+
+/* 没有 custom_checkbox 外壳（或某天退回原生 input）时也有个说得过去的默认样子。 */
+.prose li.task-list-item input[type="checkbox"]:not(.task-list-control input) {
+  position: static;
+  width: 1em;
+  height: 1em;
+  opacity: 1;
+  accent-color: var(--muted);
+}
+
+/* 已完成：方框填朱砂 + 对勾，正文转灰，一眼分得出进度。 */
+.prose li.task-list-item:has(input[type="checkbox"]:checked)
+  .task-list-indicator {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.prose li.task-list-item:has(input[type="checkbox"]:checked)
+  .task-list-indicator::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0.42em;
+  height: 0.2em;
+  border-left: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.prose li.task-list-item:has(input[type="checkbox"]:checked) {
+  color: var(--muted);
+}
+
+/* 提示块：左侧色条 + 极浅底，颜色从 token 派生，不做彩色气球。 */
+.prose .admonition {
+  --adm: var(--muted);
+  margin: 1.6em 0;
+  padding: 0.85rem 1.15rem 0.85rem 1.15rem;
+  border-left: 3px solid var(--adm);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--adm) 6%, transparent);
+}
+
+.prose .admonition > :last-child {
+  margin-bottom: 0;
+}
+
+.prose .admonition p {
+  margin-bottom: 0.75em;
+}
+
+.prose .admonition-title {
+  margin: 0 0 0.4em;
+  color: var(--adm);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.prose .admonition.note {
+  --adm: var(--muted);
+}
+
+.prose .admonition.info {
+  --adm: color-mix(in srgb, var(--pine) 72%, var(--muted));
+}
+
+.prose .admonition.tip {
+  --adm: var(--pine);
+}
+
+.prose .admonition.warning {
+  --adm: var(--accent);
+}
+
+.prose .admonition.danger {
+  --adm: var(--accent-strong);
+}
+
+/* 深色底上 6% 的底色几乎看不见，稍微加一档，让提示块还认得出是块。 */
+[data-theme="dark"] .prose .admonition {
+  background: color-mix(in srgb, var(--adm) 11%, transparent);
+}
+
+/* 折叠块：class 是提示类型（details.note / .tip / …，老写法 details.details），
+   一律按元素选，箭头自绘、去掉浏览器默认三角。 */
+.prose details {
+  --adm: var(--muted);
+  margin: 1.5em 0;
+  padding: 0.7rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+
+.prose details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.6;
+  list-style: none;
+  cursor: pointer;
+}
+
+.prose details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.prose details > summary::before {
+  content: "";
+  flex: none;
+  width: 0.4em;
+  height: 0.4em;
+  border-right: 1.5px solid var(--adm);
+  border-bottom: 1.5px solid var(--adm);
+  transform: rotate(-45deg);
+  transition: transform 0.18s var(--ease);
+}
+
+.prose details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.prose details[open] > summary {
+  margin-bottom: 0.7em;
+  padding-bottom: 0.6em;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--line) 80%, transparent);
+}
+
+.prose details > :last-child {
+  margin-bottom: 0;
+}
+
+.prose details.info {
+  --adm: color-mix(in srgb, var(--pine) 72%, var(--muted));
+}
+
+.prose details.tip {
+  --adm: var(--pine);
+}
+
+.prose details.warning {
+  --adm: var(--accent);
+}
+
+.prose details.danger {
+  --adm: var(--accent-strong);
+}
+
+/* 行内语义。 */
+.prose del {
+  color: var(--muted);
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-decoration-thickness: 1px;
+}
+
+.prose mark {
+  padding: 0.04em 0.2em;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.prose ins {
+  text-decoration-color: color-mix(in srgb, var(--pine) 65%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+/* 上下标不撑行高，避免整段行距被个别公式带歪。 */
+.prose sub,
+.prose sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+.prose sup {
+  position: relative;
+  top: -0.45em;
+  vertical-align: baseline;
+}
+
+.prose sub {
+  position: relative;
+  bottom: -0.25em;
+  vertical-align: baseline;
+}
+
+.prose kbd {
+  display: inline-block;
+  padding: 0.05em 0.4em 0.1em;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  line-height: 1.45;
+  vertical-align: 0.06em;
+  white-space: nowrap;
+}
+
+.prose kbd + kbd {
+  margin-left: 0.12em;
+}
+
+/* 标题锚点：绝对定位到标题右侧留白里，默认透明，悬停/聚焦才出现，
+   因此不会因为 hover 而让标题折行或右边缘跳动。 */
+.prose .header-anchor {
+  position: absolute;
+  right: -1.3em;
+  top: 0.1em;
+  border-bottom: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 400;
+  line-height: 1;
+  text-decoration: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.prose :is(h2, h3, h4):hover .header-anchor,
+.prose :is(h2, h3, h4):focus-within .header-anchor,
+.prose .header-anchor:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.prose .header-anchor:hover,
+.prose .header-anchor:active {
+  color: var(--accent);
+}
+
+/* 代码着色外壳（.highlight / .code-block 的圆角、内边距、语言角标）
+   由 app.js 注入的外壳样式与 /static/highlight.css 负责，这里不插手。 */
+
+/* 图注与图片：图片在 figure 里不要再叠一层外边距。 */
+.prose figure img {
+  margin: 0;
 }
 
 /* ---------- 17. 代码块增强（JS 生成外壳） ---------- */
@@ -2299,6 +2780,21 @@ body.lightbox-open {
   color: var(--accent);
 }
 
+.footer__repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.footer__repo svg {
+  opacity: 0.75;
+  transition: opacity 0.18s var(--ease);
+}
+
+.footer__repo:hover svg {
+  opacity: 1;
+}
+
 .footer__meta {
   font-size: var(--fs-xs);
   line-height: 1.8;
@@ -2717,9 +3213,41 @@ mark.hl {
     display: none;
   }
 
-  .prose table {
-    display: block;
+  /* 窄屏：块级公式留白收一点，行内公式自带滚动兜底，长公式不至于把页面顶出横向滚动条。 */
+  .prose .math--block {
+    margin: 1.5em 0;
+  }
+
+  /* 极长的行内公式：允许它自己在行内滚动，别把整页顶宽（inline 元素本身不吃 overflow）。 */
+  .prose .math--inline {
+    display: inline-block;
+    max-width: 100%;
     overflow-x: auto;
+    vertical-align: baseline;
+  }
+
+  /* 窄屏：给单元格一个最小宽度，表格按内容撑开后由容器横向滚动，
+     否则中文列会被挤成一行一个字。 */
+  .prose table {
+    width: 100%;
+  }
+
+  .prose th,
+  .prose td {
+    min-width: 6.5em;
+  }
+
+  .prose .admonition {
+    padding: 0.75rem 0.9rem;
+  }
+
+  .prose details {
+    padding: 0.65rem 0.85rem;
+  }
+
+  /* 窄屏没有 hover，「悬停显示」的标题锚点没意义，藏掉也省得贴边溢出。 */
+  .prose .header-anchor {
+    display: none;
   }
 
   /* 移动端触控目标不小于 40px，避免误触。 */
@@ -2819,5 +3347,33 @@ mark.hl {
   .prose a {
     color: #000;
     border-bottom: 0;
+  }
+
+  /* 打印：块级公式放开滚动容器，按纸宽排版，不让 scroll 把公式裁掉；公式与提示块尽量不跨页断开。 */
+  .prose .math--block {
+    overflow: visible;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .prose .math--block math {
+    font-size: 0.92em;
+  }
+
+  .prose .admonition,
+  .prose details,
+  .prose figure,
+  .prose dl {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .prose .header-anchor {
+    display: none;
+  }
+
+  .prose mark {
+    background: none;
+    border-bottom: 1px solid currentColor;
   }
 }
