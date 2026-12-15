@@ -253,7 +253,8 @@ jobs:
           # 不是 gpg 的 homedir。不 import 进去，验签结果全是 NOKEY。
           pub="$(mktemp --suffix=.asc)"
           gpg --batch --armor --export "$GPG_KEY_ID" > "$pub"
-          rpm --import "$pub"
+          # rpm --import 要写 /var/lib/rpm，普通用户没有权限（会报 transaction lock）
+          sudo rpm --import "$pub"
 
           log="$(mktemp)"
           rpm -Kv dist/*.rpm | tee "$log" || true
@@ -428,7 +429,8 @@ jobs:
 
           pub="$(mktemp --suffix=.asc)"
           gpg --batch --armor --export "$GPG_KEY_ID" > "$pub"
-          rpm --import "$pub"
+          # rpm --import 要写 /var/lib/rpm，普通用户没有权限（会报 transaction lock）
+          sudo rpm --import "$pub"
 
           log="$(mktemp)"
           rpm -Kv dist/*.rpm | tee "$log" || true
