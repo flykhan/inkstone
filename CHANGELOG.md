@@ -30,6 +30,13 @@
 
 暂无未发布变更。
 
+## [2.1.1] - 2026-12-16
+
+### Fixed
+
+- 签名链路换成**带口令的密钥**：无口令密钥在 Ubuntu runner 的 gpg 2.4 上会被拒绝（空口令文件报 `No passphrase given`，不给文件又报 `Inappropriate ioctl for device`）。新密钥指纹 `6CBB B21B E41B 2295 B6DE 5396 04D2 64FE BC04 9058`，口令存在仓库 secret `GPG_PASSPHRASE`，流水线用 `--pinentry-mode loopback --passphrase-file` 无人值守签名。
+- 2.0.2 – 2.1.0 的 Release 都因此没有生成安装包与 Release 页面（镜像已推送），**请以 2.1.1 为准**。
+
 ## [2.1.0] - 2026-12-16
 
 ### Added
