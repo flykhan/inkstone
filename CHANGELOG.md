@@ -30,6 +30,25 @@
 
 暂无未发布变更。
 
+## [2.5.0] - 2026-12-16
+
+参考 [xzos-blog](https://github.com/xz-dev/xzos-blog) 的做法，补了三处工程护栏（成因见 https://xzos.net 的 README，它的设计规范本身是一份可执行的测试清单）。
+
+### Added
+
+- `scripts/check_tokens.py`（`make tokens`）：解析 `style.css` 的浅色与深色两套 token，按 WCAG 算对比度（正文/次级/弱化/链接色 ≥ 4.5:1），并扫描 token 块之外有没有硬编码颜色。已接入 CI 的 test job。
+- 文章页时间精确到分钟，并标出站点时区的偏移量（`UTC+08:00`），避免读者把「21:15」当成自己的本地时间。
+
+### Fixed
+
+- **表格语义被滚动样式抹掉**：此前 `.prose table` 用 `display: block` 换横向滚动，代价是屏幕阅读器拿不到行列与表头关联。现在渲染时把表格包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格保持 `display: table`，容器负责滚动；键盘可聚焦后用方向键横向推。
+- 组件里散落的 6 处硬编码 `#fff` / `#000` 收进 token：新增 `--on-accent`（朱色块上的字，深色主题里是墨色）、`--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白）。
+- 补 `<meta name="color-scheme" content="light dark">` 与 `<meta name="darkreader-lock">`：原生滚动条与表单控件跟随主题，Dark Reader 不再二次改配色；`theme-color` 随主题在 `#fbf9f5` / `#131210` 之间切换。
+
+### Docs
+
+- `docs/DESIGN.md` 新增 §7.1「颜色的唯一出处」与可访问性清单里的表格条目；README 增「配色检查」一节与 `make tokens`。
+
 ## [2.4.0] - 2026-12-16
 
 ### Changed

@@ -262,6 +262,20 @@
 | 中文排版 | `text-wrap: balance` 给标题、`pretty` 给报头；正文 `overflow-wrap: break-word`；数字用 `font-variant-numeric: tabular-nums` |
 | 新增文件 | 前台只有一个 `style.css` 和一个 `app.js`，不要拆多个文件（无构建流程） |
 
+### 7.1 颜色的唯一出处
+
+所有色值只允许出现在 `style.css` 开头的两个 token 块里（`:root` 与 `[data-theme="dark"]`），
+其余规则一律 `var()`。需要半透明时用 `color-mix()`，不写新的十六进制。
+
+这条规则由 `scripts/check_tokens.py` 守着，它做三件事（`python scripts/check_tokens.py --list` 看全表）：
+
+1. 解析两套主题的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），朱色块上的字 ≥ 4.5:1
+2. 装饰分隔线只打印比值、不作失败（它们不承担识别控件的职责）
+3. 扫描 token 块之外有没有硬编码颜色，有就报行号
+
+四个非主题 token 专门用来收容「不是纸墨朱」的场景：`--on-accent`（朱色块上的字，深色主题里是墨色）、
+`--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白）。
+
 ---
 
 ## 8. 可访问性清单
@@ -282,6 +296,7 @@
 - [ ] 触控目标不小于 34×34px（`.btn-icon` 的 `height` / `min-width`），移动端导航可横向滚动不加滚动条
 - [ ] 图片有 `alt`；纯装饰封面写 `alt=""` 并 `aria-hidden="true"`
 - [ ] 不用颜色单独传递状态（复制成功同时改文案，当前页同时有 `aria-current`）
+- [ ] 正文表格由 `_wrap_tables()` 包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格自身保持 `display: table`，不要用 `display: block` 换滚动——那会抹掉行列表头语义
 
 ---
 

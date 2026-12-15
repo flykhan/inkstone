@@ -71,6 +71,24 @@ def format_date(value, fmt: str = "%Y年%m月%d日") -> str:
     return dt.astimezone(settings.timezone).strftime(fmt)
 
 
+def utc_offset_label(value) -> str:
+    """Jinja 过滤器：给出该时刻在站点时区里的偏移量，例如 `UTC+08:00`。
+
+    页面上的时间是按站点时区渲染的，读者未必在同一个时区；把偏移量标出来，
+    免得把「05:27」误读成自己本地的时间。
+    """
+    dt = parse_iso(value)
+    if dt is None:
+        return ""
+    offset = dt.astimezone(settings.timezone).utcoffset()
+    if offset is None:
+        return ""
+    total_minutes = int(offset.total_seconds() // 60)
+    sign = "+" if total_minutes >= 0 else "-"
+    hours, minutes = divmod(abs(total_minutes), 60)
+    return f"UTC{sign}{hours:02d}:{minutes:02d}"
+
+
 def local_year(value) -> int:
     dt = parse_iso(value)
     if dt is None:

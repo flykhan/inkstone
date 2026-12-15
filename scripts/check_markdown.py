@@ -317,6 +317,16 @@ def check_structure(checks: Checks, html: str) -> None:
     checks.expect(section, "表格列对齐生效（右对齐）", align is not None,
                   'style="text-align: right"', align or snippet(html, "<table"))
 
+    # 表格外面套一层可聚焦的滚动容器：<table> 自己保持 display:table，
+    # 屏幕阅读器才拿得到行列表头语义；容器 tabindex 让键盘能横向滚动。
+    wrapper = find_tag(html, r'<div class="table-scroll"[^>]*>')
+    checks.expect(section, "表格被 .table-scroll 容器包裹", wrapper is not None,
+                  '<div class="table-scroll" …>', wrapper or snippet(html, "<table"))
+    checks.expect(section, "表格滚动容器可聚焦且带可访问名称",
+                  bool(wrapper and 'tabindex="0"' in wrapper and 'role="region"' in wrapper
+                       and 'aria-label=' in wrapper),
+                  'role="region" tabindex="0" aria-label="表格"', wrapper or "")
+
     # 围栏代码：Pygments 会把语言类挂在容器上（<div class="language-python highlight">），
     # 没有 Pygments 时则挂在 <code class="language-python"> 上，两者都算通过。
     has_lang = re.search(r'class="[^"]*\blanguage-python\b', html) is not None

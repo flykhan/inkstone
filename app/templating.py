@@ -25,6 +25,7 @@ from .utils import (
     reading_time,
     search_terms,
     taglist,
+    utc_offset_label,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -108,6 +109,7 @@ templates.env.lstrip_blocks = True
 templates.env.filters.update(
     {
         "date": format_date,
+        "tz_offset": utc_offset_label,
         "md": render_markdown,
         "taglist": taglist,
         "excerpt": excerpt,

@@ -33,7 +33,7 @@ BUILD_DIST_ARGS ?= --target-python $(PY_TARGET) --target-platform $(CROSS_PLATFO
 ALLOW_CROSS ?= 0
 NFPM    ?= nfpm
 
-.PHONY: help init dev build up down logs ps restart smoke verify md test clean shell dist dist-deb dist-rpm
+.PHONY: help init dev build up down logs ps restart smoke verify md tokens test clean shell dist dist-deb dist-rpm
 
 # 出包前核对产物本身：vendor 里的 .so 必须是 ARCH 对应架构、PY_TARGET 对应小版本。
 # 查的是实际文件而不是「构建机是什么」，所以交叉打包（x86 机器上打 arm64 包）也能过。
@@ -116,6 +116,9 @@ verify: ## 全站巡检
 
 md: ## Markdown / 数学渲染断言
 	.venv/bin/python scripts/check_markdown.py
+
+tokens: ## 配色对比度与硬编码颜色检查
+	.venv/bin/python scripts/check_tokens.py
 
 test: smoke ## smoke 的别名
 

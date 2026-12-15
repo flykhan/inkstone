@@ -30,6 +30,11 @@
   --pine: #3f6353;
   --code-bg: #f5f1e8;
   --grain: rgba(26, 24, 21, 0.028);
+  /* 实心朱色块上的文字、深色遮罩上的文字、打印用的黑白 */
+  --on-accent: #ffffff;
+  --on-overlay: #ffffff;
+  --print-bg: #ffffff;
+  --print-ink: #000000;
 
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -67,6 +72,8 @@
   --pine: #8fb8a3;
   --code-bg: #1f1d19;
   --grain: rgba(236, 230, 218, 0.022);
+  /* 深色主题的朱色很亮，压在上面的字要用墨色而不是白 */
+  --on-accent: #131210;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 40px -22px rgba(0, 0, 0, 0.8);
 }
@@ -342,7 +349,7 @@ button {
   height: 30px;
   border-radius: 5px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-family: var(--font-serif);
   font-size: 1rem;
   line-height: 1;
@@ -518,7 +525,7 @@ button {
 .btn--primary:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn--ghost {
@@ -1458,6 +1465,14 @@ img.side-card__avatar {
   font-weight: 500;
 }
 
+/* 站点时区偏移量：小一号、更淡，说明时间不是读者本地时间 */
+.article__tz {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
 .article__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1747,31 +1762,40 @@ img.side-card__avatar {
   font-size: 0.875rem;
 }
 
-.prose table {
-  /* 表格自身变成滚动容器：过宽时在正文内横向滚动，不撑破版心。 */
-  display: block;
-  width: max-content;
-  min-width: 100%;
-  max-width: 100%;
+/* 表格：外层 .table-scroll 负责横向滚动（渲染时由 _wrap_tables 包裹），
+   表格保持 display:table，行列表头语义不被破坏；容器可聚焦，键盘能滚。 */
+.prose .table-scroll {
   margin: 1.75em 0;
   overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 0.9375rem;
+  border-radius: var(--radius-xs);
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
 }
 
-.prose table::-webkit-scrollbar {
+.prose .table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.prose .table-scroll::-webkit-scrollbar {
   height: 8px;
 }
 
-.prose table::-webkit-scrollbar-track {
+.prose .table-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.prose table::-webkit-scrollbar-thumb {
+.prose .table-scroll::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--line-2);
+}
+
+.prose table {
+  width: 100%;
+  min-width: max-content;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
 }
 
 /* 表格里的公式按表格字号缩一点，别让一格公式把整列挤到折行。 */
@@ -2382,7 +2406,7 @@ img.side-card__avatar {
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  color: var(--on-overlay);
   font-size: 1.25rem;
   cursor: pointer;
 }
@@ -3340,8 +3364,8 @@ mark.hl {
   }
 
   body {
-    background: #fff;
-    color: #000;
+    background: var(--print-bg);
+    color: var(--print-ink);
   }
 
   .article__layout,
@@ -3353,7 +3377,7 @@ mark.hl {
   }
 
   .prose a {
-    color: #000;
+    color: var(--print-ink);
     border-bottom: 0;
   }
 

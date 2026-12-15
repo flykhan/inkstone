@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{% block meta_description %}{{ site.site_description }}{% endblock %}">
-  <meta name="theme-color" content="#fbf9f5">
+  <meta name="theme-color" content="#fbf9f5" id="theme-color">
+  {#- 让原生滚动条/表单控件跟随主题；darkreader-lock 请 Dark Reader 别改站内配色。 -#}
+  <meta name="color-scheme" content="light dark">
+  <meta name="darkreader-lock">
   <title>{% block title %}{{ site.site_title }}{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -37,6 +40,8 @@
         var theme = stored === "dark" || stored === "light" ? stored : (prefersDark ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", theme);
         document.documentElement.style.colorScheme = theme;
+        var themeMeta = document.getElementById("theme-color");
+        if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#131210" : "#fbf9f5");
       } catch (error) {
         /* 存储不可用时使用默认浅色主题。 */
       }

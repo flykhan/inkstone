@@ -280,6 +280,31 @@ def _fix_tasklist_a11y(html_text: str) -> str:
     return _TASKLIST_INPUT_RE.sub(_repl, html_text)
 
 
+_TABLE_RE = re.compile(r"<table>.*?</table>", re.DOTALL)
+
+
+def _wrap_tables(html_text: str) -> str:
+    """把 <table> 包进可聚焦的横向滚动容器。
+
+    直接给 <table> 设 display:block 也能横向滚动，但那样表格对屏幕阅读器
+    就退化成一块纯文本：行、列、表头的对应关系全丢了。改成外层 div 负责滚动，
+    表格保持 display:table；容器补 role="region" 与 tabindex="0"，
+    键盘用户聚焦后可以用方向键左右滚动。
+
+    每次渲染只调用一次（render_markdown 内部），不做重复包裹判断。
+    """
+    if "<table" not in html_text:
+        return html_text
+
+    def _repl(match: re.Match) -> str:
+        return (
+            '<div class="table-scroll" role="region" aria-label="表格" tabindex="0">'
+            f"{match.group(0)}</div>"
+        )
+
+    return _TABLE_RE.sub(_repl, html_text)
+
+
 def _render_math_blocks(html_text: str, blocks: list[str]) -> str:
     """把块级公式占位符和行内 arithmatex 标记换成真正的 MathML。"""
 
@@ -330,4 +355,5 @@ def render_markdown(text: str) -> Markup:
     rendered = _render_math_blocks(rendered, math_blocks)
     rendered = _add_heading_anchors(rendered)
     rendered = _fix_tasklist_a11y(rendered)
+    rendered = _wrap_tables(rendered)
     return Markup(rendered)  # nosec B704

@@ -54,7 +54,8 @@
           {% endif %}
           <span class="article__byline">{{ site.author_name }}</span>
           <span class="dot" aria-hidden="true"></span>
-          <time datetime="{{ post.published_at }}">{{ post.published_at|date("%Y年%m月%d日") }}</time>
+          <time datetime="{{ post.published_at }}">{{ post.published_at|date("%Y年%m月%d日 %H:%M") }}</time>
+          <span class="article__tz">{{ post.published_at|tz_offset }}</span>
           <span class="dot" aria-hidden="true"></span>
           <span>{{ post.reading_time }} 分钟阅读</span>
           <span class="dot" aria-hidden="true"></span>

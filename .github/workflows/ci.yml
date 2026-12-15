@@ -3,7 +3,7 @@
 # 触发：push 到 main、pull_request 到 main、手动 workflow_dispatch。
 #
 # 两个 job：
-#   test   语法检查 → Markdown/数学渲染断言 → 起服务 → 全站巡检（55 项）→ 端到端冒烟（33 项）
+#   test   语法检查 → Markdown/数学渲染断言 → 配色对比度 → 起服务 → 全站巡检（55 项）→ 端到端冒烟（33 项）
 #   docker 构建镜像（不推送），用容器跑起来确认 /healthz 200
 #
 # 说明：巡检与冒烟都要求站点上有已发布文章，所以先灌演示数据（scripts/seed_demo.py，幂等）。
@@ -62,6 +62,9 @@ jobs:
 
       - name: Markdown / 数学渲染断言
         run: python scripts/check_markdown.py
+
+      - name: 配色 token 对比度（scripts/check_tokens.py）
+        run: python scripts/check_tokens.py
 
       - name: 准备演示数据
         run: |

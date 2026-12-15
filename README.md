@@ -387,6 +387,8 @@ myblog/
 │   ├── dev.sh               # make dev 的入口：venv + .env + 演示数据 + 热重载
 │   ├── smoke_test.sh        # 端到端冒烟测试（bash + curl，会写入数据）
 │   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
+│   ├── check_markdown.py    # Markdown/数学渲染断言（81 项）
+│   ├── check_tokens.py      # 配色对比度与硬编码颜色检查（离线，不起服务）
 │   ├── seed_demo.py         # 灌演示数据
 │   ├── demo_posts.py        # 演示文章与评论内容
 │   └── build_dist.py        # 打便携 tar.gz（deb/rpm 复用它的目录树）
@@ -612,6 +614,17 @@ make verify BASE_URL=http://127.0.0.1:8099
 # 带登录 Cookie 时顺带检查 /admin 页面
 .venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099 --cookie "blog_session=..."
 ```
+
+### 配色检查（离线）
+
+`scripts/check_tokens.py` 不需要起服务，直接解析 `app/static/style.css`：
+
+```bash
+.venv/bin/python scripts/check_tokens.py          # 断言对比度并扫描硬编码颜色
+.venv/bin/python scripts/check_tokens.py --list   # 顺带打印每对配色的比值
+```
+
+浅色与深色两套主题各算一遍：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1；装饰分隔线只打印比值。token 块之外出现十六进制颜色会报行号并失败——颜色只能有一个出处。CI 的 test job 会跑它。
 
 检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`）。有失败项时退出码为 `1`。
 
