@@ -15,17 +15,19 @@
   <link rel="alternate" type="application/rss+xml" title="{{ site.site_title }} · RSS" href="/feed.xml">
   <link rel="alternate" type="application/feed+json" title="JSON Feed" href="/feed.json">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
+  {#- 默认自指；404 页（含 /tag/<不存在>）在 404.html 里覆盖成站点根，避免给不存在的 URL 发规范地址。 -#}
+  <link rel="canonical" href="{% block canonical %}{{ site_url }}{{ request.url.path }}{% endblock %}">
   {#- Open Graph / Twitter Card：base 提供全站默认值，文章页通过 block 覆盖。 -#}
   <meta property="og:site_name" content="{{ site.site_title }}">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
-  <meta property="og:title" content="{% block og_title %}{{ site.site_title }}{% endblock %}">
+  {#- og:title 默认复用 <title> 块：每个页面本来就有区分度的标题，分享卡片才不会全是站名。 -#}
+  <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
   <meta property="og:description" content="{% block og_description %}{{ site.site_description }}{% endblock %}">
   <meta property="og:image" content="{% block og_image %}{{ site_url }}/static/og-default.png{% endblock %}">
-  <meta property="og:url" content="{{ site_url }}{{ request.url.path }}">
+  <meta property="og:url" content="{% block og_url %}{{ site_url }}{{ request.url.path }}{% endblock %}">
   <meta name="twitter:card" content="{% block twitter_card %}summary_large_image{% endblock %}">
-  <meta name="twitter:title" content="{% block twitter_title %}{{ site.site_title }}{% endblock %}">
+  <meta name="twitter:title" content="{% block twitter_title %}{{ self.og_title() }}{% endblock %}">
   <meta name="twitter:description" content="{% block twitter_description %}{{ site.site_description }}{% endblock %}">
   <meta name="twitter:image" content="{% block twitter_image %}{{ site_url }}/static/og-default.png{% endblock %}">
   {% block og_extra %}{% endblock %}

@@ -2,6 +2,9 @@
 
 {% block title %}页面未找到 · {{ site.site_title }}{% endblock %}
 {% block meta_description %}你访问的页面不存在。{% endblock %}
+{#- 404 不自指 canonical/og:url：那等于告诉爬虫「这个不存在的 URL 是规范地址」，统一收敛到站点根。 -#}
+{% block canonical %}{{ site_url }}/{% endblock %}
+{% block og_url %}{{ site_url }}/{% endblock %}
 
 {#- 极轻量的局部样式：只作用于 404 页新增的搜索框与「最近写下的」列表，
     复用全局 token 与 .searchbox / .btn 组件；不改 style.css（同一分支上另有人在改）。 -#}
