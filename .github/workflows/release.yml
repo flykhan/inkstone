@@ -239,9 +239,15 @@ jobs:
             rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
           fi
           # _gpg_name 给 rpm < 6，_openpgp_sign_id 给 rpm 6.x（6.0 起改名），两个都定义不冲突
+          # 空宏会被 rpm 拒绝（error: Macro %_gpg_sign_cmd_extra_args has empty body），
+          # 只有确实要传口令时才追加这个 define。
+          extra_args=()
+          if [ -n "$rpm_gpg_args" ]; then
+            extra_args=(--define "_gpg_sign_cmd_extra_args $rpm_gpg_args")
+          fi
           rpm --define "_gpg_name $GPG_KEY_ID" \
               --define "_openpgp_sign_id $GPG_KEY_ID" \
-              --define "_gpg_sign_cmd_extra_args $rpm_gpg_args" \
+              "${extra_args[@]}" \
               --addsign dist/*.rpm
           [ -z "$passfile" ] || rm -f "$passfile"
 
@@ -412,9 +418,15 @@ jobs:
             chmod 600 "$passfile"
             rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
           fi
+          # 空宏会被 rpm 拒绝（error: Macro %_gpg_sign_cmd_extra_args has empty body），
+          # 只有确实要传口令时才追加这个 define。
+          extra_args=()
+          if [ -n "$rpm_gpg_args" ]; then
+            extra_args=(--define "_gpg_sign_cmd_extra_args $rpm_gpg_args")
+          fi
           rpm --define "_gpg_name $GPG_KEY_ID" \
               --define "_openpgp_sign_id $GPG_KEY_ID" \
-              --define "_gpg_sign_cmd_extra_args $rpm_gpg_args" \
+              "${extra_args[@]}" \
               --addsign dist/*.rpm
           [ -z "$passfile" ] || rm -f "$passfile"
 

@@ -30,6 +30,13 @@
 
 暂无未发布变更。
 
+## [2.0.4] - 2026-12-16
+
+### Fixed
+
+- 签名步骤的第二个坑：无口令时把空的 `_gpg_sign_cmd_extra_args` 传给 rpm，会报 `Macro %_gpg_sign_cmd_extra_args has empty body`；改成按需拼接参数，不传空宏。
+- 2.0.2 / 2.0.3 的安装包与 Release 作废（镜像已推送），请以 2.0.4 为准。
+
 ## [2.0.3] - 2026-12-16
 
 ### Fixed
