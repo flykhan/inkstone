@@ -820,6 +820,30 @@ def verify_seo(ctx: Context) -> None:
     _aggregate(checker, SECTION_SEO, f"canonical/og:url 主机与 --base 一致（{base_host}）", offenders,
                    f"canonical/og:url 均指向 {base_host}")
 
+    # og:title 必须有区分度：曾经全站默认取站名，分享任何标签页/归档页都只有「砚边」。
+    og_titles: dict[str, list[str]] = {}
+    for path, scan in targets:
+        og_titles.setdefault(scan.meta_content("og:title", attr="property"), []).append(path)
+    duplicates = [
+        f"{title!r} 同时出现在 {'、'.join(paths)}"
+        for title, paths in og_titles.items()
+        if len(paths) > 1
+    ]
+    _aggregate(checker, SECTION_SEO, "og:title 各页面互不相同", duplicates,
+                   f"{len(targets)} 个页面 og:title 均不同")
+
+    # 非文章页的 og:title 应与 <title> 一致（文章页按惯例只放文章标题，不带站名后缀）。
+    mismatched = [
+        f"{path}（og:title={scan.meta_content('og:title', attr='property')!r} ≠ title={scan.title!r}）"
+        for path, scan in targets
+        if path != ctx.post_path
+        and scan.title
+        and scan.meta_content("og:title", attr="property") != scan.title
+    ]
+    non_post_count = len(targets) - (1 if ctx.post_path else 0)
+    _aggregate(checker, SECTION_SEO, "非文章页 og:title 与 <title> 一致", mismatched,
+                   f"{non_post_count} 个非文章页 og:title 与 <title> 一致")
+
     # 文章页 ld+json：可解析且含 "@type": "Article"
     if not ctx.post_path:
         checker.skipped(SECTION_SEO, "文章页 application/ld+json 含 Article", "站点没有已发布文章")
@@ -1000,6 +1024,59 @@ def verify_headers(ctx: Context) -> None:
         checker.passed(SECTION_HEAD, "/healthz 返回 200 JSON", "status=ok")
     else:
         checker.failed(SECTION_HEAD, "/healthz 返回 200 JSON", f"status 字段不为 ok；实际={payload!r}")
+
+
+def verify_head(ctx: Context) -> None:
+    """第 5 节补充：HEAD 与 GET 同语义（抓取器/监控先发 HEAD 探活，405 会被当成故障）。
+
+    断言 200、Content-Length 与 GET 实体长度一致、Content-Type 与 GET 相同。
+    「响应体为空」由 Content-Length 间接证明：标准库按 HTTP 语义丢弃 HEAD 实体，
+    长度对得上才说明服务端既没少发头也没把实体混进来。
+    """
+    checker = ctx.checker
+    site = ctx.site
+    for path in _head_probe_paths(ctx):
+        get_resp = site.fetch(path)
+        if get_resp.status != 200:
+            checker.skipped(SECTION_HEAD, f"HEAD {path} 与 GET 一致",
+                            f"GET 为 {_fmt_status(get_resp)}，跳过对照")
+            continue
+        head_resp = site.fetch(path, "HEAD")
+        if head_resp.status != 200:
+            checker.failed(SECTION_HEAD, f"HEAD {path} 与 GET 一致",
+                           f"{_fmt_status(head_resp)}（期望 200）")
+            continue
+        problems: list[str] = []
+        if head_resp.content_type != get_resp.content_type:
+            problems.append(
+                f"Content-Type={head_resp.content_type or '空'} ≠ GET {get_resp.content_type or '空'}"
+            )
+        length = head_resp.header("content-length")
+        if not length.isdigit():
+            problems.append("响应头缺 Content-Length")
+        elif int(length) != len(get_resp.body):
+            problems.append(
+                f"Content-Length={length} ≠ GET 实体 {len(get_resp.body)}B"
+            )
+        if problems:
+            checker.failed(SECTION_HEAD, f"HEAD {path} 与 GET 一致", "；".join(problems))
+        else:
+            checker.passed(SECTION_HEAD, f"HEAD {path} 与 GET 一致",
+                           f"200 · Content-Length={length} · {head_resp.content_type}")
+
+
+def _head_probe_paths(ctx: Context) -> list[str]:
+    """HEAD 断言覆盖的 12 条路径；文章页与标签页用巡检时实际发现的地址。"""
+    paths = ["/", "/page/2"]
+    if ctx.post_path:
+        paths.append(ctx.post_path)
+    paths.extend(["/archive", "/tags"])
+    if ctx.tag_path:
+        paths.append(ctx.tag_path)
+    paths.extend(
+        ["/about", "/search", "/feed.xml", "/sitemap.xml", "/robots.txt", "/healthz"]
+    )
+    return paths
 
 
 # ---------------------------------------------------------------------------
@@ -1212,6 +1289,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_seo(ctx)
         verify_feeds(ctx)
         verify_headers(ctx)
+        verify_head(ctx)
         verify_markdown(ctx)
     except KeyboardInterrupt:
         print("已中断。", file=sys.stderr)
