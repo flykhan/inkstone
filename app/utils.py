@@ -118,6 +118,58 @@ def taglist(raw) -> list[str]:
     return [tag.strip() for tag in str(raw).split(",") if tag.strip()]
 
 
+def search_terms(query: str, limit: int = 6) -> list[str]:
+    """把搜索串拆成去重后的关键词列表（空白分隔，最多 limit 个）。"""
+    if not query:
+        return []
+    terms: list[str] = []
+    seen: set[str] = set()
+    for part in str(query).split():
+        term = part.strip()[:30]
+        key = term.casefold()
+        if not term or key in seen:
+            continue
+        seen.add(key)
+        terms.append(term)
+        if len(terms) >= limit:
+            break
+    return terms
+
+
+def snippet(summary: str, content_md: str, terms: list[str], width: int = 90) -> str:
+    """搜索结果的上下文摘要：优先在正文里截取命中词前后的一段。
+
+    没有命中（例如只命中标题）时退回清洗后的摘要。
+    """
+    text = plain_text(content_md)
+    lowered = text.casefold()
+    position = -1
+    hit_length = 0
+    for term in terms:
+        found = lowered.find(term.casefold())
+        if found != -1 and (position == -1 or found < position):
+            position = found
+            hit_length = len(term)
+    if position == -1:
+        return clean_summary(summary, width) or text[:width]
+
+    start = max(0, position - width // 3)
+    end = min(len(text), position + hit_length + width)
+    # 尽量在标点处断开，避免半个词。
+    if start > 0:
+        for mark in ("。", "！", "？", "；", "\n", "，", " "):
+            cut = text.find(mark, start, position)
+            if cut != -1:
+                start = cut + 1
+                break
+    piece = text[start:end].strip()
+    if start > 0:
+        piece = "…" + piece
+    if end < len(text):
+        piece = piece + "…"
+    return piece
+
+
 _WIKI_LINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\](?:\[\1\])?")
 _MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")

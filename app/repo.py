@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import secrets
 import sqlite3
-from collections import Counter
+import threading
+import time
 from datetime import datetime, timezone
 
 from . import db
@@ -15,6 +16,8 @@ from .utils import (
     parse_iso,
     plain_text,
     reading_time,
+    search_terms,
+    snippet,
     slugify,
     taglist,
     utc_now_iso,
@@ -43,19 +46,52 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _sync_tags(con: sqlite3.Connection, post_id: int, tags: str) -> None:
+    """把文章的标签串同步进 post_tags 表（标签页查询走这张表，不再扫 posts）。"""
+    names = taglist(tags)
+    con.execute("DELETE FROM post_tags WHERE post_id = ?", (post_id,))
+    if names:
+        con.executemany(
+            "INSERT OR IGNORE INTO post_tags(post_id, tag) VALUES(?, ?)",
+            [(post_id, name) for name in names],
+        )
+
+
 # ---------------------------------------------------------------- 设置
 
 
+# 设置表很小（十几行），但每个页面渲染都会读它。这里做进程内缓存：
+# 写入时立即失效，另加 TTL 兜底，多进程部署下最多陈旧 SETTINGS_TTL 秒。
+SETTINGS_TTL = 30.0
+_settings_lock = threading.Lock()
+_settings_cache: dict[str, str] = {}
+_settings_cached_at = 0.0
+
+
 def get_settings() -> dict[str, str]:
+    global _settings_cache, _settings_cached_at
+    now = time.monotonic()
+    with _settings_lock:
+        if _settings_cache and now - _settings_cached_at < SETTINGS_TTL:
+            return dict(_settings_cache)
     with db.get_conn() as con:
         rows = con.execute("SELECT key, value FROM settings").fetchall()
-    return {row["key"]: row["value"] for row in rows}
+    values = {row["key"]: row["value"] for row in rows}
+    with _settings_lock:
+        _settings_cache = values
+        _settings_cached_at = now
+    return dict(values)
 
 
 def get_setting(key: str, default: str = "") -> str:
-    with db.get_conn() as con:
-        row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    return row["value"] if row else default
+    return get_settings().get(key, default)
+
+
+def invalidate_settings() -> None:
+    global _settings_cache, _settings_cached_at
+    with _settings_lock:
+        _settings_cache = {}
+        _settings_cached_at = 0.0
 
 
 def update_settings(values: dict[str, str]) -> None:
@@ -65,6 +101,7 @@ def update_settings(values: dict[str, str]) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             list(values.items()),
         )
+    invalidate_settings()
 
 
 # ---------------------------------------------------------------- 文章：公共
@@ -75,6 +112,14 @@ def count_published() -> int:
         return con.execute(
             "SELECT COUNT(*) AS c FROM posts WHERE status = 'published'"
         ).fetchone()["c"]
+
+
+def total_views() -> int:
+    """全站累计阅读量（不含草稿以外的统计口径，仅用于侧栏展示）。"""
+    with db.get_conn() as con:
+        return int(
+            con.execute("SELECT COALESCE(SUM(views), 0) AS v FROM posts").fetchone()["v"]
+        )
 
 
 def list_published(limit: int, offset: int = 0) -> list[dict]:
@@ -199,64 +244,111 @@ def related_posts(post: dict | None, limit: int = 3) -> list[dict]:
 
 
 def count_posts_by_tag(tag: str) -> int:
-    pattern = f"%,{_escape_like(tag)},%"
     with db.get_conn() as con:
         return con.execute(
-            "SELECT COUNT(*) AS c FROM posts WHERE status = 'published' "
-            "AND (',' || tags || ',') LIKE ? ESCAPE '\\'",
-            (pattern,),
+            "SELECT COUNT(*) AS c FROM post_tags t "
+            "JOIN posts p ON p.id = t.post_id "
+            "WHERE p.status = 'published' AND t.tag = ?",
+            (tag,),
         ).fetchone()["c"]
 
 
 def list_posts_by_tag(tag: str, limit: int, offset: int = 0) -> list[dict]:
-    pattern = f"%,{_escape_like(tag)},%"
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT * FROM posts WHERE status = 'published' "
-            "AND (',' || tags || ',') LIKE ? ESCAPE '\\' "
-            "ORDER BY COALESCE(published_at, created_at) DESC, id DESC "
+            "SELECT p.* FROM posts p "
+            "JOIN post_tags t ON t.post_id = p.id "
+            "WHERE p.status = 'published' AND t.tag = ? "
+            "ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC "
             "LIMIT ? OFFSET ?",
-            (pattern, limit, offset),
+            (tag, limit, offset),
         ).fetchall()
     return [_post_dict(row) for row in rows]
+
+
+def _search_clause(terms: list[str]) -> tuple[str, list[str]]:
+    """把关键词拆成 AND 条件：每个词都要出现在标题 / 摘要 / 标签 / 正文之一。"""
+    clauses = []
+    params: list[str] = []
+    for term in terms:
+        pattern = f"%{_escape_like(term)}%"
+        clauses.append(
+            "(title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' "
+            "OR tags LIKE ? ESCAPE '\\' OR content_md LIKE ? ESCAPE '\\')"
+        )
+        params.extend([pattern, pattern, pattern, pattern])
+    return " AND ".join(clauses) or "1 = 0", params
+
+
+def _search_rank_sql(terms: list[str]) -> tuple[str, list[str]]:
+    """相关度排序：标题 > 摘要 > 标签 > 正文，命中词越多越靠前。"""
+    parts = []
+    params: list[str] = []
+    for term in terms:
+        pattern = f"%{_escape_like(term)}%"
+        parts.append("(CASE WHEN title LIKE ? ESCAPE '\\' THEN 6 ELSE 0 END)")
+        parts.append("(CASE WHEN summary LIKE ? ESCAPE '\\' THEN 3 ELSE 0 END)")
+        parts.append("(CASE WHEN tags LIKE ? ESCAPE '\\' THEN 2 ELSE 0 END)")
+        parts.append("(CASE WHEN content_md LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END)")
+        params.extend([pattern, pattern, pattern, pattern])
+    return " + ".join(parts) or "0", params
 
 
 def count_search_posts(query: str) -> int:
-    pattern = f"%{_escape_like(query)}%"
+    terms = search_terms(query)
+    if not terms:
+        return 0
+    where, params = _search_clause(terms)
     with db.get_conn() as con:
         return con.execute(
-            "SELECT COUNT(*) AS c FROM posts WHERE status = 'published' AND ("
-            "title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' "
-            "OR content_md LIKE ? ESCAPE '\\')",
-            (pattern, pattern, pattern),
+            "SELECT COUNT(*) AS c FROM posts WHERE status = 'published' AND " + where,
+            params,
         ).fetchone()["c"]
 
 
-def search_posts(query: str, limit: int = 50) -> list[dict]:
-    pattern = f"%{_escape_like(query)}%"
+def search_posts(query: str, limit: int = 50, offset: int = 0) -> list[dict]:
+    """多关键词 AND 搜索，按「标题 > 摘要 > 正文」加权排序。
+
+    关键词以空白分隔，最多取 6 个；每个词都必须在标题/摘要/正文之一命中。
+    返回的文章额外带 `snippet`（首个命中词附近的上下文）。
+    """
+    terms = search_terms(query)
+    if not terms:
+        return []
+    where, where_params = _search_clause(terms)
+    rank_sql, rank_params = _search_rank_sql(terms)
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT * FROM posts WHERE status = 'published' AND ("
-            "title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' "
-            "OR content_md LIKE ? ESCAPE '\\') "
-            "ORDER BY COALESCE(published_at, created_at) DESC, id DESC LIMIT ?",
-            (pattern, pattern, pattern, limit),
+            "SELECT *, (" + rank_sql + ") AS match_score FROM posts "
+            "WHERE status = 'published' AND " + where + " "
+            "ORDER BY match_score DESC, "
+            "COALESCE(published_at, created_at) DESC, id DESC LIMIT ? OFFSET ?",
+            rank_params + where_params + [limit, offset],
         ).fetchall()
-    return [_post_dict(row) for row in rows]
+    posts = []
+    for row in rows:
+        post = _post_dict(row)
+        post.pop("match_score", None)
+        post["snippet"] = snippet(
+            post.get("summary") or "", post.get("content_md") or "", terms
+        )
+        posts.append(post)
+    return posts
 
 
 def all_tags() -> list[dict]:
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT tags FROM posts WHERE status = 'published'"
+            "SELECT t.tag AS tag, COUNT(*) AS count FROM post_tags t "
+            "JOIN posts p ON p.id = t.post_id "
+            "WHERE p.status = 'published' GROUP BY t.tag"
         ).fetchall()
-    counter: Counter[str] = Counter()
-    for row in rows:
-        for tag in taglist(row["tags"]):
-            counter[tag] += 1
     return [
         {"name": name, "count": count}
-        for name, count in sorted(counter.items(), key=lambda item: (-item[1], item[0]))
+        for name, count in sorted(
+            ((row["tag"], row["count"]) for row in rows),
+            key=lambda item: (-item[1], item[0]),
+        )
     ]
 
 
@@ -369,6 +461,7 @@ def save_post(
                 "tags = ?, status = ?, updated_at = ?, published_at = ? WHERE id = ?",
                 (new_slug, title, summary, content_md, tags, status, now, published_at, post_id),
             )
+            _sync_tags(con, int(post_id), tags)
             return int(post_id)
 
         base = _auto_slug(title, slug) or (
@@ -390,7 +483,9 @@ def save_post(
                 (explicit_published_at or now) if status == "published" else None,
             ),
         )
-        return int(cur.lastrowid)
+        new_id = int(cur.lastrowid)
+        _sync_tags(con, new_id, tags)
+        return new_id
 
 
 def get_post_by_id(post_id: int) -> dict | None:

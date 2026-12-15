@@ -11,6 +11,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import StrictUndefined
+from markupsafe import Markup, escape
 
 from . import repo
 from .config import settings
@@ -22,6 +23,7 @@ from .utils import (
     format_date,
     format_footer,
     reading_time,
+    search_terms,
     taglist,
 )
 
@@ -55,6 +57,50 @@ def site_jsonld(site: dict) -> str:
     )
 
 
+def highlight_filter(text, query) -> Markup:
+    """把命中的关键词包成 <mark>，返回已转义的 HTML。
+
+    用于搜索结果页：先按空白拆关键词，再逐个定位（大小写不敏感）。
+    """
+    if text is None or text == "":
+        return Markup("")
+    source = str(text)
+    terms = search_terms(str(query or ""))
+    if not terms:
+        return Markup(escape(source))
+
+    lowered = source.casefold()
+    spans: list[tuple[int, int]] = []
+    for term in terms:
+        needle = term.casefold()
+        start = 0
+        while True:
+            found = lowered.find(needle, start)
+            if found == -1:
+                break
+            spans.append((found, found + len(needle)))
+            start = found + len(needle)
+    if not spans:
+        return Markup(escape(source))
+
+    spans.sort()
+    merged: list[tuple[int, int]] = []
+    for start, end in spans:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    parts: list[Markup] = []
+    cursor = 0
+    for start, end in merged:
+        parts.append(escape(source[cursor:start]))
+        parts.append(Markup('<mark class="hl">%s</mark>') % source[start:end])
+        cursor = end
+    parts.append(escape(source[cursor:]))
+    return Markup("").join(parts)
+
+
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 templates.env.undefined = StrictUndefined
 templates.env.trim_blocks = True
@@ -68,6 +114,7 @@ templates.env.filters.update(
         "reading_time": reading_time,
         "footer": format_footer,
         "clean_summary": clean_summary,
+        "hl": highlight_filter,
     }
 )
 

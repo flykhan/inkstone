@@ -7,10 +7,11 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}{{ page_title }} · {{ site.site_title }}后台{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/admin.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/highlight.css?v={{ asset_version }}">
   <script>
-    /* 防闪烁：在首次绘制前确定后台主题（后台独立实现，不依赖 style.css） */
+    /* 防闪烁：在首次绘制前确定后台主题（前台后台共用 localStorage 的 "theme"） */
     (function () {
       try {
         var stored = window.localStorage.getItem("theme");
@@ -23,98 +24,240 @@
       } catch (err) { /* 隐私模式下 localStorage 不可用，忽略 */ }
     }());
   </script>
+  {# 页面级额外的样式/预加载：由子模板（如媒体库、工具页）自己填 #}
+  {% block extra_head %}{% endblock %}
 </head>
 <body class="admin-body">
   <a class="admin-skip" href="#main">跳到主要内容</a>
 
   {% set nav_active = active_nav if active_nav is defined else '' %}
   {% set pending = pending_comments|default(0) %}
+  {% set site_name = site.site_title|default('纸上') %}
 
-  <header class="admin-topbar">
-    <div class="admin-topbar__inner">
-      <a class="admin-brand" href="/admin" aria-label="纸上 · 管理后台首页">
-        <span class="admin-brand__mark" aria-hidden="true">纸</span>
-        <span class="admin-brand__name">纸上<span class="admin-brand__role">后台</span></span>
-      </a>
+  <div class="admin-app">
+    <div class="admin-scrim" aria-hidden="true"></div>
 
-      <button type="button" class="admin-nav-toggle" id="admin-nav-toggle"
-              aria-controls="admin-nav" aria-expanded="false" aria-label="展开导航">
-        <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
-          <path d="M4 7h16M4 12h16M4 17h16"/>
-        </svg>
-      </button>
+    <aside class="admin-sidebar" id="admin-nav" aria-label="后台侧边栏">
+      <div class="admin-sidebar__top">
+        <a class="admin-brand" href="/admin" aria-label="{{ site_name }} · 管理后台首页">
+          <span class="admin-brand__mark" aria-hidden="true">纸</span>
+          <span class="admin-brand__text">
+            <span class="admin-brand__name">{{ site_name }}</span>
+            <span class="admin-brand__role">管理后台</span>
+          </span>
+        </a>
+        <button type="button" class="admin-icon-btn admin-sidebar__close" id="admin-nav-close"
+                aria-label="关闭导航">
+          <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </div>
 
-      <nav class="admin-nav" id="admin-nav" aria-label="后台导航">
+      <nav class="admin-nav" aria-label="后台导航">
+        <p class="admin-nav__label">概览</p>
         <a class="admin-nav__link{% if nav_active == 'dashboard' %} is-active{% endif %}"
-           href="/admin"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>仪表盘</a>
+           href="/admin"{% if nav_active == 'dashboard' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>
+          </svg>
+          <span class="admin-nav__text">仪表盘</span>
+        </a>
+
+        <p class="admin-nav__label">内容</p>
         <a class="admin-nav__link{% if nav_active == 'posts' %} is-active{% endif %}"
-           href="/admin/posts"{% if nav_active == 'posts' %} aria-current="page"{% endif %}>文章</a>
+           href="/admin/posts"{% if nav_active == 'posts' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M6.5 3.5h7l4 4v13h-11z"/>
+            <path d="M13.5 3.5v4h4"/>
+            <path d="M9.5 12h5M9.5 15.5h5"/>
+          </svg>
+          <span class="admin-nav__text">文章</span>
+        </a>
         <a class="admin-nav__link{% if nav_active == 'new' %} is-active{% endif %}"
-           href="/admin/posts/new"{% if nav_active == 'new' %} aria-current="page"{% endif %}>写文章</a>
-        <a class="admin-nav__link{% if nav_active == 'import' %} is-active{% endif %}"
-           href="/admin/import"{% if nav_active == 'import' %} aria-current="page"{% endif %}>导入</a>
+           href="/admin/posts/new"{% if nav_active == 'new' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 20h4.2L20 8.2 15.8 4 4 15.8z"/>
+            <path d="M13.6 6.2 17.8 10.4"/>
+          </svg>
+          <span class="admin-nav__text">写文章</span>
+        </a>
         <a class="admin-nav__link{% if nav_active == 'comments' %} is-active{% endif %}"
-           href="/admin/comments"{% if nav_active == 'comments' %} aria-current="page"{% endif %}>评论{% if pending > 0 %}<span class="admin-badge" aria-hidden="true">{{ pending }}</span><span class="sr-only">（{{ pending }} 条待审核）</span>{% endif %}</a>
+           href="/admin/comments"{% if nav_active == 'comments' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20 14.8a3.2 3.2 0 0 1-3.2 3.2H9l-5 3V6.2A3.2 3.2 0 0 1 7.2 3h9.6A3.2 3.2 0 0 1 20 6.2z"/>
+          </svg>
+          <span class="admin-nav__text">评论</span>
+          {% if pending > 0 %}
+          <span class="admin-nav__badge" aria-hidden="true">{{ pending }}</span>
+          <span class="sr-only">{{ pending }} 条待审核</span>
+          {% endif %}
+        </a>
+        <a class="admin-nav__link{% if nav_active == 'media' %} is-active{% endif %}"
+           href="/admin/media"{% if nav_active == 'media' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/>
+            <circle cx="8.5" cy="9.5" r="1.4"/>
+            <path d="M4.2 16.8 9 12l3.4 3.4 2.4-2 4.9 4.6"/>
+          </svg>
+          <span class="admin-nav__text">媒体</span>
+        </a>
+
+        <p class="admin-nav__label">站点</p>
+        <a class="admin-nav__link{% if nav_active == 'import' %} is-active{% endif %}"
+           href="/admin/import"{% if nav_active == 'import' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M12 3.5v11.5"/>
+            <path d="M7.5 10.5 12 15l4.5-4.5"/>
+            <path d="M4.5 17v2.5h15V17"/>
+          </svg>
+          <span class="admin-nav__text">导入</span>
+        </a>
+        <a class="admin-nav__link{% if nav_active == 'tools' %} is-active{% endif %}"
+           href="/admin/tools"{% if nav_active == 'tools' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="7.5" width="17" height="12" rx="2.2"/>
+            <path d="M9 7.5V5.4A1.9 1.9 0 0 1 10.9 3.5h2.2A1.9 1.9 0 0 1 15 5.4v2.1"/>
+            <path d="M3.5 12.4h17"/>
+            <path d="M10.4 12.4h3.2"/>
+          </svg>
+          <span class="admin-nav__text">工具</span>
+        </a>
         <a class="admin-nav__link{% if nav_active == 'settings' %} is-active{% endif %}"
-           href="/admin/settings"{% if nav_active == 'settings' %} aria-current="page"{% endif %}>设置</a>
+           href="/admin/settings"{% if nav_active == 'settings' %} aria-current="page"{% endif %}>
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/>
+            <circle cx="15" cy="7.5" r="2.2"/>
+            <circle cx="9" cy="16.5" r="2.2"/>
+          </svg>
+          <span class="admin-nav__text">设置</span>
+        </a>
       </nav>
 
-      <div class="admin-topbar__actions">
-        <button type="button" class="admin-icon-btn js-theme-toggle" id="admin-theme-toggle"
-                aria-label="切换到深色模式" title="切换主题">
-          <svg class="admin-icon admin-icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+      <div class="admin-sidebar__foot">
+        <a class="admin-nav__link admin-nav__link--quiet" href="/" target="_blank" rel="noopener">
+          <svg class="admin-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M14 4h6v6"/>
+            <path d="M20 4 11 13"/>
+            <path d="M18 14v5.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 19.5v-12A1.5 1.5 0 0 1 4.5 6H10"/>
+          </svg>
+          <span class="admin-nav__text">查看站点</span>
+        </a>
+
+        <button type="button" class="admin-nav__link admin-nav__link--quiet js-theme-toggle"
+                id="admin-theme-toggle" aria-label="切换到深色模式" title="切换主题">
+          <svg class="admin-icon admin-icon--to-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+          </svg>
+          <svg class="admin-icon admin-icon--to-light" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
             <circle cx="12" cy="12" r="4"/>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
           </svg>
-          <svg class="admin-icon admin-icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
-          </svg>
+          <span class="admin-nav__text"><span class="theme-label--to-dark">深色模式</span><span class="theme-label--to-light">浅色模式</span></span>
         </button>
+
         {% if user %}
-        <form class="admin-logout" action="/admin/logout" method="post">
-          <input type="hidden" name="csrf_token" value="{{ csrf }}">
-          <button type="submit" class="admin-btn admin-btn--ghost admin-btn--sm">退出登录</button>
-        </form>
+        <div class="admin-user">
+          <span class="admin-user__avatar" aria-hidden="true">{{ user.username[:1] }}</span>
+          <span class="admin-user__meta">
+            <span class="admin-user__name">{{ user.username }}</span>
+            <span class="admin-user__role">管理员</span>
+          </span>
+          <form class="admin-user__logout" action="/admin/logout" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button type="submit" class="admin-icon-btn" aria-label="退出登录" title="退出登录">
+              <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M14.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3.5"/>
+                <path d="M9 8l-4 4 4 4"/>
+                <path d="M5 12h9"/>
+              </svg>
+            </button>
+          </form>
+        </div>
         {% endif %}
       </div>
-    </div>
-  </header>
+    </aside>
 
-  <main class="admin-main" id="main" tabindex="-1">
-    <div class="admin-container">
-      {% if flash %}
-      <div class="admin-flash" aria-live="polite">
-        {% for msg in flash %}
-        <div class="admin-flash__item admin-flash__item--{{ msg.kind }}" role="{{ 'alert' if msg.kind == 'err' else 'status' }}">
-          <span class="admin-flash__dot" aria-hidden="true"></span>
-          <span>{{ msg.text }}</span>
+    <div class="admin-frame">
+      <header class="admin-topbar">
+        <div class="admin-topbar__inner">
+          <div class="admin-topbar__lead">
+            <button type="button" class="admin-icon-btn admin-menu-btn" id="admin-nav-toggle"
+                    aria-controls="admin-nav" aria-expanded="false" aria-label="展开导航">
+              <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <path d="M4 7h16M4 12h16M4 17h16"/>
+              </svg>
+            </button>
+            <div class="admin-heading">
+              {% block crumbs %}
+              <nav class="admin-crumbs" aria-label="面包屑">
+                <a href="/admin">后台</a>
+                <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+                <span aria-current="page">{{ page_title }}</span>
+              </nav>
+              {% endblock %}
+              {% block heading %}
+              <h1 class="admin-heading__title">{{ page_title }}</h1>
+              {% endblock %}
+            </div>
+          </div>
+          <div class="admin-topbar__actions">
+            {% block actions %}{% endblock %}
+          </div>
         </div>
-        {% endfor %}
-      </div>
-      {% endif %}
+      </header>
 
-      {% if user and user.must_change_password %}
-      <div class="admin-alert admin-alert--err" role="alert">
-        你仍在使用初始化密码，后台随时可能被他人接管。请立即前往
-        <a href="/admin/settings">设置</a> 修改密码。
-      </div>
-      {% endif %}
+      <main class="admin-main" id="main" tabindex="-1">
+        <div class="admin-container">
+          {% if flash %}
+          <div class="admin-flash" aria-live="polite">
+            {% for msg in flash %}
+            <div class="admin-flash__item admin-flash__item--{{ msg.kind }}" role="{{ 'alert' if msg.kind == 'err' else 'status' }}">
+              <span class="admin-flash__dot" aria-hidden="true"></span>
+              <span>{{ msg.text }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
 
-      {% block content %}{% endblock %}
+          {% if user and user.must_change_password %}
+          <div class="admin-alert admin-alert--err" role="alert">
+            你仍在使用初始化密码，后台随时可能被他人接管。请立即前往
+            <a href="/admin/settings">设置</a> 修改密码。
+          </div>
+          {% endif %}
+
+          {% block content %}{% endblock %}
+        </div>
+      </main>
+
+      <footer class="admin-foot">
+        <div class="admin-container admin-foot__inner">
+          <span>{{ site_name }} · 管理后台</span>
+          <span>{{ now_year }}</span>
+        </div>
+      </footer>
     </div>
-  </main>
+  </div>
 
-  <footer class="admin-footer">
-    <div class="admin-container admin-footer__inner">
-      <span>{{ site.site_title }} · 管理后台</span>
-      <span>{{ now_year }} · <a href="/" target="_blank" rel="noopener">查看站点 ↗</a></span>
-    </div>
-  </footer>
-
-  <script src="/static/admin.js"></script>
+  <script src="/static/admin.js?v={{ asset_version }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

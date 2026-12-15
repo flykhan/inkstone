@@ -1,27 +1,37 @@
 {% extends "admin/base.html" %}
 
-{% block content %}
-<div class="admin-page-head">
-  <div>
-    <h1 class="admin-page-title">设置</h1>
-    <p class="admin-page-sub">站点信息、关于页内容与后台密码。</p>
-  </div>
-  <div class="admin-page-actions">
-    <a class="admin-btn admin-btn--ghost" href="/" target="_blank" rel="noopener">查看站点 ↗</a>
-  </div>
-</div>
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">设置</span>
+</nav>
+{% endblock %}
 
+{% block heading %}
+<h1 class="admin-heading__title">设置</h1>
+<p class="admin-heading__sub">站点信息、关于页内容与后台密码。</p>
+{% endblock %}
+
+{% block actions %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm" href="/" target="_blank" rel="noopener">查看站点</a>
+<button type="submit" class="admin-btn admin-btn--sm" form="settings-form">保存设置</button>
+{% endblock %}
+
+{% block content %}
 {% if error %}
 <div class="admin-alert admin-alert--err" role="alert">{{ error }}</div>
 {% endif %}
 
-<form class="admin-form" action="/admin/settings" method="post">
+<form class="settings-form" id="settings-form" action="/admin/settings" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
   <section class="admin-card">
     <div class="admin-card__head">
-      <h2 class="admin-card__title">站点设置</h2>
-      <span class="admin-card__hint">展示在站点各处的文字</span>
+      <div>
+        <h2 class="admin-card__title">站点信息</h2>
+        <p class="admin-card__sub">展示在页面标题、首页与页脚</p>
+      </div>
     </div>
     <div class="admin-card__body">
       <div class="form-grid">
@@ -34,6 +44,7 @@
           <label class="field__label" for="site-subtitle">副标题</label>
           <input class="input" id="site-subtitle" name="site_subtitle" type="text" maxlength="120"
                  value="{{ site.site_subtitle }}">
+          <p class="field__hint">显示在站点标题下方的一句话。</p>
         </div>
         <div class="field field--full">
           <label class="field__label" for="site-description">站点描述</label>
@@ -63,6 +74,12 @@
                  value="{{ site.footer_text }}">
           <p class="field__hint">可以使用 <code>{year}</code> 占位符，展示时会替换为当前年份。</p>
         </div>
+        <div class="field">
+          <label class="field__label" for="site-repo-url">项目地址（GitHub）</label>
+          <input class="input" id="site-repo-url" name="site_repo_url" type="url" maxlength="200"
+                 value="{{ site.site_repo_url }}" placeholder="https://github.com/用户名/仓库">
+          <p class="field__hint">显示在页脚与关于页；留空则不显示。</p>
+        </div>
         <div class="field field--full">
           <label class="checkbox-field" for="allow-comments">
             <input type="checkbox" id="allow-comments" name="allow_comments" value="1"
@@ -79,8 +96,10 @@
 
   <section class="admin-card">
     <div class="admin-card__head">
-      <h2 class="admin-card__title">关于页</h2>
-      <span class="admin-card__hint">Markdown · 展示在 /about</span>
+      <div>
+        <h2 class="admin-card__title">关于页</h2>
+        <p class="admin-card__sub">Markdown · 展示在 /about</p>
+      </div>
     </div>
     <div class="admin-card__body">
       <div class="field field--full">
@@ -93,14 +112,17 @@
   </section>
 
   <div class="form-actions">
-    <button type="submit" class="admin-btn">保存设置</button>
+    <p class="form-actions__hint">修改会立即影响前台展示。</p>
+    <button type="submit" class="admin-btn admin-btn--sm">保存设置</button>
   </div>
 </form>
 
 <section class="admin-card">
   <div class="admin-card__head">
-    <h2 class="admin-card__title">修改密码</h2>
-    <span class="admin-card__hint">修改后需要重新登录</span>
+    <div>
+      <h2 class="admin-card__title">修改密码</h2>
+      <p class="admin-card__sub">修改后需要重新登录</p>
+    </div>
   </div>
   <div class="admin-card__body">
     <form class="admin-form" action="/admin/password" method="post">
@@ -115,6 +137,7 @@
           <label class="field__label" for="new-password">新密码</label>
           <input class="input" id="new-password" name="new_password" type="password"
                  required minlength="6" maxlength="200" autocomplete="new-password">
+          <p class="field__hint">至少 6 位。</p>
         </div>
         <div class="field">
           <label class="field__label" for="confirm-password">确认新密码</label>
@@ -123,7 +146,8 @@
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="admin-btn admin-btn--ghost">修改密码</button>
+        <p class="form-actions__hint">如果忘记密码，需要用环境变量重新初始化管理员。</p>
+        <button type="submit" class="admin-btn admin-btn--ghost admin-btn--sm">修改密码</button>
       </div>
     </form>
   </div>

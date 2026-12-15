@@ -2,7 +2,7 @@
 
 {% block title %}{{ post.title }} · {{ site.site_title }}{% endblock %}
 {% block meta_description %}{{ (post.summary|clean_summary) or site.site_description }}{% endblock %}
-{% block body_class %}is-post{% endblock %}
+{% block body_class %}page--article{% endblock %}
 
 {#- 文章页分享元信息覆盖：OG / Twitter / Article 时间 / Article JSON-LD。 -#}
 {% block og_type %}article{% endblock %}
@@ -16,163 +16,195 @@
   <meta property="article:published_time" content="{{ post.published_at or post.created_at }}">
   <meta property="article:modified_time" content="{{ post.updated_at or post.published_at or post.created_at }}">
   <meta property="article:author" content="{{ site.author_name }}">
+  {% for tag in post.tags|taglist %}
+    <meta property="article:tag" content="{{ tag }}">
+  {% endfor %}
 {% endblock %}
 {% block jsonld %}
   <script type="application/ld+json">{{ article_jsonld|safe }}</script>
+  {#- 面包屑结构化数据：首页 → 首个标签 → 文章。 -#}
+  <script type="application/ld+json">{{ breadcrumb_jsonld|safe }}</script>
 {% endblock %}
 
 {% block content %}
-  <div class="post-layout">
-    <article class="post">
-      <header class="post-header">
-        {% set post_tags = post.tags|taglist %}
-        {% if post_tags %}
-          <ul class="tag-list" aria-label="文章标签">
-            {% for tag in post_tags %}
-              <li><a class="tag" href="/tag/{{ tag|urlencode }}">{{ tag }}</a></li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-        <h1 class="post-title">{{ post.title }}</h1>
+  {% set post_tags = post.tags|taglist %}
+  <div class="shell article-shell">
+   <div class="article-wrap">
+    <nav class="breadcrumb" aria-label="位置">
+      <a href="/">首页</a>
+      <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      {% if post_tags %}
+        <a href="/tag/{{ post_tags[0]|urlencode }}">{{ post_tags[0] }}</a>
+        <span class="breadcrumb__sep" aria-hidden="true">/</span>
+      {% endif %}
+      <span aria-current="page">{{ post.title|truncate(28, true, "…") }}</span>
+    </nav>
+
+    <article class="article">
+      <header class="article__head">
+        <h1 class="article__title">{{ post.title }}</h1>
         {% if post.summary %}
-          <p class="post-lede">{{ post.summary|clean_summary }}</p>
+          <p class="article__lede">{{ post.summary|clean_summary }}</p>
         {% endif %}
-        <p class="post-meta">
-          <time datetime="{{ post.published_at }}">{{ post.published_at|date }}</time>
-          <span class="meta-sep" aria-hidden="true">·</span>
-          <span>约 {{ post.reading_time }} 分钟</span>
-          <span class="meta-sep" aria-hidden="true">·</span>
+        <div class="article__meta">
+          <span class="avatar avatar--sm" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+          <span class="article__byline">{{ site.author_name }}</span>
+          <span class="dot" aria-hidden="true"></span>
+          <time datetime="{{ post.published_at }}">{{ post.published_at|date("%Y年%m月%d日") }}</time>
+          <span class="dot" aria-hidden="true"></span>
+          <span>{{ post.reading_time }} 分钟阅读</span>
+          <span class="dot" aria-hidden="true"></span>
           <span>{{ post.views }} 次阅读</span>
-        </p>
+          {% if post.status != "published" %}
+            <span class="status-tag">草稿预览</span>
+          {% endif %}
+        </div>
       </header>
 
-      <div class="prose">
-        {{ post.content_html|safe }}
-      </div>
+      <div class="article__layout">
+        <div class="article__body">
+          <div class="prose" id="article-body">
+            {{ post.content_html|safe }}
+          </div>
 
-      <footer class="post-footer">
-        <p class="post-end" aria-hidden="true">· 完 ·</p>
-        {% if post_tags %}
-          <ul class="tag-list" aria-label="文章标签">
-            {% for tag in post_tags %}
-              <li><a class="tag" href="/tag/{{ tag|urlencode }}">{{ tag }}</a></li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-        <div class="post-share">
-          <button class="share-copy" type="button" data-share-copy>复制链接</button>
+          <footer class="article__foot">
+            <p class="article__end" aria-hidden="true">· 完 ·</p>
+            <div class="article__foot-row">
+              {% if post_tags %}
+                <ul class="chips" aria-label="文章标签">
+                  {% for tag in post_tags %}
+                    <li><a class="chip" href="/tag/{{ tag|urlencode }}">#{{ tag }}</a></li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+              <button class="btn btn--ghost btn--sm" type="button" data-share-copy>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 4.9"></path><path d="M14 11a5 5 0 0 0-7.1 0L4.5 13.4a5 5 0 0 0 7.1 7.1L13 19.1"></path></svg>
+                <span>复制链接</span>
+              </button>
+            </div>
+          </footer>
+
+          {% if prev_post or next_post %}
+            <nav class="post-nav" aria-label="文章导航">
+              {% if prev_post %}
+                <a class="post-nav__item post-nav__item--prev" href="/post/{{ prev_post.slug|urlencode }}">
+                  <span class="post-nav__label">← 上一篇</span>
+                  <span class="post-nav__title">{{ prev_post.title }}</span>
+                </a>
+              {% endif %}
+              {% if next_post %}
+                <a class="post-nav__item post-nav__item--next" href="/post/{{ next_post.slug|urlencode }}">
+                  <span class="post-nav__label">下一篇 →</span>
+                  <span class="post-nav__title">{{ next_post.title }}</span>
+                </a>
+              {% endif %}
+            </nav>
+          {% endif %}
         </div>
-      </footer>
+
+        <aside class="article__aside" id="post-aside" aria-label="文章目录">
+          <nav class="toc" id="post-toc" aria-label="目录">
+            <p class="toc__title">目录</p>
+            <ol class="toc__list" id="toc-list"></ol>
+          </nav>
+        </aside>
+      </div>
     </article>
 
-    <aside class="post-aside" id="post-aside" aria-label="文章目录">
-      <nav class="post-toc" id="post-toc" aria-label="目录">
-        <p class="toc-heading">目录</p>
-        <ol class="toc-list" id="toc-list"></ol>
-      </nav>
-    </aside>
-  </div>
+    {% if related_posts %}
+      <section class="related" aria-labelledby="related-title">
+        <div class="section-head">
+          <h2 class="section-head__title" id="related-title">继续阅读</h2>
+          <span class="section-head__meta">{{ related_posts|length }} 篇</span>
+        </div>
+        <ul class="related__list">
+          {% for related in related_posts %}
+            <li class="related__item">
+              <a class="related__link" href="/post/{{ related.slug|urlencode }}">
+                <time class="related__date" datetime="{{ related.published_at }}">{{ related.published_at|date("%Y-%m-%d") }}</time>
+                <span class="related__title">{{ related.title }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
 
-  {% if prev_post or next_post %}
-    <nav class="post-pager" aria-label="文章导航">
-      {% if prev_post %}
-        <a class="pager-link pager-prev" href="/post/{{ prev_post.slug|urlencode }}">
-          <span class="pager-label">← 上一篇</span>
-          <span class="pager-title">{{ prev_post.title }}</span>
-        </a>
-      {% endif %}
-      {% if next_post %}
-        <a class="pager-link pager-next" href="/post/{{ next_post.slug|urlencode }}">
-          <span class="pager-label">下一篇 →</span>
-          <span class="pager-title">{{ next_post.title }}</span>
-        </a>
-      {% endif %}
-    </nav>
-  {% endif %}
-
-  {% if related_posts %}
-    <section class="related-posts" aria-labelledby="related-title">
-      <h2 class="section-title" id="related-title">相关文章</h2>
-      <ul class="related-list">
-        {% for related in related_posts %}
-          <li class="related-item">
-            <time class="related-date" datetime="{{ related.published_at }}">{{ related.published_at|date("%Y-%m-%d") }}</time>
-            <a class="related-link" href="/post/{{ related.slug|urlencode }}">{{ related.title }}</a>
-          </li>
-        {% endfor %}
-      </ul>
+    <section class="author-box" aria-label="作者信息">
+      <span class="avatar avatar--lg" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+      <div class="author-box__body">
+        <p class="author-box__name">{{ site.author_name }}</p>
+        {% if site.author_bio %}<p class="author-box__bio">{{ site.author_bio }}</p>{% endif %}
+        <p class="author-box__links">
+          <a href="/about">关于作者</a>
+          <span aria-hidden="true">·</span>
+          <a href="/feed.xml">订阅 RSS</a>
+          <span aria-hidden="true">·</span>
+          <a href="/">全部文章</a>
+        </p>
+      </div>
     </section>
-  {% endif %}
 
-  <aside class="author-card author-card--post" aria-label="作者信息">
-    <span class="author-avatar" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
-    <div class="author-card-body">
-      <p class="author-name">{{ site.author_name }}</p>
-      {% if site.author_bio %}
-        <p class="author-bio">{{ site.author_bio }}</p>
+    <section class="comments" id="comments" aria-labelledby="comments-title">
+      <div class="section-head">
+        <h2 class="section-head__title" id="comments-title">评论</h2>
+        <span class="section-head__meta">{{ comment_count }} 条</span>
+      </div>
+
+      {% if comment_submitted %}
+        <p class="notice notice--ok" role="status">评论已提交，审核通过后会显示在这里。谢谢你的留言。</p>
       {% endif %}
-      <p class="author-links">
-        <a href="/about">关于</a> · <a href="/feed.xml">RSS</a> · <a href="/">全部文章</a>
-      </p>
-    </div>
-  </aside>
 
-  <section class="comments" id="comments" aria-labelledby="comments-title">
-    <h2 class="section-title" id="comments-title">
-      评论
-      <span class="count-badge">{{ comment_count }} 条</span>
-    </h2>
+      {% if comments %}
+        <ol class="comment-list">
+          {% for comment in comments %}
+            <li class="comment" id="comment-{{ comment.id }}">
+              <span class="avatar avatar--sm comment__avatar" aria-hidden="true">{{ comment.author[0] }}</span>
+              <div class="comment__body">
+                <p class="comment__meta">
+                  <span class="comment__author">{{ comment.author }}</span>
+                  <time class="comment__time" datetime="{{ comment.created_at }}">{{ comment.created_at|date("%Y-%m-%d %H:%M") }}</time>
+                </p>
+                <div class="comment__text">{{ comment.content }}</div>
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="empty-note">还没有评论，来说点什么吧。</p>
+      {% endif %}
 
-    {% if comment_submitted %}
-      <p class="notice" role="status">评论已提交，审核通过后会显示在这里。谢谢你的留言。</p>
-    {% endif %}
-
-    {% if comments %}
-      <ol class="comment-list">
-        {% for comment in comments %}
-          <li class="comment" id="comment-{{ comment.id }}">
-            <p class="comment-meta">
-              <span class="comment-author">{{ comment.author }}</span>
-              <time class="comment-time" datetime="{{ comment.created_at }}">{{ comment.created_at|date }}</time>
-            </p>
-            <div class="comment-body">{{ comment.content }}</div>
-          </li>
-        {% endfor %}
-      </ol>
-    {% else %}
-      <p class="empty-inline">还没有评论，来说点什么吧。</p>
-    {% endif %}
-
-    {% if comments_open %}
-      <form class="comment-form" action="/post/{{ post.slug|urlencode }}/comment" method="post">
-        <h3 class="form-title">留下评论</h3>
-        <p class="form-hint">邮箱不会公开；评论会在审核后显示。请友善交流。</p>
-        <div class="form-grid">
-          <div class="field">
-            <label for="comment-author">昵称 <span class="required-mark" aria-hidden="true">*</span></label>
-            <input type="text" id="comment-author" name="author" required maxlength="60" autocomplete="nickname">
+      {% if comments_open %}
+        <form class="comment-form" action="/post/{{ post.slug|urlencode }}/comment" method="post">
+          <h3 class="comment-form__title">留下评论</h3>
+          <p class="comment-form__hint">邮箱不会公开；评论会在审核通过后显示。</p>
+          <div class="form-grid">
+            <div class="field">
+              <label class="field__label" for="comment-author">昵称 <span class="field__req" aria-hidden="true">*</span></label>
+              <input class="input" type="text" id="comment-author" name="author" required maxlength="60" autocomplete="nickname">
+            </div>
+            <div class="field">
+              <label class="field__label" for="comment-email">邮箱<span class="field__opt">（选填）</span></label>
+              <input class="input" type="email" id="comment-email" name="email" maxlength="120" autocomplete="email">
+            </div>
+            <div class="field field--full">
+              <label class="field__label" for="comment-content">评论内容 <span class="field__req" aria-hidden="true">*</span></label>
+              <textarea class="input input--area" id="comment-content" name="content" rows="5" required minlength="2" maxlength="2000" placeholder="写下你的想法……"></textarea>
+            </div>
           </div>
-          <div class="field">
-            <label for="comment-email">邮箱（选填）</label>
-            <input type="email" id="comment-email" name="email" maxlength="120" autocomplete="email">
+          <div class="honeypot" aria-hidden="true">
+            <label for="comment-website">网站（请勿填写）</label>
+            <input type="text" id="comment-website" name="website" tabindex="-1" autocomplete="off">
           </div>
-          <div class="field field-full">
-            <label for="comment-content">评论内容 <span class="required-mark" aria-hidden="true">*</span></label>
-            <textarea id="comment-content" name="content" rows="5" required minlength="2" maxlength="2000" placeholder="写下你的想法……"></textarea>
+          <div class="form-actions">
+            <button class="btn btn--primary" type="submit">提交评论</button>
+            <span class="form-actions__hint">审核通过后公开显示</span>
           </div>
-        </div>
-        <div class="honeypot" aria-hidden="true">
-          <label for="comment-website">网站（请勿填写）</label>
-          <input type="text" id="comment-website" name="website" tabindex="-1" autocomplete="off">
-        </div>
-        <div class="form-actions">
-          <button class="btn btn-primary" type="submit">提交评论</button>
-        </div>
-      </form>
-    {% else %}
-      <p class="comments-closed">评论已关闭，感谢阅读。</p>
-    {% endif %}
-  </section>
-
-  <p class="back-home"><a href="/">← 返回首页</a></p>
+        </form>
+      {% else %}
+        <p class="empty-note">评论已关闭，感谢阅读。</p>
+      {% endif %}
+    </section>
+   </div>
+  </div>
 {% endblock %}

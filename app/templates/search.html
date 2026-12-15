@@ -5,49 +5,53 @@
 {% block meta_description %}在「{{ site.site_title }}」中搜索文章标题、摘要与正文。{% endblock %}
 
 {% block content %}
-  <header class="page-head">
-    <p class="kicker">站内搜索</p>
-    <h1 class="page-title">搜索</h1>
-  </header>
+  <div class="shell page-shell">
+    <header class="page-head">
+      <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Search</p>
+      <h1 class="page-head__title">站内搜索</h1>
+    </header>
 
-  <form class="search-form" action="/search" method="get" role="search" data-instant-search>
-    <label class="sr-only" for="search-q">搜索关键词</label>
-    <input type="search" id="search-q" name="q" value="{{ query|default('') }}" placeholder="输入关键词，如 FastAPI、随笔……" autocomplete="off" enterkeyhint="search">
-    <button class="btn btn-primary" type="submit">搜索</button>
-  </form>
+    <form class="searchbox" action="/search" method="get" role="search" data-instant-search>
+      <label class="sr-only" for="search-q">搜索关键词</label>
+      <svg class="searchbox__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
+      <input class="searchbox__input" type="search" id="search-q" name="q" value="{{ query|default('') }}" placeholder="输入关键词，如 FastAPI、随笔……" autocomplete="off" enterkeyhint="search">
+      <button class="btn btn--primary searchbox__btn" type="submit">搜索</button>
+    </form>
 
-  <p class="search-status" id="search-status" role="status" aria-live="polite">
-    {%- if query -%}
-      {%- if total -%}
-        找到 {{ total }} 篇与「{{ query }}」相关的文章。
-      {%- else -%}
-        没有找到与「{{ query }}」相关的文章。
+    <p class="search-status" id="search-status" role="status" aria-live="polite">
+      {%- if query -%}
+        {%- if total -%}
+          找到 {{ total }} 篇与「{{ query }}」相关的文章
+        {%- else -%}
+          没有找到与「{{ query }}」相关的文章
+        {%- endif -%}
       {%- endif -%}
-    {%- endif -%}
-  </p>
+    </p>
 
-  <div id="search-results">
-    {% if posts %}
-      <div class="post-list">
-        {% for post in posts %}{{ card(post) }}{% endfor %}
-      </div>
-    {% elif query %}
-      <div class="empty">
-        <p class="empty-title">换个关键词试试</p>
-        <p>可以尝试更短的词，或浏览 <a href="/tags">全部标签</a> 与 <a href="/archive">归档</a>。</p>
+    <h2 class="sr-only">搜索结果</h2>
+    <div id="search-results">
+      {% if posts %}
+        <div class="entry-list">
+          {% for post in posts %}{{ card(post, query) }}{% endfor %}
+        </div>
+      {% elif query %}
+        <div class="empty">
+          <p class="empty__title">换个关键词试试</p>
+          <p>可以尝试更短的词，或浏览 <a href="/tags">全部标签</a> 与 <a href="/archive">归档</a>。</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div id="search-empty" class="empty" hidden>
+      <p class="empty__title">没有找到相关文章</p>
+      <p>可以尝试更短的词，或浏览 <a href="/tags">全部标签</a> 与 <a href="/archive">归档</a>。</p>
+    </div>
+
+    {% if not query %}
+      <div class="empty" id="search-idle">
+        <p class="empty__title">输入关键词开始检索</p>
+        <p>搜索范围包括文章标题、摘要与正文，支持中文与英文。</p>
       </div>
     {% endif %}
   </div>
-
-  <div id="search-empty" class="empty" hidden>
-    <p class="empty-title">没有找到相关文章</p>
-    <p>可以尝试更短的词，或浏览 <a href="/tags">全部标签</a> 与 <a href="/archive">归档</a>。</p>
-  </div>
-
-  {% if not query %}
-    <div class="empty">
-      <p class="empty-title">输入关键词开始检索</p>
-      <p>可以搜索文章标题、摘要与正文，支持中文与英文。</p>
-    </div>
-  {% endif %}
 {% endblock %}

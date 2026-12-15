@@ -1,7 +1,7 @@
 # 「纸上」博客系统 — 接口契约与实现规范 (SPEC)
 
-> **本文件由 Lead 维护，任何队友不得修改。**
-> 开始工作前请完整阅读本文件。所有实现必须严格遵守这里的契约；如发现契约问题，向 Lead 报告，不要自行改动契约。
+> **契约文件。改动接口、表结构或设计 token 前，先与维护者确认，并同步更新本文件。**
+> 本文件描述当前实现的契约。2026 年设计改造带来的数据、接口与运行时变更集中在 §14；前台视觉规范见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 1. 项目概述
 
@@ -12,85 +12,91 @@
 - **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、深色模式、响应式
 - **交付**：多阶段 Dockerfile + docker-compose，一条 `docker compose up -d --build` 启动
 
-## 2. 目录结构与文件归属
+## 2. 目录结构
 
 ```
 myblog/
-├── SPEC.md                         # Lead（只读契约）
-├── requirements.txt                # Lead
+├── SPEC.md                         # 本文件：接口契约与实现规范
+├── README.md                       # 部署、运维与使用说明
+├── docs/DESIGN.md                  # 前台设计系统（token / 断点 / 组件 / 可访问性）
+├── requirements.txt
 ├── app/
-│   ├── __init__.py                 # Lead
-│   ├── config.py                   # Lead
-│   ├── db.py                       # Lead
-│   ├── auth.py                     # Lead
-│   ├── repo.py                     # Lead
-│   ├── utils.py                    # Lead
-│   ├── markdown_render.py          # Lead
-│   ├── frontmatter.py              # Lead（Markdown 导入用）
-│   ├── routes_public.py            # Lead
-│   ├── routes_admin.py             # Lead
-│   ├── main.py                     # Lead
-│   ├── templates/
-│   │   ├── base.html               # 队友 A
-│   │   ├── _pagination.html        # 队友 A
-│   │   ├── index.html              # 队友 A
-│   │   ├── post.html               # 队友 A
-│   │   ├── tags.html               # 队友 A
-│   │   ├── tag.html                # 队友 A
-│   │   ├── search.html             # 队友 A
-│   │   ├── archive.html            # 队友 A
-│   │   ├── about.html              # 队友 A
-│   │   ├── 404.html                # 队友 A
-│   │   └── admin/
-│   │       ├── base.html           # 队友 B
-│   │       ├── login.html          # 队友 B
-│   │       ├── dashboard.html      # 队友 B
-│   │       ├── posts.html          # 队友 B
-│   │       ├── editor.html         # 队友 B
-│   │       ├── comments.html       # 队友 B
-│   │       └── settings.html       # 队友 B
-│   └── static/
-│       ├── style.css               # 队友 A
-│       ├── app.js                  # 队友 A
-│       ├── favicon.svg             # 队友 A
-│       ├── admin.css               # 队友 B
-│       └── admin.js                # 队友 B
-├── docker/entrypoint.sh            # 队友 C
-├── Dockerfile                      # 队友 C
-├── docker-compose.yml              # 队友 C
-├── .dockerignore                   # 队友 C
-├── .env.example                    # 队友 C
-├── .gitignore                      # 队友 C
-├── Makefile                        # 队友 C
-├── scripts/smoke_test.sh           # 队友 C
-├── README.md                       # 队友 C
+│   ├── __init__.py
+│   ├── config.py                   # 环境变量 → Settings
+│   ├── db.py                       # 建表、迁移、标签回填、首次种子数据
+│   ├── auth.py                     # 会话 Cookie、CSRF、登录与评论限流
+│   ├── repo.py                     # 数据访问层
+│   ├── utils.py                    # 时间、摘要、搜索词、snippet、flash 文案
+│   ├── markdown_render.py          # Markdown → HTML
+│   ├── templating.py               # Jinja2 环境、过滤器、base_context()
+│   ├── frontmatter.py              # Markdown 导入用的 frontmatter 解析
+│   ├── routes_public.py            # 前台路由
+│   ├── routes_admin.py             # 后台路由
+│   ├── main.py                     # 中间件、静态资源、错误处理
+│   ├── templates/                  # 前台 11 个模板 + admin/ 8 个模板
+│   └── static/                     # style.css / app.js / admin.css / admin.js / 图标 / og-default.png
+├── docker/entrypoint.sh
+├── Dockerfile
+├── docker-compose.yml
+├── docker-compose.release.yml
+├── .dockerignore / .env.example / .gitignore / Makefile
+├── scripts/
+│   ├── dev.sh                      # make dev 的入口：venv + .env + 演示数据 + 热重载
+│   ├── smoke_test.sh               # 端到端冒烟测试（会写入数据）
+│   ├── verify_site.py              # 全站巡检（只读）
+│   ├── seed_demo.py                # 演示数据灌入
+│   └── demo_posts.py               # 演示文章与评论内容
 └── data/                           # 运行时 SQLite（gitignore，不入库）
 ```
 
-**铁律：只改自己名下的文件。** 不要创建额外文件（临时验证脚本放 `/tmp`）。不要修改 `SPEC.md`。
+改动前先确认文件归属。接口、表结构、设计 token 的变更必须同时更新本文件或 `docs/DESIGN.md`。
 
 ## 3. 数据模型（SQLite）
 
 时间戳统一为 ISO-8601 UTC 字符串，如 `2026-11-18T09:30:00+00:00`。
 
 ```sql
-users(id INTEGER PK, username TEXT UNIQUE, password_hash TEXT, created_at TEXT)
+users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      session_version INTEGER NOT NULL DEFAULT 0,
+      must_change_password INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL)
 
-posts(id INTEGER PK, slug TEXT UNIQUE, title TEXT, summary TEXT DEFAULT '',
-      content_md TEXT DEFAULT '', tags TEXT DEFAULT '', status TEXT DEFAULT 'draft',
-      views INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT, published_at TEXT)
+posts(id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
+      content_md TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'draft', views INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT)
 -- status ∈ 'draft' | 'published'
+CREATE INDEX idx_posts_status_published ON posts (status, published_at DESC);
 
-comments(id INTEGER PK, post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
-         author TEXT, email TEXT DEFAULT '', content TEXT,
-         status TEXT DEFAULT 'pending', created_at TEXT, ip TEXT DEFAULT '')
+post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+          tag TEXT NOT NULL, PRIMARY KEY (post_id, tag))
+CREATE INDEX idx_post_tags_tag ON post_tags (tag, post_id);
+
+comments(id INTEGER PRIMARY KEY AUTOINCREMENT,
+         post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+         author TEXT NOT NULL, email TEXT NOT NULL DEFAULT '',
+         content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+         created_at TEXT NOT NULL, ip TEXT NOT NULL DEFAULT '')
 -- status ∈ 'pending' | 'approved'
+CREATE INDEX idx_comments_post_status ON comments (post_id, status, created_at DESC);
+CREATE INDEX idx_comments_status_created ON comments (status, created_at DESC);
 
-settings(key TEXT PK, value TEXT)
+settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)
 ```
 
-`posts.tags` 存储为逗号分隔、无空格、已去重的原始标签串，例如 `技术,FastAPI,随笔`。
-默认设置键：`site_title, site_subtitle, site_description, author_name, author_bio, footer_text, about_md, posts_per_page, allow_comments`。
+`posts.tags` 仍是展示用的原始标签串（逗号分隔、无空格、去重、最多 10 个），例如 `技术,FastAPI,随笔`。
+`post_tags` 是同一份数据的查询索引，写入点只有两处：
+
+| 位置 | 作用 |
+|---|---|
+| `repo._sync_tags(con, post_id, tags)` | `save_post()` 新建或更新文章时先 `DELETE` 后批量 `INSERT OR IGNORE` |
+| `db._backfill_post_tags(con)` | `init_db()` 启动时逐篇比对 `post_tags` 行数与 `posts.tags` 拆分结果，不一致才重建；正常启动不做写入 |
+
+标签页、标签索引、侧栏标签都只查 `post_tags`，不再对 `posts.tags` 做 `LIKE` 扫描。
+
+默认设置键共 9 个：`site_title, site_subtitle, site_description, author_name, author_bio, footer_text, about_md, posts_per_page, allow_comments`。
 `footer_text` 中的 `{year}` 由后端替换为当前年份。
 
 ## 4. 全局模板上下文与过滤器
@@ -100,12 +106,15 @@ settings(key TEXT PK, value TEXT)
 | 变量 | 类型 | 说明 |
 |---|---|---|
 | `site` | dict[str,str] | 全部站点设置；`allow_comments` 为 `"1"`/`"0"`，`posts_per_page` 为数字字符串 |
-| `user` | dict \| None | `{"id":..,"username":..}`，未登录为 None |
+| `user` | dict \| None | `{"id":..,"username":..,"must_change_password":bool}`，未登录为 None |
 | `csrf` | str | 当前会话 CSRF token；未登录时为空串 |
 | `flash` | list[dict] | `[{"kind": "ok"\|"err", "text": "..."}]`，来自 `?ok=` / `?err=` 白名单码 |
 | `request` | Request | Starlette Request |
 | `now_year` | int | 当前年份 |
 | `page_title` | str | 传入 `<title>` |
+| `site_url` | str | `settings.site_url_base`，RSS / sitemap / canonical 的绝对链接前缀 |
+| `asset_version` | str | 进程启动时间戳，拼在 `/static/style.css?v=` 与 `/static/app.js?v=` 后面 |
+| `site_jsonld` | str | 站点级 WebSite JSON-LD（`</` 已转义为 `<\/`，模板用 `\|safe` 输出） |
 
 Jinja 过滤器（后端已注册，模板直接用）：
 
@@ -116,6 +125,9 @@ Jinja 过滤器（后端已注册，模板直接用）：
 | `taglist` | `{{ post.tags|taglist }}` | `["技术","随笔"]` |
 | `excerpt` | `{{ text|excerpt(80) }}` | 纯文本截断 |
 | `reading_time` | `{{ post.content_md|reading_time }}` | 整数分钟（最少 1） |
+| `footer` | `{{ site.footer_text|footer }}` | 替换 `{year}` 为站点时区当前年份 |
+| `clean_summary` | `{{ post.summary|clean_summary }}` | 清洗 Markdown 残留后的纯文本（卡片、导语、RSS、OG 描述共用） |
+| `hl` | `{{ post.title\|hl(query) }}` | 把查询串里的词包成 `<mark class="hl">`；输入先转义，多个词命中的区间会合并；`query` 为空时原样转义 |
 
 Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义变量会报错**（StrictUndefined），模板只能使用本文档列出的变量和过滤器。不要用自定义 Jinja 扩展/标签。
 
@@ -127,26 +139,31 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 |---|---|---|---|
 | GET | `/` | index.html | 首页第 1 页 |
 | GET | `/page/{page}` | index.html | 第 N 页（>1 时 canonical 指向自身） |
-| GET | `/post/{slug}` | post.html | 文章详情，已发布才可见；浏览量 +1 |
+| GET | `/post/{slug}` | post.html | 文章详情；已发布对所有人可见，草稿仅登录后预览；已发布且未登录时浏览量 +1 |
 | POST | `/post/{slug}/comment` | — | 提交评论→303 到 `/post/{slug}?ok=comment#comments` |
 | GET | `/tags` | tags.html | 全部标签 |
 | GET | `/tag/{tag}` | tag.html | 标签筛选 |
-| GET | `/search` | search.html | `?q=` 关键词检索（标题/摘要/正文） |
+| GET | `/tag/{tag}/page/{page}` | tag.html | 标签筛选第 N 页；第 1 页 301 回 `/tag/{tag}` |
+| GET | `/search` | search.html | `?q=` 关键词检索（标题/摘要/标签/正文，多词 AND，最多 50 条，无分页） |
+| GET | `/api/search` | — | JSON 即时搜索，最多 20 条，字段见 §14.4 |
 | GET | `/archive` | archive.html | 按年份归档 |
 | GET | `/about` | about.html | 关于页 |
-| GET | `/feed.xml` | — | RSS 2.0（后端生成） |
-| GET | `/sitemap.xml` | — | 站点地图（后端生成） |
+| GET | `/feed.xml` | — | RSS 2.0，最近 20 篇，含全文与分类（见 §14.6） |
+| GET | `/sitemap.xml` | — | 站点地图，含标签页与最近 500 篇文章（见 §14.6） |
 | GET | `/robots.txt` | — | 后端生成 |
 | GET | `/healthz` | — | JSON `{"status":"ok"}` |
-| GET | `/favicon.ico` | — | 302 到 `/static/favicon.svg` |
+| GET | `/favicon.ico` | — | 302 到 `/static/favicon.ico` |
 
-404：`404.html`（公共模板，状态码 404）。500 未捕获错误返回纯文本（开发期可见）。
+404：`404.html`（公共模板，状态码 404）。500 未捕获错误返回纯文本「服务器开小差了，请稍后再试。」，堆栈只进日志。
+`/page/{page}` 超出范围或访问 `/page/1` 时 301 到规范地址；访问量只在「已发布 + 未登录」时 +1。
 
 ### 各公共模板上下文
 
 **index.html**
-- `posts`: list[dict]，每项 `{id, slug, title, summary, tags, published_at, views, reading_time}`
-- `pagination`: `{page:int, total_pages:int, total_items:int, prev_url:str|None, next_url:str|None}`
+- `posts`: list[dict]，每项为 `posts` 全字段 + `reading_time:int` + `tag_list:list[str]` + `cover_url:str`（正文首图，相对路径原样返回）；第 1 页不含被提为精选的那篇
+- `featured`: dict \| None，仅第 1 页且有文章时存在，字段同上
+- `sidebar`: `{post_count:int, tag_count:int, view_count:int, tags:list[{name,count}]（最多 12）, recent:list[post]（最多 5）, last_updated:str|None}`
+- `pagination`: `{page:int, total_pages:int, total_items:int, prev_url:str|None, next_url:str|None, page_urls:dict[int,str]}`
 - `page_title`: `"首页"` 或 `"第 2 页"`
 
 **post.html**
@@ -154,17 +171,22 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `comments`: list[dict] 已审核评论 `{id, author, content, created_at}`
 - `comment_count`: int
 - `comments_open`: bool（= `site.allow_comments == "1"`）
-- `comment_submitted`: bool（`?comment=ok`）
+- `comment_submitted`: bool（`?ok=comment` 或 `?comment=ok`）
+- `prev_post` / `next_post`: dict \| None，`{id, slug, title, published_at, created_at}`
+- `related_posts`: list[dict]，最多 3 篇；按共享标签数降序、再按发布时间降序，不足时用最新文章补足
+- `og_image`: str，正文首图或 `/static/og-default.png`（绝对地址）
+- `article_jsonld`: str，Article 结构化数据 JSON
 - `page_title`: 文章标题
 
 **tags.html**：`tags`: list[`{name:str, count:int}`]（按数量降序、名称升序）
-**tag.html**：`tag`: str；`posts`: 同 index；`pagination`；`page_title`: `"标签: <tag>"`（模板自行拼接也可）
-**search.html**：`query`: str；`posts`: list[dict]（最多 50 条，无分页）；`total`: int
-**archive.html**：`groups`: list[`{year:int, posts: list[{slug,title,published_at}]}`]（年份降序、组内时间降序）
-**about.html**：无额外变量（用 `site.about_md|md`、`site.author_name`、`site.author_bio`）
+**tag.html**：`tag`: str；`posts`: 同 index；`pagination`（`base_url` 为 `/tag/<tag>`，`page_urls` 已含正确路径）；`page_title`: `"标签：<tag>"`
+**search.html**：`query`: str（截断到 80 字）；`posts`: list[dict]（最多 50 条，无分页，额外带 `snippet`）；`total`: int
+**archive.html**：`groups`: list[`{year:int, count:int, months: list[{month:int, count:int, posts: list[{slug,title,published_at}]}]}`]（年份降序、月份降序、组内时间降序）
+**about.html**：`about_md`: str（`site.about_md` 去掉开头重复的 `# H1` 后传入，避免和页面标题各出一个 h1）；`post_count`: int；`tag_count`: int。站名与作者信息仍从 `site.*` 取。
 
 > index/tag 的文章卡片统一展示：日期、标题（链接）、摘要、标签、"约 X 分钟"。
 > 空状态用 `.empty` 组件，如"还没有文章"。
+> 卡片宏签名是 `card(post, query=None)`：传 `query` 时标题与摘要用 `hl` 过滤器高亮命中词，搜索页就是这么用的。
 
 ### 评论提交
 表单字段：`author`（必填 ≤60）、`email`（选填 ≤120）、`content`（必填 2–2000 字）、`website`（**蜜罐**，必须为空，否则静默丢弃并返回 `?ok=comment`）。
@@ -174,6 +196,8 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 ## 6. 后台路由契约
 
 未登录访问任何 `/admin/*`（除 login）→ 303 到 `/admin/login`。
+
+本轮设计改造只重做后台界面：路由、表单字段、CSRF 校验与 flash 码均未变，下列契约继续有效。后台布局与类名以 `app/static/admin.css` 为准，本文不展开。
 
 | 方法 | 路径 | 模板 | 说明 |
 |---|---|---|---|
@@ -251,36 +275,52 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 `?err=`：`notfound` `invalid`(表单有误) `wrong_password` `rate_limited` `comment_closed` `comment_invalid` `forbidden` `bad_request` `empty`
 后端负责把码转成中文文案放进 `flash`；模板只需循环渲染 `flash`。
 
-## 7. 设计系统（前台 A 与后台 B 共用 token）
+## 7. 设计系统（前台与后台共用 token）
 
-`style.css` 必须在 `:root` 定义以下变量，`[data-theme="dark"]` 覆盖颜色。admin.css 可直接使用这些变量。
+完整规范在 [docs/DESIGN.md](docs/DESIGN.md)：颜色、字阶、间距、断点、组件、命名、可访问性、新增页面步骤。这里只锁住变量名与取值，改 token 时两处同步。
+
+`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖颜色。`admin.css` 直接用这些变量，不重复声明颜色。
 
 ```css
 :root{
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC",
-    "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC",
+    "Noto Serif SC", "Iowan Old Style", Palatino, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --bg:#faf8f4; --bg-elev:#ffffff; --text:#1d1c1a; --muted:#6f6a61;
-  --border:#e7e1d7; --accent:#b4532a; --accent-soft:rgba(180,83,42,.10);
-  --code-bg:#f2ede4; --radius:10px; --maxw:720px;
-  --shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05);
+
+  --bg:#fbf9f5; --bg-deep:#f4f0e7; --surface:#ffffff; --surface-2:#f7f3ec;
+  --ink:#1a1815; --ink-2:#47423a; --muted:#7d766a;
+  --line:#e9e2d6; --line-2:#d8cfbf;
+  --accent:#b34527; --accent-strong:#8d3319; --accent-soft:#f6eae2;
+  --pine:#3f6353; --code-bg:#f5f1e8; --grain:rgba(26,24,21,.028);
+
+  --radius-xs:4px; --radius-sm:8px; --radius:12px; --radius-lg:18px;
+  --shadow-1:0 1px 2px rgba(26,24,21,.05);
+  --shadow-2:0 2px 4px rgba(26,24,21,.04), 0 14px 32px -18px rgba(26,24,21,.28);
+
+  --shell:1120px; --reading:700px; --header-h:68px;
+  --ease:cubic-bezier(.22,.68,.32,1);
+  --fs-xs:.75rem; --fs-sm:.8125rem; --fs-base:1rem; --fs-lg:1.0625rem;
 }
 [data-theme="dark"]{
-  --bg:#141412; --bg-elev:#1c1b19; --text:#e9e5dc; --muted:#a09a8f;
-  --border:#2c2a26; --accent:#e08a5f; --accent-soft:rgba(224,138,95,.14);
-  --code-bg:#201f1c; --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25);
+  --bg:#131210; --bg-deep:#0f0e0c; --surface:#1b1a17; --surface-2:#221f1a;
+  --ink:#ece6da; --ink-2:#c8c1b3; --muted:#938b7d;
+  --line:#2b2823; --line-2:#3b372f;
+  --accent:#e08a63; --accent-strong:#f0a684; --accent-soft:rgba(224,138,99,.12);
+  --pine:#8fb8a3; --code-bg:#1f1d19; --grain:rgba(236,230,218,.022);
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 2px 4px rgba(0,0,0,.3), 0 18px 40px -22px rgba(0,0,0,.8);
 }
 ```
 
-主题约定：`<html data-theme="light|dark">`；`localStorage["theme"]` 持久化；无存储时跟随 `prefers-color-scheme`；两套界面各自的 head 内联脚本负责防闪烁（FOUC）。`color-scheme` 同步。
+主题约定：`<html data-theme="light|dark">`；`localStorage["theme"]` 持久化；无存储时跟随 `prefers-color-scheme`；两套界面各自的 head 内联脚本在 CSS 之前执行，负责防闪烁（FOUC）；`color-scheme` 同步。
 
-**公共界面视觉方向**（队友 A）：文艺杂志 / 纸质手账感。衬线大标题、正文 17–18px / 行高 1.85、窄栏 720px、大量留白、赤陶色强调、细边框分隔、卡片悬停极轻微上浮。360px–1440px 响应式，深色模式必须好看。禁止外部字体/CDN/图标库；图标用内联 SVG 或 Unicode。
+前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 700px，断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
 
-**后台界面视觉方向**（队友 B）：干净高效的工具型 UI。顶栏 + 导航、卡片化内容区、表格、状态胶囊（published=绿 / draft=灰）、编辑器左右分栏（左表单右预览，桌面 sticky 预览，移动端上下堆叠）、底部操作栏。同样响应式 + 深色模式。
+后台沿用同一套 token，只做界面重设计；功能与路由见 §6。
 
-## 8. 公共模板必备结构（队友 A）
+## 8. 公共模板必备结构
 
 - `base.html`：`<!doctype html lang="zh-CN">`、meta viewport/description、`{% block title %}`、RSS link、`/static/style.css`、favicon、主题内联脚本、header（站点标题 + 导航：首页/归档/标签/关于 + 搜索入口 + 主题切换按钮 `#theme-toggle` + 已登录时"管理"入口）、`{% block content %}`、footer（`site.footer_text`，处理 `{year}` 已由后端替换）、`/static/app.js`。
 - 搜索：`<form action="/search" method="get">`，input `name="q"`，`value="{{ query|default('') }}"`（`query` 仅在 search.html 存在，base.html 不要引用它）。
@@ -291,7 +331,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `app.js`（原生 JS，无依赖）：主题切换（写 localStorage，更新按钮 aria-label 与图标）、移动端导航（如需要）、`prefers-color-scheme` 监听（仅未手动设置时）、可选阅读进度条 / 返回顶部。
 - 可访问性：skip link、`aria-label`、`:focus-visible` 明显焦点环、语义化标签、对比度达标。
 
-## 9. 后台模板必备结构（队友 B）
+## 9. 后台模板必备结构
 
 - `admin/base.html`：`<html data-theme>`、`/static/style.css` + `/static/admin.css`、自己的防闪烁内联脚本、顶栏（品牌「纸上」+ 导航：仪表盘/文章/写文章/评论（带待审数量徽标）/设置 + 主题切换 `#admin-theme-toggle` + 退出登录 POST 表单带 `csrf_token`）、`{% block content %}`、`/static/admin.js`。
 - `login.html`：独立居中登录卡片（不继承 base，自带 HTML 骨架，引用 style.css + admin.css），用户名/密码/`csrf_token`，显示 `error`，返回首页链接。
@@ -303,15 +343,17 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `admin.js`：主题切换、预览请求（失败时显示错误提示而非崩溃）、Ctrl/Cmd+S、字数统计、删除确认（`data-confirm` 通用）、移动端导航折叠。
 - 所有按钮/输入框 label、`aria`、`:focus-visible` 齐备。
 
-## 10. 基础设施契约（队友 C）
+## 10. 基础设施契约
 
 - **Dockerfile**：多阶段构建（builder `pip install --prefix` → runtime `python:3.12-slim`），非 root 用户运行（UID 10001，用户/组 `app`），`/data` 数据卷（SQLite 持久化），入口脚本修正 `/data` 权限后降权执行，`EXPOSE 8000`，`HEALTHCHECK` 请求 `/healthz`，`CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`。镜像要求：无编译工具残留、体积尽量小、`PYTHONDONTWRITEBYTECODE=1`、`PYTHONUNBUFFERED=1`。
 - **入口脚本** `docker/entrypoint.sh`：`set -eu`；确保 `$DATA_DIR`（默认 `/data`）存在；root 时 chown 给 app 用户；用 `setpriv`/`gosu` 或 Python 降权后 `exec "$@"`；信号正常传递。
 - **docker-compose.yml**：服务 `blog`，`build: .`，端口默认只绑定本机 `127.0.0.1:${BLOG_PORT:-8080}:8000`，卷 `blog-data:/data`，`restart: unless-stopped`，healthcheck，环境变量（见 §11），可选 `env_file: .env`。**注意**：compose 文件里不要用 `${SECRET_KEY:?...}` 之类强制报错语法，缺省值要能让 `docker compose up` 直接跑通。
 - **.env.example**：全部环境变量 + 说明 + 生成 SECRET_KEY 的提示（`python -c "import secrets;print(secrets.token_hex(32))"`）。
 - **.dockerignore**：`.git`、`data`、`__pycache__`、`*.pyc`、`.venv`、`README.md`? 保留 README 无妨，排除开发产物与本地数据库。
-- **Makefile**：`build/up/down/logs/ps/restart/test(冒烟)/clean/shell` 目标。
+- **Makefile**：`help/init/dev/build/up/down/restart/logs/ps/smoke/verify/test/shell/clean` 目标；`dev` 走 `scripts/dev.sh`，`verify` 走 `scripts/verify_site.py`。
 - **scripts/smoke_test.sh**：纯 curl + bash，参数 `BASE_URL`（默认 `http://localhost:8080`）与 `ADMIN_USER/ADMIN_PASS`（初始密码见日志或 `/data/initial_admin_password.txt`；显式设置 `ADMIN_PASSWORD` 时以该值为准），覆盖：`/healthz`、`/`、登录（cookie jar）、新建文章、文章页可见、RSS、`/admin/settings`、提交评论、后台通过评论、评论出现在文章页、删除文章。每步打印 PASS/FAIL，任一失败退出码非 0。
+- **scripts/verify_site.py**：只读巡检，参数 `--base`（默认 `http://127.0.0.1:8099`）、`--cookie`、`--json`、`-v`、`--timeout`；有失败项时退出码 1。
+- **scripts/dev.sh**：`make dev` 的实现，`PORT` / `SEED_DEMO=0` 可覆盖；完整流程见 §14.1 与 README「本地开发」。
 - **README.md**：项目介绍、功能、截图占位（不需要真截图）、快速开始（Docker）、本地开发、环境变量表、目录结构、数据备份、安全建议（改默认密码、设置 SECRET_KEY、反向代理 HTTPS）、常见问题。中文撰写。
 
 ### §11 环境变量（后端实现，运维使用）
@@ -334,9 +376,9 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 ## 12. 质量门槛与自检
 
-- 全部 HTML 通过 Jinja2 语法解析；用 `/tmp` 下临时脚本 + `StrictUndefined` + 样例上下文渲染每个模板（可 stub 过滤器），确保 0 错误。**不要**把验证脚本写进项目目录。
+- 全部 HTML 通过 Jinja2 语法解析；临时验证脚本放 `/tmp`，渲染每个模板时用 `StrictUndefined` + 样例上下文（可 stub 过滤器），确保 0 错误。常驻的巡检脚本放 `scripts/` 并在 §2 登记。
 - 无外部网络依赖：不得引用任何 CDN、在线字体、第三方 JS/CSS。
-- 响应式：360px、768px、1280px 三档检查（可用 CSS 逻辑自查）。
+- 响应式：390px、768px、1024px、1440px 四档检查（可用 CSS 逻辑自查，断点说明见 §7 与 `docs/DESIGN.md`）。
 - 深色模式：所有新增组件都要有 `[data-theme="dark"]` 下的表现验证。
 - 代码整洁：CSS 用 2 空格缩进、按区块注释；JS 用 `const/let`、严格模式、无内联事件处理器（除主题防闪烁脚本）。
 - 完成后：`team_task_update` 标记自己的任务 `complete`，并用 `send_message` 向 `lead` 汇报（列出交付文件、自检结果、遗留问题/假设）。
@@ -347,3 +389,271 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - 目录已建好，无需再建；如需要新目录先确认（`mkdir` 了文件归属之外的目录也算越界）。
 - 后端由 Lead 同步开发，未完成前不要试图启动整站；用 `/tmp` 渲染自检即可。
 - 遇到契约不明或冲突：`send_message` 给 lead，等待回复，不要猜。
+
+## 14. 2026 设计改造：数据、接口与运行时行为
+
+本节记录本轮改造新增或改动的实现细节。所有签名、字段名、常量值都按 `design/2026-refresh` 分支上的代码逐字抄录。
+
+### 14.1 改动范围
+
+| 文件 | 变更 |
+|---|---|
+| `app/db.py` | 新增 `post_tags` 表与索引、启动时回填 |
+| `app/repo.py` | 设置缓存、标签表读写、多词加权搜索、`total_views()` |
+| `app/utils.py` | `search_terms()`、`snippet()` |
+| `app/templating.py` | 新增 `hl` 过滤器（服务端高亮） |
+| `app/config.py` | `load_dotenv()`：启动时读取仓库根目录 `.env`，不覆盖已有环境变量（给 `make dev` 用） |
+| `app/routes_public.py` | 分页 `page_urls`、首页侧栏、`/api/search` 增加 `snippet`、feed 全文、sitemap 标签页、关于页去掉重复 h1、robots 增加 `/search` 与 `/api/` 的 Disallow |
+| `app/main.py` | GZip、静态资源缓存头、访问日志、公共页缓存头、COOP 安全头 |
+| `app/templates/*.html`、`app/static/style.css`、`app/static/app.js` | 前台界面重做；后台界面同步重设计，功能与路由未变 |
+| `Makefile`、`scripts/dev.sh`、`scripts/verify_site.py` | 新增 `make dev` / `make verify` 与对应脚本 |
+
+### 14.2 数据访问层签名
+
+```python
+# app/repo.py
+SETTINGS_TTL = 30.0
+
+def get_settings() -> dict[str, str]
+def get_setting(key: str, default: str = "") -> str
+def invalidate_settings() -> None
+def update_settings(values: dict[str, str]) -> None
+
+def total_views() -> int
+
+def count_posts_by_tag(tag: str) -> int
+def list_posts_by_tag(tag: str, limit: int, offset: int = 0) -> list[dict]
+def count_search_posts(query: str) -> int
+def search_posts(query: str, limit: int = 50, offset: int = 0) -> list[dict]
+def all_tags() -> list[dict]
+
+def save_post(
+    *,
+    post_id: int | None,
+    title: str,
+    slug: str,
+    summary: str,
+    tags: str,
+    content_md: str,
+    status: str,
+    published_at: str | None = None,
+) -> int | None
+
+# 内部函数
+def _sync_tags(con: sqlite3.Connection, post_id: int, tags: str) -> None
+def _search_clause(terms: list[str]) -> tuple[str, list[str]]
+def _search_rank_sql(terms: list[str]) -> tuple[str, list[str]]
+
+# app/utils.py
+def search_terms(query: str, limit: int = 6) -> list[str]
+def snippet(summary: str, content_md: str, terms: list[str], width: int = 90) -> str
+
+# app/db.py
+def _backfill_post_tags(con: sqlite3.Connection) -> None
+def _split_tags(raw: str | None) -> list[str]
+```
+
+`total_views()` 返回 `SUM(posts.views)`（含草稿），只用于首页侧栏展示。
+`all_tags()` 改为 `post_tags JOIN posts` 后 `GROUP BY t.tag`，按 `count DESC, tag ASC` 排序，单项形如 `{"name": str, "count": int}`。
+
+### 14.3 设置缓存
+
+| 项 | 值 / 行为 |
+|---|---|
+| 缓存位置 | 进程内模块级字典 `_settings_cache`，配 `threading.Lock` 与 `time.monotonic()` 时间戳 |
+| TTL | `SETTINGS_TTL = 30.0` 秒 |
+| 失效 | `update_settings()` 写完事务后调用 `invalidate_settings()`；保存站点设置后立即生效 |
+| 返回值 | 每次返回 `dict(...)` 拷贝，调用方改字典不会污染缓存 |
+| 多进程 | 每个 worker 独立缓存，其他进程的写入最多陈旧 30 秒 |
+
+### 14.4 搜索语义与 `/api/search`
+
+查询串先用 `search_terms()` 处理：按空白切分、去重（`casefold()`）、每词截断到 30 字、最多 6 个词。
+
+每个词都要在 `title` / `summary` / `tags` / `content_md` 之一命中（`LIKE %词% ESCAPE '\'`，词内的 `%`、`_`、`\` 会被转义），词之间是 AND。
+
+排序分按词累加：
+
+| 命中列 | 每个词得分 |
+|---|---|
+| `title` | 6 |
+| `summary` | 3 |
+| `tags` | 2 |
+| `content_md` | 1 |
+
+`ORDER BY match_score DESC, COALESCE(published_at, created_at) DESC, id DESC LIMIT ? OFFSET ?`。
+返回的每篇文章额外带 `snippet: str`：在 `plain_text(content_md)` 里找最早出现的词，截取命中词前 `width // 3` 到词后 `width` 个字符（`width=90`），尽量在 `。！？；\n，空格` 处起断，两端补 `…`；正文没命中时退回 `clean_summary(summary, 90)`。
+
+`GET /api/search?q=<词>`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `query` | str | 截断到 80 字后的查询串；为空时 `""` |
+| `total` | int | 命中总数（走 `count_search_posts`，不是本页条数） |
+| `results` | list | 最多 20 条，见下表 |
+
+| results[] 字段 | 类型 | 说明 |
+|---|---|---|
+| `title` | str | 标题 |
+| `slug` | str | 文章 slug |
+| `summary` | str | `clean_summary(post.summary)` |
+| `snippet` | str | 文章 `snippet` 字段；为空时退回 `clean_summary(summary)` |
+| `published_at` | str | `published_at or created_at` |
+| `reading_time` | int | 分钟 |
+| `tags` | str | 原始逗号串，可能为 `""` |
+| `cover_url` | str | 正文首图：相对路径原样、`//` 补 `https:`、`http(s)` 原样；`data:` 等协议与无图时 `""` |
+
+无 `q` 时直接返回 `{"query": "", "total": 0, "results": []}`，不查库。
+
+### 14.5 分页与首页侧栏
+
+`_pagination(page, total_pages, total_items, base_url)` 返回：
+
+| 键 | 类型 | 说明 |
+|---|---|---|
+| `page` | int | 当前页 |
+| `total_pages` | int | 总页数（至少 1） |
+| `total_items` | int | 总条数 |
+| `prev_url` | str \| None | 第 1 页为 None |
+| `next_url` | str \| None | 最后一页为 None |
+| `page_urls` | dict[int, str] | `1..total_pages` 每页地址；第 1 页是 `base_url` 本身，第 N 页是 `base_url.rstrip('/') + '/page/N'` |
+
+`_sidebar_sections(tag_limit: int = 12, recent_limit: int = 5)` 返回：
+
+| 键 | 类型 | 说明 |
+|---|---|---|
+| `post_count` | int | 已发布文章数 |
+| `tag_count` | int | 标签种数 |
+| `view_count` | int | `total_views()` |
+| `tags` | list[dict] | 前 12 个热门标签 `{name, count}` |
+| `recent` | list[dict] | 最近 5 篇已发布文章（完整 post dict） |
+| `last_updated` | str \| None | 最近一篇的 `published_at`，无文章时 None |
+
+### 14.6 feed 与 sitemap
+
+`/feed.xml`（`application/rss+xml; charset=utf-8`）：
+
+- 根元素声明 `xmlns:content="http://purl.org/rss/1.0/modules/content/"` 与 `xmlns:atom="http://www.w3.org/2005/Atom"`。
+- channel 内除 `title/link/description/language/lastBuildDate` 外，增加 `<atom:link href="{SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>`。
+- 取最近 20 篇已发布文章；每个 item 含 `title`、`link`、`guid isPermaLink="true"`、`pubDate`、`description`（清洗后的摘要）、`content:encoded`（正文 HTML 放进 CDATA，正文里的 `]]>` 拆成 `]]]]><![CDATA[>`）以及每个标签一个 `<category>`。
+- `pubDate` 用 `email.utils.format_datetime`，带原始时区偏移。
+
+`/sitemap.xml`（`application/xml; charset=utf-8`）：
+
+- 固定页：`/`、`/archive`、`/tags`、`/about`。
+- 每个标签一页：`/tag/<quote(tag)>`。
+- 最近 500 篇已发布文章；`lastmod` 取 `updated_at or created_at` 换算到 `SITE_TZ` 的 `%Y-%m-%d`。
+
+### 14.7 压缩、缓存与安全头
+
+| 项 | 行为 |
+|---|---|
+| GZip | `GZipMiddleware(minimum_size=800)`，客户端带 `Accept-Encoding: gzip` 且响应体 ≥800 字节时压缩 |
+| 静态资源 | `CachedStaticFiles`：响应查询串含 `v=` 时 `Cache-Control: public, max-age=31536000, immutable`；否则 `public, max-age=86400` |
+| 上传目录 | 同样用 `CachedStaticFiles`，`public, max-age=86400` |
+| 公共 HTML | 状态 200 且路径不以 `/api/` 开头时补 `Cache-Control: public, max-age=0, must-revalidate` |
+| 后台 | `/admin` 与 `/admin/*`：`Cache-Control: no-store, no-cache, must-revalidate, private`、`Pragma: no-cache`、`Vary: Cookie`、`X-Robots-Tag: noindex, nofollow` |
+| 安全头 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: geolocation=(), microphone=(), camera=()`、`Cross-Origin-Opener-Policy: same-origin`、CSP（`default-src 'self'`，允许 `data:`/`https:` 图片与内联样式/脚本） |
+| 资源版本号 | `templating.ASSET_VERSION = str(int(time.time()))`，进程启动时确定；`base.html` 用它拼 `?v=` |
+
+### 14.8 访问日志
+
+- 日志器：`logging.getLogger("paper")`，`logging.basicConfig` 格式 `%(asctime)s %(levelname)s %(name)s: %(message)s`，级别 INFO。
+- 每个请求一条：`%s %s -> %s %.1fms`（方法、路径、状态码、耗时），耗时用 `time.perf_counter()` 从中间件入口算起。
+- 跳过 `/static/`、`/uploads/`、`/healthz`；查询串不记录（只记 `request.url.path`）。
+- 未捕获异常走 `logger.exception`，响应体固定为 `服务器开小差了，请稍后再试。`。
+- Uvicorn 自己的访问日志仍在，所以一份日志里会出现两行（`paper` 一行带耗时，`uvicorn` 一行带完整 URL）。
+
+### 14.9 核对中发现的偏差
+
+以下与代码注释或旧文档不一致，未在文档里掩盖，也未改动代码：
+
+| 位置 | 现状 |
+|---|---|
+| `app/main.py` 公共页缓存分支的注释 | 注释说「配合 ETag 得到 304」，但动态 HTML 响应没有 ETag（只有静态文件有），实际每次都是 200；要真拿到 304 得再加 ETag 中间件 |
+| `app/templates/admin/base.html`、`admin/login.html` | 引用 `/static/style.css`、`/static/admin.css`、`/static/admin.js` 时没带 `?v={{ asset_version }}`，拿不到 immutable 缓存 |
+
+---
+
+## 15. 2026 增量：完整 Markdown、数学公式、订阅分发
+
+### 15.1 Markdown 渲染管线
+
+入口不变：`app/markdown_render.render_markdown(text) -> Markup`。内部顺序固定，改动时必须保持这个次序：
+
+1. `_extract_display_math()`：抽走块级公式（`$$…$$`、`\[…\]`、独占一段的 `\begin{env}…\end{env}`），替换成 `@@MATHBLOCKn@@` 占位符；
+   抽之前先 `_mask_fences()` 把围栏代码块里的 `$`/`\` 换成 `\x00`/`\x01`，避免正则跨过围栏吃掉后面的公式；
+2. `markdown.Markdown(...).convert()`：跑一遍扩展；
+3. `_add_lazy_images()`：给 `<img>` 补 `loading="lazy"`、`decoding="async"`；
+4. `_render_math_blocks()`：占位符与 arithmatex 的行内标记 → MathML；
+5. `_add_heading_anchors()`：h2/h3 末尾追加 `<a class="header-anchor" href="#id">#</a>`；
+6. `_fix_tasklist_a11y()`：任务列表复选框补 `aria-label="已完成|未完成"`。
+
+扩展清单（`EXTENSIONS` + `EXTENSION_CONFIGS`）：
+
+| 扩展 | 作用 | 输出要点 |
+|---|---|---|
+| tables / sane_lists / nl2br / attr_list / md_in_html | 基础与表格 | 表格对齐用内联 `style="text-align:…"` |
+| footnotes | 脚注 | `<div class="footnote">`，返回链接 `.footnote-backref`，文案「回到正文第 N 条引用」 |
+| def_list / abbr | 定义列表、缩写 | `<dl>/<dt>/<dd>`、`<abbr title>` |
+| admonition | `!!! note "标题"` 提示块 | `<div class="admonition note"><p class="admonition-title">` |
+| pymdownx.blocks.admonition / blocks.details | `/// note \| 标题` 等价写法 | 同上；`/// details` 为 `<details>` |
+| pymdownx.details | `??? tip "标题"` 折叠 | `<details class="tip">`（class 是提示类型） |
+| pymdownx.tasklist | `- [x]` 任务列表 | `<ul class="task-list">` + checkbox |
+| pymdownx.superfences + highlight | 围栏代码 | `<div class="language-x highlight"><pre>`（Pygments 服务端着色） |
+| pymdownx.tilde / caret / mark | `~~删除~~`、`~下~`、`^上^`、`^^下划线^^`、`==高亮==` | `<del>/<sub>/<sup>/<ins>/<mark>` |
+| pymdownx.arithmatex | 识别行内公式 | 仅作为识别层，输出由 `markdown_math` 换成 MathML |
+| toc | 标题 id | 自定义 `slugify`：保留中文，空格转 `-` |
+
+`nl2br` 是刻意保留的：单换行即换行，符合中文写作习惯；要严格 CommonMark 语义就从 `EXTENSIONS` 里删掉它。
+
+### 15.2 数学公式
+
+| 项 | 约定 |
+|---|---|
+| 行内定界符 | `$…$`、`\(…\)` |
+| 块级定界符 | `$$…$$`、`\[…\]`、独占一段的 `\begin{env}…\end{env}` |
+| 渲染方式 | 服务端 LaTeX → MathML（`latex2mathml`），**零前端 JS、零字体文件**，RSS 与复制正文都保留结构化公式 |
+| 行内输出 | `<span class="math math--inline" data-tex="…"><math display="inline">` |
+| 块级输出 | `<div class="math math--block" data-tex="…"><math display="block">` |
+| 解析失败 | `<code class="math-error" title="公式解析失败：…">$原文$</code>`，不抛异常、不吞后文 |
+| 环境归一 | `aligned / align / alignedat / gather / gathered / eqnarray` → `align*`（latex2mathml 只有它输出正确的 `<mtable>`，且不带编号） |
+| 反斜杠转义 | `\$` 输出字面 `$`；`$5 与 $10` 这类金额不会被误判（arithmatex `smart_dollar`） |
+| 不支持 | KaTeX 宏包扩展（`\require`、自定义宏）、TikZ、依赖 amsmath 自动编号的 `equation` |
+| 依赖 | `latex2mathml==3.81.1` |
+
+### 15.3 代码高亮
+
+- `pymdownx.highlight` 用 Pygments 服务端着色，输出 `<div class="language-python highlight">`；
+- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，深浅两套自动跟随；
+- 语言角标与「复制」按钮由 `app.js` 注入：如果 `<pre>` 的父元素是 `.highlight`，直接把工具条挂进去，不再套一层（避免内边距翻倍）。
+
+### 15.4 新增路由与模块
+
+| 路由 | 说明 |
+|---|---|
+| `GET /feed.json` | JSON Feed 1.1，≤20 篇，`content_html` 为渲染后正文（含 MathML） |
+| `GET /tag/{tag}/feed.xml` | 按标签订阅，`atom:self` 指向自身，`item` 数等于该标签文章数 |
+| `GET /manifest.webmanifest` | 动态读取站点设置（名称、描述），图标指向 `/static/apple-touch-icon.png` 与 `/static/favicon.svg` |
+| `GET /` 的 404 分支 | `render(..., recent_posts=repo.list_published(5, 0))`，模板用 `recent_posts|default([])` 兜底 |
+
+`app/feeds.py` 是订阅内容的唯一构造处，公开 `build_rss()`、`build_json_feed()`、`build_manifest()`，纯函数、不读库；`routes_public.py` 只负责取数与响应头。
+
+### 15.5 依赖变更
+
+```
+markdown==3.11.4            # 原 3.7
+pymdown-extensions==14.0    # 新增
+pygments==2.21.0            # 新增
+latex2mathml==3.81.1        # 新增
+```
+
+三者都是纯 Python，Dockerfile 的多阶段构建不需要额外系统包。
+
+### 15.6 验收命令
+
+```bash
+.venv/bin/python scripts/check_markdown.py                 # 渲染断言 79 项
+.venv/bin/python scripts/verify_site.py --base <站点>       # 全站 55 项（含第 6 节渲染检查）
+BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 项
+```

@@ -3,14 +3,116 @@
 {% block title %}页面未找到 · {{ site.site_title }}{% endblock %}
 {% block meta_description %}你访问的页面不存在。{% endblock %}
 
+{#- 极轻量的局部样式：只作用于 404 页新增的搜索框与「最近写下的」列表，
+    复用全局 token 与 .searchbox / .btn 组件；不改 style.css（同一分支上另有人在改）。 -#}
+{% block head %}
+  <style>
+    .notfound__search {
+      max-width: 32rem;
+      margin: 2rem auto 0;
+      text-align: left;
+    }
+    .notfound__recent {
+      max-width: 32rem;
+      margin: 2.75rem auto 0;
+      text-align: left;
+    }
+    .notfound__recent-title {
+      margin: 0 0 0.75rem;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: var(--fs-xs);
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .notfound__list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--line);
+    }
+    .notfound__item {
+      border-bottom: 1px solid var(--line);
+    }
+    .notfound__link {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.7rem 0;
+      color: var(--ink);
+      font-size: 0.9375rem;
+      text-decoration: none;
+      transition: color 0.18s var(--ease);
+    }
+    .notfound__link:hover {
+      color: var(--accent);
+    }
+    .notfound__post-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .notfound__date {
+      flex-shrink: 0;
+      color: var(--muted);
+      font-size: var(--fs-xs);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    /* 窄屏：标题给足宽度、日期退到下一行，别把标题挤成「2026：写得少…」。 */
+    @media (max-width: 560px) {
+      .notfound__link {
+        flex-direction: column;
+        gap: 0.2rem;
+        padding: 0.75rem 0;
+      }
+      .notfound__post-title {
+        white-space: normal;
+        overflow: visible;
+      }
+    }
+  </style>
+{% endblock %}
+
 {% block content %}
-  <div class="notfound">
-    <p class="kicker">页面未找到</p>
-    <h1 class="notfound-code">404</h1>
-    <p class="notfound-text">这一页像是被风从手账里吹走了。</p>
-    <div class="notfound-actions">
-      <a class="btn btn-primary" href="/">回到首页</a>
-      <a class="btn btn-ghost" href="/archive">浏览归档</a>
-    </div>
+  {%- set recent = recent_posts|default([]) -%}
+  <div class="shell notfound">
+    <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>404</p>
+    <p class="notfound__code" aria-hidden="true">404</p>
+    <h1 class="notfound__title">这一页被风吹走了</h1>
+    <p class="notfound__text">链接可能已经失效，或者文章被挪到了别处。<br>换个词搜一下，或者从下面挑一篇。</p>
+
+    {#- 无 JS 也能用的站内搜索；作用与顶栏命令面板一致，直接落到 /search 结果页。 -#}
+    <form class="searchbox notfound__search" action="/search" method="get" role="search">
+      <label class="sr-only" for="notfound-q">搜索关键词</label>
+      <svg class="searchbox__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
+      <input class="searchbox__input" type="search" id="notfound-q" name="q" placeholder="输入关键词……" autocomplete="off" enterkeyhint="search">
+      <button class="btn btn--primary searchbox__btn" type="submit">搜索</button>
+    </form>
+
+    {% if recent %}
+      <section class="notfound__recent" aria-labelledby="notfound-recent-title">
+        <h2 class="notfound__recent-title" id="notfound-recent-title">最近写下的</h2>
+        <ul class="notfound__list">
+          {% for post in recent %}
+            <li class="notfound__item">
+              <a class="notfound__link" href="/post/{{ post.slug|urlencode }}">
+                <span class="notfound__post-title">{{ post.title }}</span>
+                <time class="notfound__date" datetime="{{ post.published_at or post.created_at }}">{{ (post.published_at or post.created_at)|date("%Y年%m月%d日") }}</time>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    <nav class="notfound__actions" aria-label="常用入口">
+      <a class="btn btn--primary" href="/">回到首页</a>
+      <a class="btn btn--ghost" href="/archive">浏览归档</a>
+      <a class="btn btn--ghost" href="/tags">全部标签</a>
+    </nav>
   </div>
 {% endblock %}

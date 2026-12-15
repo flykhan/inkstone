@@ -1,32 +1,33 @@
-{# 公共文章卡片宏：index / tag / search 共用，类名供 UI 样式与 JS 依赖。 #}
-{% macro card(post) -%}
-  <article class="post-card{% if post.cover_url %} post-card--with-cover{% endif %}">
+{# 文章卡片宏：首页 / 标签 / 搜索共用。传 query 时会高亮命中的关键词。 #}
+{% macro card(post, query=None) -%}
+  <article class="entry{% if post.cover_url %} entry--media{% endif %}">
+    <div class="entry__body">
+      <p class="entry__meta">
+        <time datetime="{{ post.published_at }}">{{ post.published_at|date }}</time>
+        <span class="dot" aria-hidden="true"></span>
+        <span>{{ post.reading_time }} 分钟</span>
+      </p>
+      <h3 class="entry__title"><a href="/post/{{ post.slug|urlencode }}">{{ post.title|hl(query) }}</a></h3>
+      {% set teaser = post.get("snippet") or post.summary %}
+      {% if teaser %}
+        <p class="entry__summary">{{ teaser|hl(query) }}</p>
+      {% endif %}
+      <div class="entry__foot">
+        {% set post_tags = post.tags|taglist %}
+        {% if post_tags %}
+          <ul class="chips" aria-label="文章标签">
+            {% for post_tag in post_tags %}
+              <li><a class="chip" href="/tag/{{ post_tag|urlencode }}">{{ post_tag }}</a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        <span class="entry__views">{{ post.views }} 次阅读</span>
+      </div>
+    </div>
     {% if post.cover_url %}
-      <a class="post-card-cover" href="/post/{{ post.slug|urlencode }}" tabindex="-1" aria-hidden="true">
+      <a class="entry__media" href="/post/{{ post.slug|urlencode }}" tabindex="-1" aria-hidden="true">
         <img src="{{ post.cover_url }}" alt="" loading="lazy" decoding="async">
       </a>
     {% endif %}
-    <p class="post-meta">
-      <time datetime="{{ post.published_at }}">{{ post.published_at|date }}</time>
-      <span class="meta-sep" aria-hidden="true">·</span>
-      <span>约 {{ post.reading_time }} 分钟</span>
-    </p>
-    <h2 class="post-card-title"><a href="/post/{{ post.slug|urlencode }}">{{ post.title }}</a></h2>
-    {% if post.summary %}
-      <p class="post-card-summary">{{ post.summary|clean_summary }}</p>
-    {% endif %}
-    {% set post_tags = post.tags|taglist %}
-    <div class="post-card-foot">
-      {% if post_tags %}
-        <ul class="tag-list" aria-label="文章标签">
-          {% for post_tag in post_tags %}
-            <li><a class="tag" href="/tag/{{ post_tag|urlencode }}">{{ post_tag }}</a></li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <span class="post-views">未设标签</span>
-      {% endif %}
-      <span class="post-views">{{ post.views }} 次阅读</span>
-    </div>
   </article>
 {%- endmacro %}

@@ -12,6 +12,35 @@ DEFAULT_DB_PATH = "./data/blog.db"
 DEFAULT_SITE_URL = "http://localhost:8080"
 
 
+def load_dotenv(path: str = ".env") -> None:
+    """本地开发用：启动时读取仓库根目录的 .env（不覆盖已存在的环境变量）。
+
+    容器里由 docker compose 的 env_file 负责，这里只是让 `make dev` 也能读到同一份配置。
+    支持 KEY=VALUE、# 注释、成对的引号；不处理变量展开。
+    """
+    env_path = Path(path)
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#") or "=" not in text:
+            continue
+        key, _, value = text.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+load_dotenv()
+
+
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
@@ -68,7 +97,6 @@ class Settings:
     allow_comments: bool
     cookie_secure: bool
     session_max_age: int
-    port: int
     trust_proxy: bool
     max_body_bytes: int
     max_import_bytes: int
@@ -97,7 +125,6 @@ settings = Settings(
     allow_comments=_env_bool("ALLOW_COMMENTS", True),
     cookie_secure=_env_bool("COOKIE_SECURE", False),
     session_max_age=_env_int("SESSION_MAX_AGE", 604800),
-    port=_env_int("PORT", 8000),
     trust_proxy=_env_bool("TRUST_PROXY", False),
     max_body_bytes=_env_int("MAX_BODY_BYTES", 1_048_576),
     max_import_bytes=_env_int("MAX_IMPORT_BYTES", 26_214_400),

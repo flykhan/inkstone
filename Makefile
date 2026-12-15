@@ -1,6 +1,7 @@
 # 「纸上」博客系统 — Makefile
 #
 # 常用命令：
+#   make dev      本地开发（venv + 演示数据 + 热重载）
 #   make build    构建镜像
 #   make up       后台启动（首次会自动构建）
 #   make smoke    对运行中的服务执行冒烟测试
@@ -15,7 +16,7 @@ SERVICE ?= blog
 IMAGE   ?= zhishang-blog:latest
 BASE_URL ?= http://localhost:8080
 
-.PHONY: help init build up down logs ps restart smoke test clean shell
+.PHONY: help init dev build up down logs ps restart smoke verify md test clean shell
 
 help: ## 显示帮助
 	@printf '%s\n' \
@@ -24,6 +25,7 @@ help: ## 显示帮助
 	  '用法: make <目标>' \
 	  '' \
 	  '  init     从 .env.example 生成 .env（已存在则跳过）' \
+	  '  dev      本地开发：venv + 演示数据 + 热重载（scripts/dev.sh）' \
 	  '  build    构建 Docker 镜像' \
 	  '  up       后台启动服务（docker compose up -d --build）' \
 	  '  down     停止并移除容器（保留数据卷）' \
@@ -31,6 +33,8 @@ help: ## 显示帮助
 	  '  logs     跟踪查看服务日志' \
 	  '  ps       查看服务状态' \
 	  '  smoke    执行冒烟测试（也可以直接跑 scripts/smoke_test.sh）' \
+	  '  verify   全站巡检（scripts/verify_site.py，检查可达性/结构/SEO/缓存头）' \
+	  '  md       Markdown/数学渲染断言（scripts/check_markdown.py）' \
 	  '  test     smoke 的别名' \
 	  '  shell    进入运行中的容器 shell' \
 	  '  clean    停止并删除容器、网络、数据卷与镜像（危险：会删除所有数据）' \
@@ -43,6 +47,9 @@ init: ## 从 .env.example 生成 .env
 	else \
 	  cp .env.example .env && echo '已生成 .env，请按需编辑（尤其是 SECRET_KEY / ADMIN_PASSWORD）'; \
 	fi
+
+dev: ## 本地开发：venv + 演示数据 + 热重载
+	./scripts/dev.sh
 
 build: ## 构建镜像
 	$(COMPOSE) build
@@ -64,6 +71,12 @@ ps: ## 查看状态
 
 smoke: ## 冒烟测试
 	BASE_URL="$(BASE_URL)" ./scripts/smoke_test.sh
+
+verify: ## 全站巡检
+	.venv/bin/python scripts/verify_site.py --base "$(BASE_URL)"
+
+md: ## Markdown / 数学渲染断言
+	.venv/bin/python scripts/check_markdown.py
 
 test: smoke ## smoke 的别名
 

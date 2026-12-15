@@ -1,0 +1,52 @@
+# 「纸上」博客 — Caddy 反向代理示例（自动申请证书）
+#
+# 用法：
+#   1. 把 blog.example.com 换成自己的域名，admin@example.com 换成自己的邮箱；
+#   2. 拷到 /etc/caddy/Caddyfile（或放进 /etc/caddy/conf.d/ 由主配置 import）；
+#   3. caddy validate --config /etc/caddy/Caddyfile
+#      systemctl reload caddy
+#
+# 前提：应用只监听 127.0.0.1:8080（docker compose 默认映射，见 BLOG_PORT）；
+#       Caddy 负责 80→443 跳转与 TLS 证书续期。
+#
+# 关于请求头：
+#   Caddy 的 reverse_proxy 默认就带 Host、X-Forwarded-For、X-Forwarded-Proto，
+#   这里只补一个 X-Real-IP，方便日志和别处统一。
+#   应用只从 X-Forwarded-For 取真实客户端 IP，且必须 TRUST_PROXY=true 才会用；
+#   X-Forwarded-Proto 目前只对 `uvicorn --proxy-headers` 有意义。
+{
+	# ACME 账户邮箱：证书到期、CA 通知会发到这里
+	email admin@example.com
+}
+
+blog.example.com {
+	# 应用自己会 GZip（>=800 字节），这里加 zstd 兜住大页面；重复压缩不会出问题
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+
+	header {
+		# 应用不发 HSTS，只在确认全站 HTTPS 之后由代理补上
+		Strict-Transport-Security "max-age=31536000"
+		# CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy 由应用发送，这里不重复
+		-Server
+	}
+
+	# 可选：静态与上传目录直出。
+	# app/static 打在镜像里，要直出得先把它和 uploads 拷到宿主机；
+	# 直出会绕过应用设的 Cache-Control（带 ?v= 的 immutable 长缓存就没了），一般不必开。
+	# handle /uploads/* {
+	# 	root * /srv/zhishang
+	# 	file_server
+	# 	header Cache-Control "public, max-age=86400"
+	# }
+
+	# 访问日志走 stdout，由 systemd/journald 收：journalctl -u caddy -f
+	# 需要单独文件时改成：
+	# log {
+	# 	output file /var/log/caddy/blog.log
+	# 	format console
+	# }
+}

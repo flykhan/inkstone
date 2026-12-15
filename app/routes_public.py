@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import html
+import json
 import math
 import re
-from datetime import datetime, timezone
-from email.utils import format_datetime
 from urllib.parse import quote
 # 仅用于输出转义（不是解析），不存在 XXE 风险。
 from xml.sax.saxutils import escape as xml_escape  # nosec B406
@@ -20,7 +19,7 @@ from fastapi.responses import (
     Response,
 )
 
-from . import auth, db, repo
+from . import auth, db, feeds, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import jsonld_dumps, render
@@ -41,7 +40,10 @@ def _per_page() -> int:
 
 
 def _pagination(page: int, total_pages: int, total_items: int, base_url: str) -> dict:
-    """base_url 指向第 1 页；第 N 页为 base_url + /page/N。"""
+    """base_url 指向第 1 页；第 N 页为 base_url + /page/N。
+
+    page_urls 供模板渲染带页码的分页器，避免在模板里重复拼接路由规则。
+    """
 
     def page_url(number: int) -> str:
         if number <= 1:
@@ -54,11 +56,34 @@ def _pagination(page: int, total_pages: int, total_items: int, base_url: str) ->
         "total_items": total_items,
         "prev_url": page_url(page - 1) if page > 1 else None,
         "next_url": page_url(page + 1) if page < total_pages else None,
+        "page_urls": {number: page_url(number) for number in range(1, total_pages + 1)},
+    }
+
+
+def _sidebar_sections(tag_limit: int = 12, recent_limit: int = 5) -> dict:
+    """首页侧栏数据：作者统计、热门标签、最近更新。"""
+    all_tags = repo.all_tags()
+    recent = repo.list_published(recent_limit, 0)
+    return {
+        "post_count": repo.count_published(),
+        "tag_count": len(all_tags),
+        "view_count": repo.total_views(),
+        "tags": all_tags[:tag_limit],
+        "recent": recent,
+        "last_updated": recent[0]["published_at"] if recent else None,
     }
 
 
 def _post_url(slug: str) -> str:
     return f"/post/{quote(slug)}"
+
+
+_LEADING_H1_RE = re.compile(r"\A\s*#[^#\n][^\n]*\n?", re.MULTILINE)
+
+
+def _strip_leading_h1(markdown_text: str) -> str:
+    """去掉 Markdown 开头的 `# 标题`（关于页的正文常常重复页面标题）。"""
+    return _LEADING_H1_RE.sub("", markdown_text or "", count=1)
 
 
 # ---------------------------------------------------------------- 分享 / SEO 辅助
@@ -134,6 +159,35 @@ def _jsonld_date(value) -> str:
     return dt.isoformat() if dt else ""
 
 
+def _breadcrumb_jsonld(post: dict, site: dict) -> str:
+    """文章页的 BreadcrumbList 结构化数据：首页 → 首个标签 → 文章。"""
+    base = settings.site_url_base
+    items = [
+        {"@type": "ListItem", "position": 1, "name": "首页", "item": base + "/"}
+    ]
+    tags = post.get("tag_list") or []
+    if tags:
+        items.append(
+            {
+                "@type": "ListItem",
+                "position": 2,
+                "name": tags[0],
+                "item": f"{base}/tag/{quote(tags[0])}",
+            }
+        )
+    items.append(
+        {
+            "@type": "ListItem",
+            "position": len(items) + 1,
+            "name": post["title"],
+            "item": base + _post_url(post["slug"]),
+        }
+    )
+    return jsonld_dumps(
+        {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": items}
+    )
+
+
 def _article_jsonld(post: dict, site: dict, image_url: str) -> str:
     """生成文章页 Article JSON-LD（字符串，`</` 已转义）。"""
     page_url = settings.site_url_base + _post_url(post["slug"])
@@ -194,6 +248,7 @@ def _index_page(request: Request, page: int):
         "index.html",
         posts=posts,
         featured=featured,
+        sidebar=_sidebar_sections(),
         pagination=_pagination(page, total_pages, total, "/"),
         page_title=page_title,
     )
@@ -226,6 +281,7 @@ def post_detail(request: Request, slug: str):
         page_title=post["title"],
         og_image=og_image,
         article_jsonld=_article_jsonld(post, site, og_image),
+        breadcrumb_jsonld=_breadcrumb_jsonld(post, site),
         prev_post=adjacent["prev"],
         next_post=adjacent["next"],
         related_posts=repo.related_posts(post, limit=3),
@@ -338,6 +394,7 @@ def api_search(request: Request):
             "title": post["title"],
             "slug": post["slug"],
             "summary": clean_summary(post["summary"]),
+            "snippet": post.get("snippet") or clean_summary(post["summary"]),
             "published_at": post["published_at"] or post["created_at"],
             "reading_time": post["reading_time"],
             "tags": post["tags"] or "",
@@ -357,9 +414,12 @@ def archive(request: Request):
 
 @router.get("/about", response_class=HTMLResponse)
 def about(request: Request):
+    # 关于页已经有 <h1>关于</h1>，去掉正文开头重复的一级标题，避免出现两个 h1。
+    about_md = _strip_leading_h1(repo.get_setting("about_md", ""))
     return render(
         request,
         "about.html",
+        about_md=about_md,
         post_count=repo.count_published(),
         tag_count=len(repo.all_tags()),
         page_title="关于",
@@ -371,37 +431,52 @@ def about(request: Request):
 
 @router.get("/feed.xml")
 def feed():
-    site = repo.get_settings()
-    base = settings.site_url_base
-    posts = repo.list_published(20, 0)
-
-    items: list[str] = []
-    for post in posts:
-        dt = parse_iso(post["published_at"]) or parse_iso(post["created_at"])
-        pub_date = format_datetime(dt) if dt else ""
-        link = f"{base}{_post_url(post['slug'])}"
-        items.append(
-            "<item>"
-            f"<title>{xml_escape(post['title'])}</title>"
-            f"<link>{xml_escape(link)}</link>"
-            f'<guid isPermaLink="true">{xml_escape(link)}</guid>'
-            f"<pubDate>{pub_date}</pubDate>"
-            f"<description>{xml_escape(clean_summary(post['summary']))}</description>"
-            "</item>"
-        )
-
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<rss version="2.0"><channel>'
-        f"<title>{xml_escape(site.get('site_title', '纸上'))}</title>"
-        f"<link>{xml_escape(base)}</link>"
-        f"<description>{xml_escape(site.get('site_description', ''))}</description>"
-        "<language>zh-CN</language>"
-        f"<lastBuildDate>{format_datetime(datetime.now(timezone.utc))}</lastBuildDate>"
-        + "".join(items)
-        + "</channel></rss>"
+    """全站 RSS 2.0：最近 20 篇已发布文章，字段与旧版保持一致。"""
+    xml = feeds.build_rss(
+        site=repo.get_settings(),
+        posts=repo.list_published(feeds.FEED_LIMIT, 0),
+        base_url=settings.site_url_base,
+        self_url="/feed.xml",
     )
     return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
+
+
+@router.get("/feed.json")
+def feed_json():
+    """JSON Feed 1.1：结构化的同一条订阅源，正文为渲染后的 HTML（含 MathML）。"""
+    document = feeds.build_json_feed(
+        site=repo.get_settings(),
+        posts=repo.list_published(feeds.FEED_LIMIT, 0),
+        base_url=settings.site_url_base,
+    )
+    return Response(
+        content=feeds.dumps_json_feed(document),
+        media_type="application/feed+json; charset=utf-8",
+    )
+
+
+@router.get("/tag/{tag}/feed.xml")
+def tag_feed(tag: str):
+    """单标签订阅源：结构与全站 RSS 一致，atom:self 指向自己。"""
+    tag = tag.strip()[:40]
+    xml = feeds.build_rss(
+        site=repo.get_settings(),
+        posts=repo.list_posts_by_tag(tag, feeds.TAG_FEED_LIMIT, 0),
+        base_url=settings.site_url_base,
+        self_url=f"/tag/{quote(tag)}/feed.xml",
+        tag=tag,
+    )
+    return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
+
+
+@router.get("/manifest.webmanifest")
+def manifest():
+    """PWA manifest：随站点设置动态生成，改名后无需重启即可生效。"""
+    document = feeds.build_manifest(repo.get_settings())
+    return Response(
+        content=json.dumps(document, ensure_ascii=False, separators=(",", ":")),
+        media_type="application/manifest+json; charset=utf-8",
+    )
 
 
 @router.get("/sitemap.xml")
@@ -410,6 +485,10 @@ def sitemap():
     urls: list[str] = []
     for path in ("/", "/archive", "/tags", "/about"):
         urls.append(f"<url><loc>{xml_escape(base + path)}</loc></url>")
+    for tag in repo.all_tags():
+        urls.append(
+            f"<url><loc>{xml_escape(base + '/tag/' + quote(tag['name']))}</loc></url>"
+        )
     for post in repo.list_published(500, 0):
         dt = parse_iso(post["updated_at"]) or parse_iso(post["created_at"])
         lastmod = (
@@ -435,6 +514,8 @@ def robots():
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /admin\n"
+        "Disallow: /search\n"
+        "Disallow: /api/\n"
         "\n"
         f"Sitemap: {settings.site_url_base}/sitemap.xml\n"
     )

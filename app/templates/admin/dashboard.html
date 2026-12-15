@@ -1,61 +1,66 @@
 {% extends "admin/base.html" %}
 
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">仪表盘</span>
+</nav>
+{% endblock %}
+
+{% block heading %}
+<h1 class="admin-heading__title">{{ page_title }}</h1>
+<p class="admin-heading__sub">欢迎回来{% if user %}，{{ user.username }}{% endif %}。这里是站点的实时概览。</p>
+{% endblock %}
+
+{% block actions %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm" href="/" target="_blank" rel="noopener">查看站点</a>
+<a class="admin-btn admin-btn--sm" href="/admin/posts/new">写文章</a>
+{% endblock %}
+
 {% block content %}
-<div class="admin-page-head">
-  <div>
-    <h1 class="admin-page-title">{{ page_title }}</h1>
-    <p class="admin-page-sub">欢迎回来{% if user %}，{{ user.username }}{% endif %}。这里是站点的实时概览。</p>
+<section class="stat-grid" aria-label="站点统计">
+  <a class="stat-card" href="/admin/posts?status=published">
+    <span class="stat-card__label">已发布文章</span>
+    <span class="stat-card__value">{{ stats.published }}<span class="stat-card__unit">篇</span></span>
+    <span class="stat-card__hint">线上可见的全部文章</span>
+  </a>
+  <a class="stat-card" href="/admin/posts?status=draft">
+    <span class="stat-card__label">草稿</span>
+    <span class="stat-card__value">{{ stats.drafts }}<span class="stat-card__unit">篇</span></span>
+    <span class="stat-card__hint">尚未公开的写作</span>
+  </a>
+  <a class="stat-card{% if stats.comments_pending > 0 %} stat-card--attention{% endif %}" href="/admin/comments?status=pending">
+    <span class="stat-card__label">待审核评论</span>
+    <span class="stat-card__value">{{ stats.comments_pending }}<span class="stat-card__unit">条</span></span>
+    <span class="stat-card__hint">{% if stats.comments_pending > 0 %}需要你处理{% else %}暂无积压{% endif %}</span>
+  </a>
+  <div class="stat-card">
+    <span class="stat-card__label">总浏览量</span>
+    <span class="stat-card__value">{{ stats.views }}<span class="stat-card__unit">次</span></span>
+    <span class="stat-card__hint">所有文章的累计阅读</span>
   </div>
-  <div class="admin-page-actions">
-    <a class="admin-btn" href="/admin/posts/new">写文章</a>
-  </div>
-</div>
+</section>
 
-<div class="admin-stack">
-  <section class="stat-grid" aria-label="站点统计">
-    <a class="stat-card" href="/admin/posts?status=published">
-      <span class="stat-card__label">已发布文章</span>
-      <span class="stat-card__value">{{ stats.published }}</span>
-      <span class="stat-card__hint">篇</span>
-    </a>
-    <a class="stat-card" href="/admin/posts?status=draft">
-      <span class="stat-card__label">草稿</span>
-      <span class="stat-card__value">{{ stats.drafts }}</span>
-      <span class="stat-card__hint">篇</span>
-    </a>
-    <div class="stat-card">
-      <span class="stat-card__label">总浏览量</span>
-      <span class="stat-card__value">{{ stats.views }}</span>
-      <span class="stat-card__hint">次</span>
-    </div>
-    <a class="stat-card{% if stats.comments_pending > 0 %} stat-card--accent{% endif %}" href="/admin/comments?status=pending">
-      <span class="stat-card__label">待审核评论</span>
-      <span class="stat-card__value">{{ stats.comments_pending }}</span>
-      <span class="stat-card__hint">条</span>
-    </a>
-    <div class="stat-card">
-      <span class="stat-card__label">评论总数</span>
-      <span class="stat-card__value">{{ stats.comments_total }}</span>
-      <span class="stat-card__hint">条</span>
-    </div>
-  </section>
-
+<div class="dash-split">
   <section class="admin-card">
     <div class="admin-card__head">
-      <h2 class="admin-card__title">最近文章</h2>
-      <a class="admin-link" href="/admin/posts">全部文章 →</a>
+      <div>
+        <h2 class="admin-card__title">最近文章</h2>
+        <p class="admin-card__sub">按更新时间排列</p>
+      </div>
+      <a class="admin-card__link" href="/admin/posts">全部文章 <span aria-hidden="true">→</span></a>
     </div>
     {% if posts %}
     <div class="table-wrap">
-      <table class="admin-table">
+      <table class="admin-table admin-table--compact">
         <caption class="sr-only">最近更新的文章</caption>
         <thead>
           <tr>
             <th scope="col">标题</th>
             <th scope="col">状态</th>
-            <th scope="col" class="col-hide-sm">浏览</th>
-            <th scope="col" class="col-hide-sm">更新时间</th>
-            <th scope="col" class="col-actions">操作</th>
+            <th scope="col">更新时间</th>
+            <th scope="col" class="col-actions"><span class="sr-only">操作</span></th>
           </tr>
         </thead>
         <tbody>
@@ -65,27 +70,12 @@
               <a href="/admin/posts/{{ p.id }}/edit">{{ p.title }}</a>
               <span class="cell-sub">/post/{{ p.slug }}</span>
             </td>
-            <td data-label="状态">
+            <td class="cell-status">
               <span class="status-pill status-pill--{{ p.status }}">{{ '已发布' if p.status == 'published' else '草稿' }}</span>
             </td>
-            <td class="col-hide-sm" data-label="浏览">{{ p.views }}</td>
-            <td class="col-hide-sm" data-label="更新时间"><time datetime="{{ p.updated_at }}">{{ p.updated_at|date }}</time></td>
-            <td class="cell-actions" data-label="操作">
-              <div class="cell-actions__inner">
-                <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/posts/{{ p.id }}/edit">编辑</a>
-                {% if p.status == 'published' %}
-                <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/post/{{ p.slug }}" target="_blank" rel="noopener">查看</a>
-                {% endif %}
-                <form class="inline-form" action="/admin/posts/{{ p.id }}/toggle" method="post">
-                  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-                  <button type="submit" class="admin-btn admin-btn--ghost admin-btn--sm">{{ '转草稿' if p.status == 'published' else '发布' }}</button>
-                </form>
-                <form class="inline-form" action="/admin/posts/{{ p.id }}/delete" method="post">
-                  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-                  <button type="submit" class="admin-btn admin-btn--danger admin-btn--sm"
-                          data-confirm="确定删除文章「{{ p.title }}」？删除后不可恢复，文章下的评论也会一并删除。">删除</button>
-                </form>
-              </div>
+            <td class="cell-updated"><span class="cell-label">更新于</span><time datetime="{{ p.updated_at }}">{{ p.updated_at|date }}</time></td>
+            <td class="cell-actions">
+              <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/posts/{{ p.id }}/edit">编辑</a>
             </td>
           </tr>
           {% endfor %}
@@ -93,28 +83,45 @@
       </table>
     </div>
     {% else %}
-    <p class="empty-state"><span class="empty-state__icon" aria-hidden="true">✎</span>还没有文章。<a href="/admin/posts/new">写第一篇</a></p>
+    <div class="empty-state">
+      <span class="empty-state__art" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <path d="M6.5 3.5h7l4 4v13h-11z"/>
+          <path d="M13.5 3.5v4h4"/>
+          <path d="M9.5 12.5h5M9.5 16h3"/>
+        </svg>
+      </span>
+      <p class="empty-state__title">还没有文章</p>
+      <p class="empty-state__text">第一篇文章往往是最难写的，但值得写。</p>
+      <a class="admin-btn admin-btn--sm" href="/admin/posts/new">写第一篇</a>
+    </div>
     {% endif %}
   </section>
 
   <section class="admin-card">
     <div class="admin-card__head">
-      <h2 class="admin-card__title">最近评论</h2>
-      <a class="admin-link" href="/admin/comments">评论管理 →</a>
+      <div>
+        <h2 class="admin-card__title">最近评论</h2>
+        <p class="admin-card__sub">共 {{ stats.comments_total }} 条</p>
+      </div>
+      <a class="admin-card__link" href="/admin/comments">管理 <span aria-hidden="true">→</span></a>
     </div>
     {% if recent_comments %}
-    <ul class="comment-list comment-list--compact">
+    <ul class="comment-feed">
       {% for c in recent_comments %}
-      <li class="comment-item">
-        <div class="comment-item__meta">
-          <span class="comment-item__author">{{ c.author }}</span>
+      <li class="comment-feed__item">
+        <div class="comment-feed__top">
+          <span class="avatar" aria-hidden="true">{{ c.author[:1] }}</span>
+          <span class="comment-feed__who">
+            <span class="comment-feed__author">{{ c.author }}</span>
+            <time class="comment-feed__time" datetime="{{ c.created_at }}">{{ c.created_at|date }}</time>
+          </span>
           <span class="status-pill status-pill--{{ c.status }}">{{ '已通过' if c.status == 'approved' else '待审核' }}</span>
-          <time class="comment-item__time" datetime="{{ c.created_at }}">{{ c.created_at|date }}</time>
         </div>
-        <p class="comment-item__content">{{ c.content|excerpt(80) }}</p>
-        <div class="comment-item__foot">
-          <a class="admin-link" href="/post/{{ c.post_slug }}#comments" target="_blank" rel="noopener">《{{ c.post_title }}》</a>
-          <div class="comment-item__actions">
+        <p class="comment-feed__content">{{ c.content|excerpt(90) }}</p>
+        <div class="comment-feed__foot">
+          <a class="comment-feed__post" href="/post/{{ c.post_slug }}#comments" target="_blank" rel="noopener">《{{ c.post_title }}》</a>
+          <div class="comment-feed__actions">
             {% if c.status == 'pending' %}
             <form class="inline-form" action="/admin/comments/{{ c.id }}/approve" method="post">
               <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -132,7 +139,15 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty-state"><span class="empty-state__icon" aria-hidden="true">💬</span>还没有评论。</p>
+    <div class="empty-state">
+      <span class="empty-state__art" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <path d="M20 14.5a3.5 3.5 0 0 1-3.5 3.5H9l-5 3V6.5A3.5 3.5 0 0 1 7.5 3h9A3.5 3.5 0 0 1 20 6.5z"/>
+        </svg>
+      </span>
+      <p class="empty-state__title">还没有评论</p>
+      <p class="empty-state__text">安静的评论区也是一种风格。</p>
+    </div>
     {% endif %}
   </section>
 </div>

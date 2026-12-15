@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{% block meta_description %}{{ site.site_description }}{% endblock %}">
-  <meta name="theme-color" content="#faf8f4">
+  <meta name="theme-color" content="#fbf9f5">
   <title>{% block title %}{{ site.site_title }}{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="alternate icon" href="/static/favicon.ico" type="image/x-icon">
   <link rel="alternate" type="application/rss+xml" title="{{ site.site_title }} · RSS" href="/feed.xml">
+  <link rel="alternate" type="application/feed+json" title="JSON Feed" href="/feed.json">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
   {#- Open Graph / Twitter Card：base 提供全站默认值，文章页通过 block 覆盖。 -#}
   <meta property="og:site_name" content="{{ site.site_title }}">
@@ -41,71 +43,115 @@
     })();
   </script>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  {#- 代码块配色（Pygments token 类名），与 style.css 共用同一套 token。 -#}
+  <link rel="stylesheet" href="/static/highlight.css?v={{ asset_version }}">
   {% block head %}{% endblock %}
 </head>
-<body class="site-body {% block body_class %}{% endblock %}">
-  <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
+<body class="page {% block body_class %}{% endblock %}">
+  <div class="progress-bar" id="reading-progress" aria-hidden="true"></div>
   <a class="skip-link" href="#main">跳到正文</a>
+
   {% set current_path = request.url.path %}
-  <header class="site-header">
-    <div class="wrap header-wrap">
-      <div class="masthead">
-        <a class="masthead-title" href="/">{{ site.site_title }}</a>
-        {% if site.site_subtitle %}
-          <p class="masthead-subtitle">{{ site.site_subtitle }}</p>
+  <header class="topbar" id="topbar">
+    <div class="shell topbar__inner">
+      <a class="brand" href="/" aria-label="{{ site.site_title }} · 首页">
+        <span class="brand__seal" aria-hidden="true">{{ site.site_title[0] if site.site_title else "纸" }}</span>
+        <span class="brand__text">
+          <span class="brand__name">{{ site.site_title }}</span>
+          {% if site.site_subtitle %}
+            <span class="brand__sub">{{ site.site_subtitle }}</span>
+          {% endif %}
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="主导航">
+        <a class="nav__link{% if current_path == "/" or current_path.startswith("/page/") %} is-active{% endif %}" href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>首页</a>
+        <a class="nav__link{% if current_path.startswith("/archive") %} is-active{% endif %}" href="/archive"{% if current_path.startswith("/archive") %} aria-current="page"{% endif %}>归档</a>
+        <a class="nav__link{% if current_path == "/tags" or current_path.startswith("/tag/") %} is-active{% endif %}" href="/tags"{% if current_path == "/tags" or current_path.startswith("/tag/") %} aria-current="page"{% endif %}>标签</a>
+        <a class="nav__link{% if current_path == "/about" %} is-active{% endif %}" href="/about"{% if current_path == "/about" %} aria-current="page"{% endif %}>关于</a>
+        {% if user %}
+          <a class="nav__link nav__link--admin{% if current_path.startswith("/admin") %} is-active{% endif %}" href="/admin">后台</a>
         {% endif %}
-      </div>
-      <div class="header-actions">
-        <a class="icon-btn" href="/search" aria-label="搜索文章" title="搜索"{% if current_path == "/search" %} aria-current="page"{% endif %}>
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.5 16.5 4 4"></path></svg>
-        </a>
-        <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换到深色模式" aria-pressed="false" title="切换到深色模式">
-          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.6v2.1M12 19.3v2.1M4.7 4.7l1.5 1.5M17.8 17.8l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.7 19.3l1.5-1.5M17.8 6.2l1.5-1.5"></path></svg>
-          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7.2 7.2 0 1 0 10.5 10.5Z"></path></svg>
+      </nav>
+
+      <div class="topbar__actions">
+        <button class="btn-icon btn-icon--search" type="button" id="cmdk-open" aria-label="搜索文章" title="搜索（/ 或 ⌘K）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
+          <kbd class="btn-icon__kbd" aria-hidden="true">/</kbd>
         </button>
+        <button class="btn-icon" type="button" id="theme-toggle" aria-label="切换到深色模式" aria-pressed="false" title="切换主题">
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.6v2.1M12 19.3v2.1M4.7 4.7l1.5 1.5M17.8 17.8l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.7 19.3l1.5-1.5M17.8 6.2l1.5-1.5"></path></svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7.2 7.2 0 1 0 10.5 10.5Z"></path></svg>
+        </button>
+        <a class="btn-icon btn-icon--rss" href="/feed.xml" aria-label="RSS 订阅" title="RSS 订阅">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 19a1 1 0 1 0 0-.01M4.5 11.5a8 8 0 0 1 8 8M4.5 4.5a15 15 0 0 1 15 15"></path></svg>
+        </a>
       </div>
     </div>
-    <nav class="site-nav" aria-label="主导航">
-      <div class="wrap nav-wrap">
-        <a class="nav-link{% if current_path == "/" or current_path.startswith("/page/") %} is-active{% endif %}" href="/"{% if current_path == "/" or current_path.startswith("/page/") %} aria-current="page"{% endif %}>首页</a>
-        <a class="nav-link{% if current_path.startswith("/archive") %} is-active{% endif %}" href="/archive"{% if current_path.startswith("/archive") %} aria-current="page"{% endif %}>归档</a>
-        <a class="nav-link{% if current_path == "/tags" or current_path.startswith("/tag/") %} is-active{% endif %}" href="/tags"{% if current_path == "/tags" or current_path.startswith("/tag/") %} aria-current="page"{% endif %}>标签</a>
-        <a class="nav-link{% if current_path == "/about" %} is-active{% endif %}" href="/about"{% if current_path == "/about" %} aria-current="page"{% endif %}>关于</a>
-        {% if user %}
-          <a class="nav-link{% if current_path.startswith("/admin") %} is-active{% endif %}" href="/admin"{% if current_path.startswith("/admin") %} aria-current="page"{% endif %}>管理</a>
-        {% endif %}
-      </div>
-    </nav>
   </header>
+
   <main id="main" class="site-main" tabindex="-1">
-    <div class="wrap">
-      {% if flash %}
-        <div class="flashes" role="status" aria-live="polite">
-          {% for item in flash %}
-            <p class="flash flash-{{ item.kind }}">{{ item.text }}</p>
-          {% endfor %}
-        </div>
-      {% endif %}
-      {% block content %}{% endblock %}
-    </div>
+    {% if flash %}
+      <div class="flash-stack shell" role="status" aria-live="polite">
+        {% for item in flash %}
+          <p class="flash flash--{{ item.kind }}">
+            <span class="flash__dot" aria-hidden="true"></span>{{ item.text }}
+          </p>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
   </main>
+
   <footer class="site-footer">
-    <div class="wrap footer-wrap">
-      <p class="footer-text">{{ site.footer_text|footer }}</p>
-      <p class="footer-links">
-        <a href="/feed.xml">RSS 订阅</a>
-        <span class="footer-sep" aria-hidden="true">·</span>
+    <div class="shell footer__grid">
+      <div class="footer__brand">
+        <p class="footer__title">{{ site.site_title }}</p>
+        <p class="footer__desc">{{ site.site_description }}</p>
+      </div>
+      <nav class="footer__nav" aria-label="页脚导航">
+        <a href="/">首页</a>
         <a href="/archive">归档</a>
-        <span class="footer-sep" aria-hidden="true">·</span>
+        <a href="/tags">标签</a>
         <a href="/about">关于</a>
-        {% if user %}
-          <span class="footer-sep" aria-hidden="true">·</span>
-          <a href="/admin">管理</a>
+        <a href="/feed.xml">RSS</a>
+        {% if site.site_repo_url %}
+          <a class="footer__repo" href="{{ site.site_repo_url }}" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.51 2.87 8.34 6.84 9.69.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.36 9.36 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"></path></svg>
+            GitHub
+          </a>
         {% endif %}
-      </p>
+        {% if user %}<a href="/admin">后台</a>{% endif %}
+      </nav>
+      <div class="footer__meta">
+        <p>{{ site.footer_text|footer }}</p>
+        <p class="footer__built">FastAPI × SQLite</p>
+      </div>
     </div>
   </footer>
-  <button class="to-top" id="to-top" type="button" aria-label="返回顶部" aria-hidden="true" title="返回顶部">↑</button>
+
+  <button class="to-top" id="to-top" type="button" aria-label="返回顶部" aria-hidden="true" title="返回顶部">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+  </button>
+
+  {#- 命令面板：全站可用，JS 增强；无 JS 时退回 /search 页。 -#}
+  <dialog class="cmdk" id="cmdk" aria-label="站内搜索">
+    <div class="cmdk__panel">
+      <div class="cmdk__field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
+        <input class="cmdk__input" id="cmdk-input" type="search" placeholder="搜索标题、摘要与正文……" autocomplete="off" spellcheck="false" aria-label="搜索文章" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="cmdk-results" aria-describedby="cmdk-hint">
+        <button class="cmdk__esc" type="button" id="cmdk-close" aria-label="关闭搜索">ESC</button>
+      </div>
+      <p class="cmdk__hint" id="cmdk-hint">输入关键词即时检索；回车查看完整结果。</p>
+      <ul class="cmdk__results" id="cmdk-results" role="listbox" aria-label="搜索结果"></ul>
+      <div class="cmdk__foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 打开</span>
+        <span><kbd>esc</kbd> 关闭</span>
+      </div>
+    </div>
+  </dialog>
+
   <script src="/static/app.js?v={{ asset_version }}"></script>
 </body>
 </html>
