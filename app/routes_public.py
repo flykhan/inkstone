@@ -194,8 +194,37 @@ def _breadcrumb_jsonld(post: dict, site: dict) -> str:
     )
 
 
+def _publisher_jsonld(site: dict) -> dict:
+    """文章 publisher：Organization + logo。
+
+    Google 要求 publisher.logo 是抓取器能直接取到的绝对 URL（≥112×112 的位图最稳）。
+    有站点头像就用头像，没有则退回品牌 mark `apple-touch-icon.png`（180×180 PNG）；
+    favicon.svg 也是品牌 mark，但矢量图标拿不到像素尺寸，部分校验链路会判为不合规。
+    站点名为空时返回空 dict，调用方据此不输出 publisher，避免生成半截 Organization。
+    """
+    name = (site.get("site_title") or "").strip()
+    if not name:
+        return {}
+    avatar = (site.get("author_avatar") or "").strip()
+    logo = (
+        _absolute_image_url(avatar)
+        if avatar
+        else settings.site_url_base + "/static/apple-touch-icon.png"
+    )
+    return {
+        "@type": "Organization",
+        "name": name,
+        "url": settings.site_url_base + "/",
+        "logo": {"@type": "ImageObject", "url": logo},
+    }
+
+
 def _article_jsonld(post: dict, site: dict, image_url: str) -> str:
-    """生成文章页 Article JSON-LD（字符串，`</` 已转义）。"""
+    """生成文章页 BlogPosting JSON-LD（字符串，`</` 已转义）。
+
+    用 BlogPosting 而不是 Article：它是 Article 的子类型，语义更具体，
+    Google 两种都收，但博客文章优先报 BlogPosting。
+    """
     page_url = settings.site_url_base + _post_url(post["slug"])
     published = _jsonld_date(post["published_at"] or post["created_at"])
     modified = _jsonld_date(post["updated_at"]) or published
@@ -204,25 +233,33 @@ def _article_jsonld(post: dict, site: dict, image_url: str) -> str:
     # 两者都是同一种 ISO 8601 写法。
     if modified < published:
         modified = published
-    return jsonld_dumps(
-        {
-            "@context": "https://schema.org",
-            "@type": "Article",
-            "headline": post["title"],
-            "description": clean_summary(post["summary"], 200)
-            or site.get("site_description", ""),
-            "image": [image_url],
-            "datePublished": published,
-            "dateModified": modified,
-            "inLanguage": "zh-CN",
-            "author": {
-                "@type": "Person",
-                "name": site.get("author_name", ""),
-            },
-            "mainEntityOfPage": {"@type": "WebPage", "@id": page_url},
-            "url": page_url,
-        }
-    )
+    author = {
+        "@type": "Person",
+        "name": site.get("author_name", ""),
+        # Person 也指向站点首页（本站没有作者页），有头像时补 image。
+        "url": settings.site_url_base + "/",
+    }
+    avatar = (site.get("author_avatar") or "").strip()
+    if avatar:
+        author["image"] = _absolute_image_url(avatar)
+    data = {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": post["title"],
+        "description": clean_summary(post["summary"], 200)
+        or site.get("site_description", ""),
+        "image": [image_url],
+        "datePublished": published,
+        "dateModified": modified,
+        "inLanguage": "zh-CN",
+        "author": author,
+        "mainEntityOfPage": {"@type": "WebPage", "@id": page_url},
+        "url": page_url,
+    }
+    publisher = _publisher_jsonld(site)
+    if publisher:
+        data["publisher"] = publisher
+    return jsonld_dumps(data)
 
 
 # ---------------------------------------------------------------- 列表 / 详情

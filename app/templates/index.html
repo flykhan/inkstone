@@ -15,7 +15,12 @@
       <p class="eyebrow">
         <span class="eyebrow__line" aria-hidden="true"></span>{{ site.site_subtitle or "写字的角落" }}
       </p>
-      <h1 class="masthead__title">{{ site.site_description }}</h1>
+      {#- 首页 h1 用站名：标语当 h1 时，文档标题里没有站名，站名只藏在顶栏链接里。
+          标语保留原来的视觉位（同一个 .masthead__title，元素级 h2 样式与 h1 完全一致），
+          所以版式零变化；h1 用 .sr-only 而不是把标语换成 p —— p 会丢掉衬线与 600 字重，
+          做到一模一样需要新增样式（style.css 不在本次改动范围）。 -#}
+      <h1 class="sr-only">{{ site.site_title }}</h1>
+      <h2 class="masthead__title">{{ site.site_description }}</h2>
       <ul class="masthead__meta">
         <li>{{ site.author_name }}</li>
         <li>{{ sidebar.post_count }} 篇文章</li>
@@ -53,8 +58,10 @@
               <span class="dot" aria-hidden="true"></span>
               <span>{{ featured.reading_time }} 分钟阅读</span>
             </p>
+            {#- CTA 带上文章标题：与上面 h2、封面的链接指向同一篇，光写「阅读全文」
+                读屏列表里三个链接同名。标题截断到 18 字，避免长标题把首页第一屏顶高。 -#}
             <a class="feature__cta" href="/post/{{ featured.slug|urlencode }}">
-              阅读全文
+              读《{{ featured.title|truncate(18, true, "…", 0) }}》
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
             </a>
           </div>

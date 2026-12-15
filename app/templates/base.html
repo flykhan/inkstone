@@ -74,12 +74,19 @@
       </a>
 
       <nav class="nav" aria-label="主导航">
-        <a class="nav__link{% if current_path == "/" or current_path.startswith("/page/") %} is-active{% endif %}" href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>首页</a>
-        <a class="nav__link{% if current_path.startswith("/archive") %} is-active{% endif %}" href="/archive"{% if current_path.startswith("/archive") %} aria-current="page"{% endif %}>归档</a>
-        <a class="nav__link{% if current_path == "/tags" or current_path.startswith("/tag/") %} is-active{% endif %}" href="/tags"{% if current_path == "/tags" or current_path.startswith("/tag/") %} aria-current="page"{% endif %}>标签</a>
-        <a class="nav__link{% if current_path == "/about" %} is-active{% endif %}" href="/about"{% if current_path == "/about" %} aria-current="page"{% endif %}>关于</a>
+        {#- is-active 与 aria-current 必须用同一个表达式：/page/N 也算「首页」，
+            只看 == "/" 会让高亮和读屏播报对不上。 -#}
+        {% set home_active = current_path == "/" or current_path.startswith("/page/") %}
+        {% set archive_active = current_path.startswith("/archive") %}
+        {% set tags_active = current_path == "/tags" or current_path.startswith("/tag/") %}
+        {% set about_active = current_path == "/about" %}
+        <a class="nav__link{% if home_active %} is-active{% endif %}" href="/"{% if home_active %} aria-current="page"{% endif %}>首页</a>
+        <a class="nav__link{% if archive_active %} is-active{% endif %}" href="/archive"{% if archive_active %} aria-current="page"{% endif %}>归档</a>
+        <a class="nav__link{% if tags_active %} is-active{% endif %}" href="/tags"{% if tags_active %} aria-current="page"{% endif %}>标签</a>
+        <a class="nav__link{% if about_active %} is-active{% endif %}" href="/about"{% if about_active %} aria-current="page"{% endif %}>关于</a>
         {% if user %}
-          <a class="nav__link nav__link--admin{% if current_path.startswith("/admin") %} is-active{% endif %}" href="/admin">后台</a>
+          {% set admin_active = current_path.startswith("/admin") %}
+          <a class="nav__link nav__link--admin{% if admin_active %} is-active{% endif %}" href="/admin"{% if admin_active %} aria-current="page"{% endif %}>后台</a>
         {% endif %}
       </nav>
 

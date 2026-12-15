@@ -28,8 +28,9 @@ blog.example.com {
 	}
 
 	header {
-		# 应用不发 HSTS，只在确认全站 HTTPS 之后由代理补上
-		Strict-Transport-Security "max-age=31536000"
+		# 应用不发 HSTS，只在确认全站 HTTPS 之后由代理补上；
+		# includeSubDomains 要求所有子域也只走 https（这台满足）。
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# CSP / X-Frame-Options / X-Content-Type-Options / Referrer-Policy 由应用发送，这里不重复
 		-Server
 	}

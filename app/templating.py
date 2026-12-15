@@ -49,7 +49,13 @@ def jsonld_dumps(data: dict) -> str:
 
 
 def site_jsonld(site: dict) -> str:
-    """生成站点级 WebSite 结构化数据（JSON 字符串）。"""
+    """生成站点级 WebSite 结构化数据（JSON 字符串）。
+
+    带 `potentialAction: SearchAction`：告诉搜索引擎站内有搜索框，目标就是
+    `/search?q=`（schema.org 约定的占位符 `{search_term_string}` 由抓取器替换）。
+    少了这段，搜索结果里不会给站内搜索入口。
+    """
+    search_target = f"{settings.site_url_base}/search?q={{search_term_string}}"
     return jsonld_dumps(
         {
             "@context": "https://schema.org",
@@ -58,6 +64,11 @@ def site_jsonld(site: dict) -> str:
             "url": settings.site_url_base,
             "description": site.get("site_description", ""),
             "inLanguage": "zh-CN",
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": {"@type": "EntryPoint", "urlTemplate": search_target},
+                "query-input": "required name=search_term_string",
+            },
         }
     )
 

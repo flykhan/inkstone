@@ -397,7 +397,7 @@
 
 | 页面 | 结构化数据 | 其它 |
 |---|---|---|
-| 全站 | `WebSite` JSON-LD | canonical、OG、Twitter Card、`/feed.xml`、`/feed.json`、`/manifest.webmanifest` |
-| 文章页 | `Article` + `BreadcrumbList` | `article:tag`、`article:published_time/modified_time`、`rel=prev/next` 不适用 |
+| 全站 | `WebSite` JSON-LD（含 `potentialAction` 的 `SearchAction`，指向 `/search?q={search_term_string}`） | canonical、OG、Twitter Card、`/feed.xml`、`/feed.json`、`/manifest.webmanifest` |
+| 文章页 | `BlogPosting` + `BreadcrumbList` | `publisher`（Organization，logo 取站点头像、无头像回退 `/static/apple-touch-icon.png`）、author 的 `url`/`image`、`article:tag`、`article:published_time/modified_time`、`rel=prev/next` 不适用；`dateModified` 不得早于 `datePublished` |
 | 首页分页 | 无 | `<link rel="prev">` / `<link rel="next">` 指向相邻页 |
 | 标签页 | 无 | 每个标签有自己的 RSS：`/tag/<tag>/feed.xml` |

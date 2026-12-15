@@ -279,7 +279,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 | `X-Forwarded-Proto` | `$scheme`（Caddy 自动） | 供 `uvicorn --proxy-headers --forwarded-allow-ips` 还原 scheme（尾斜杠 307 的 Location 才不会掉回 http）；应用判断 HTTPS 用的是 `COOKIE_SECURE` |
 | `client_max_body_size` | 至少 `30m` | 后台导入上限 25MiB，卡在代理层会直接 413，应用日志里看不到这条请求 |
 | 静态资源直出 | 默认不做 | `app/static` 打在镜像里；直出会绕过应用设的 `?v=` immutable 缓存头 |
-| HSTS | 代理层补 | 应用不发 `Strict-Transport-Security`，只发 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` |
+| HSTS | 代理层补，串里带 `includeSubDomains` | 应用不发 `Strict-Transport-Security`，只发 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy`；`includeSubDomains` 的前提是所有子域也只走 https |
 
 > **两个开关是分开的，别只开一半。**
 > `--proxy-headers --forwarded-allow-ips`（uvicorn 层，已写进 `Dockerfile`、`docker-compose.yml` 与两个 systemd unit）决定

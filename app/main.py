@@ -42,6 +42,9 @@ SECURITY_HEADERS = {
         "script-src 'self' 'unsafe-inline'; "
         "form-action 'self'; "
         "base-uri 'self'; "
+        # 防点击劫持：X-Frame-Options: SAMEORIGIN 仍保留给老浏览器，
+        # frame-ancestors 是现代等价物（CSP 里的声明优先级更高，且能覆盖仅允许同源嵌入）。
+        "frame-ancestors 'self'; "
         "object-src 'none'"
     ),
 }

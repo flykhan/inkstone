@@ -39,6 +39,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from datetime import datetime
 from html.parser import HTMLParser
 
 # 站内资源校验上限：文章多、卡片重复，去重后再截断，避免巡检过慢。
@@ -701,16 +702,34 @@ def verify_html(ctx: Context) -> None:
     bad = [f"{path}（{scan.h1_count} 个）" for path, scan in scan_by_path.items() if scan.h1_count != 1]
     _aggregate(checker, SECTION_HTML, "<h1> 恰好 1 个", bad, f"{count} 个页面均为 1 个 <h1>")
 
-    # 2) <title> 非空
+    # 2) 分页页的「首页」导航项：视觉高亮（.is-active）与 aria-current 必须同时出现。
+    #    曾经 /page/2 上 is-active 命中（条件含 /page/），aria-current 只看 == "/"，
+    #    视觉上高亮、读屏读不到「当前页」。
+    page2 = next(((path, text) for path, text, _scan in ctx.pages if path == "/page/2"), None)
+    nav_home_label = '/page/2 的「首页」导航带 aria-current="page"'
+    if page2 is None:
+        checker.skipped(SECTION_HTML, nav_home_label, "没有可检查的 /page/2（文章不足一页）")
+    else:
+        match = re.search(r'<a[^>]*class="[^"]*\bnav__link\b[^"]*"[^>]*href="/"[^>]*>首页</a>', page2[1])
+        if match is None:
+            checker.failed(SECTION_HTML, nav_home_label,
+                           "主导航里找不到「首页」链接（class=nav__link、href=/）")
+        elif 'aria-current="page"' in match.group(0):
+            checker.passed(SECTION_HTML, nav_home_label, match.group(0).strip()[:120])
+        else:
+            checker.failed(SECTION_HTML, nav_home_label,
+                           f"该链接没有 aria-current=\"page\"：{match.group(0).strip()!r}")
+
+    # 3) <title> 非空
     bad = [f"{path}（title 为空）" for path, scan in scan_by_path.items() if not scan.title]
     _aggregate(checker, SECTION_HTML, "<title> 非空", bad, f"{count} 个页面 <title> 均非空")
 
-    # 3) <html lang> 存在
+    # 4) <html lang> 存在
     bad = [f"{path}（缺 lang）" for path, scan in scan_by_path.items() if not scan.lang]
     _aggregate(checker, SECTION_HTML, "<html lang> 存在", bad,
                f"{count} 个页面 lang 均存在（如 {next(iter(scan_by_path.values())).lang}）")
 
-    # 4) meta description 存在（后台页 noindex，不要求 SEO 描述）
+    # 5) meta description 存在（后台页 noindex，不要求 SEO 描述）
     offenders: list[str] = []
     checked = 0
     for path, scan in scan_by_path.items():
@@ -722,7 +741,7 @@ def verify_html(ctx: Context) -> None:
     _aggregate(checker, SECTION_HTML, "meta name=description 存在", offenders,
                f"{checked} 个前台页面均有 meta description")
 
-    # 5) <img> 均有 alt
+    # 6) <img> 均有 alt
     offenders = []
     total_images = 0
     for path, scan in scan_by_path.items():
@@ -732,7 +751,7 @@ def verify_html(ctx: Context) -> None:
     _aggregate(checker, SECTION_HTML, "<img> 均有 alt 属性", offenders,
                f"{count} 个页面共 {total_images} 张图片均有 alt")
 
-    # 6) 表单控件有 label[for] / aria-label / aria-labelledby
+    # 7) 表单控件有 label[for] / aria-label / aria-labelledby
     offenders = []
     for path, scan in scan_by_path.items():
         missing = scan.unlabelled_controls()
@@ -741,7 +760,7 @@ def verify_html(ctx: Context) -> None:
     _aggregate(checker, SECTION_HTML, "表单控件均可访问命名（label/aria-*）", offenders,
                f"{count} 个页面的表单控件均有 label 或 aria 属性")
 
-    # 7) 站内资源（href/src）可达，去重后最多校验 MAX_LINK_CHECKS 个
+    # 8) 站内资源（href/src）可达，去重后最多校验 MAX_LINK_CHECKS 个
     probe_cache: dict[str, int | None] = {}
 
     def probe_status(path: str) -> int | None:
@@ -780,6 +799,46 @@ def verify_html(ctx: Context) -> None:
 # ---------------------------------------------------------------------------
 # 第 3 节：SEO / 元信息
 # ---------------------------------------------------------------------------
+
+
+def _ld_json_items(scan: PageScan) -> tuple[list[dict], list[str]]:
+    """把页面里每块 ld+json 解析成扁平的对象列表，同时收集解析错误。"""
+    items: list[dict] = []
+    problems: list[str] = []
+    for index, blob in enumerate(scan.ld_json, start=1):
+        try:
+            data = json.loads(blob)
+        except json.JSONDecodeError as exc:
+            problems.append(f"第 {index} 块 JSON 解析失败：{exc.msg}（位置 {exc.pos}）")
+            continue
+        for item in data if isinstance(data, list) else [data]:
+            if isinstance(item, dict):
+                items.append(item)
+    return items, problems
+
+
+def _iso_datetime(value: str) -> datetime | None:
+    """解析 JSON-LD 里的 ISO 8601 时间；带 Z 的写法转成 +00:00 再解析。"""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _search_action_target(action: dict) -> str:
+    """取 SearchAction 的 target：EntryPoint 对象/数组与纯字符串三种写法都认。"""
+    target = action.get("target")
+    candidates = target if isinstance(target, list) else [target]
+    for candidate in candidates:
+        if isinstance(candidate, dict):
+            value = candidate.get("urlTemplate") or candidate.get("url") or ""
+        else:
+            value = candidate or ""
+        if value:
+            return str(value)
+    return ""
 
 
 def _description_entries(ctx: Context) -> dict[str, str]:
@@ -899,38 +958,104 @@ def verify_seo(ctx: Context) -> None:
     _aggregate(checker, SECTION_SEO, "description 为纯文本（无 HTML 标签与实体残留）", dirty,
                    f"{len(descriptions)} 个页面的 description 均为纯文本")
 
-    # 文章页 ld+json：可解析且含 "@type": "Article"
+    # 全站 ld+json：首页 WebSite 必须带 SearchAction（搜索引擎据此给站内搜索入口）。
+    home_scan = next((scan for path, _html, scan in ctx.pages if path == "/"), None)
+    if home_scan is None:
+        checker.skipped(SECTION_SEO, "首页 WebSite JSON-LD 含 SearchAction", "首页未能抓取")
+    else:
+        site_items, site_problems = _ld_json_items(home_scan)
+        if site_problems:
+            checker.failed(SECTION_SEO, "首页 application/ld+json 可解析", "；".join(site_problems))
+        websites = [item for item in site_items if item.get("@type") == "WebSite"]
+        actions: list[dict] = []
+        for website in websites:
+            raw = website.get("potentialAction") or []
+            for action in raw if isinstance(raw, list) else [raw]:
+                if isinstance(action, dict) and action.get("@type") == "SearchAction":
+                    actions.append(action)
+        if actions:
+            checker.passed(SECTION_SEO, "首页 WebSite JSON-LD 含 SearchAction",
+                           f"{len(actions)} 个 SearchAction")
+            expected = f"{ctx.site.base}/search?q={{search_term_string}}"
+            problems: list[str] = []
+            for action in actions:
+                target = _search_action_target(action)
+                query_input = str(action.get("query-input") or "")
+                if target != expected:
+                    problems.append(f"target={target!r}（期望 {expected!r}）")
+                if query_input != "required name=search_term_string":
+                    problems.append(f"query-input={query_input!r}（期望 'required name=search_term_string'）")
+            _aggregate(checker, SECTION_SEO, "SearchAction target/query-input 正确", problems,
+                       f"target 指向 {expected}，query-input 声明 search_term_string")
+        else:
+            checker.failed(SECTION_SEO, "首页 WebSite JSON-LD 含 SearchAction",
+                           f"首页 {len(home_scan.ld_json)} 块 ld+json 里没有 WebSite.potentialAction"
+                           "（@type=SearchAction）")
+
+    # 文章页 ld+json：BlogPosting + publisher + dateModified 不早于 datePublished
     if not ctx.post_path:
-        checker.skipped(SECTION_SEO, "文章页 application/ld+json 含 Article", "站点没有已发布文章")
+        checker.skipped(SECTION_SEO, "文章页 application/ld+json 含 BlogPosting", "站点没有已发布文章")
         return
     scan = next((scan for path, _html, scan in ctx.pages if path == ctx.post_path), None)
     if scan is None:
-        checker.skipped(SECTION_SEO, "文章页 application/ld+json 含 Article", "文章页未能抓取")
+        checker.skipped(SECTION_SEO, "文章页 application/ld+json 含 BlogPosting", "文章页未能抓取")
         return
     if not scan.ld_json:
-        checker.failed(SECTION_SEO, "文章页 application/ld+json 含 Article",
+        checker.failed(SECTION_SEO, "文章页 application/ld+json 含 BlogPosting",
                        f"{ctx.post_path} 内没有 application/ld+json 块")
         return
-    problems: list[str] = []
-    found_article = False
-    for index, blob in enumerate(scan.ld_json, start=1):
-        try:
-            data = json.loads(blob)
-        except json.JSONDecodeError as exc:
-            problems.append(f"第 {index} 块 JSON 解析失败：{exc.msg}（位置 {exc.pos}）")
-            continue
-        for item in data if isinstance(data, list) else [data]:
-            if isinstance(item, dict) and item.get("@type") == "Article":
-                found_article = True
-    if found_article and not problems:
-        checker.passed(SECTION_SEO, "文章页 application/ld+json 含 Article",
-                       f"{ctx.post_path} 共 {len(scan.ld_json)} 块 ld+json，含 Article")
+    items, problems = _ld_json_items(scan)
+    if problems:
+        checker.failed(SECTION_SEO, "文章页 application/ld+json 可解析", "；".join(problems))
+    postings = [item for item in items if item.get("@type") == "BlogPosting"]
+    if postings:
+        checker.passed(SECTION_SEO, "文章页 application/ld+json 含 BlogPosting",
+                       f"{ctx.post_path} 共 {len(scan.ld_json)} 块 ld+json，@type=BlogPosting")
     else:
-        if problems:
-            checker.failed(SECTION_SEO, "文章页 application/ld+json 可解析", "；".join(problems))
-        if not found_article:
-            checker.failed(SECTION_SEO, "文章页 application/ld+json 含 Article",
-                           f"{ctx.post_path} 的 {len(scan.ld_json)} 块 ld+json 中没有 \"@type\": \"Article\"")
+        kinds = sorted({str(item.get("@type")) for item in items}) or ["（无可解析对象）"]
+        checker.failed(SECTION_SEO, "文章页 application/ld+json 含 BlogPosting",
+                       f"{ctx.post_path} 的 {len(scan.ld_json)} 块 ld+json 里没有 \"@type\": \"BlogPosting\""
+                       f"（实际 {'、'.join(kinds)}）")
+
+    # publisher：Google 要求 Organization 有 name 与可直接抓取的绝对 logo URL。
+    offenders: list[str] = []
+    for item in postings:
+        publisher = item.get("publisher")
+        if not isinstance(publisher, dict):
+            offenders.append("缺 publisher")
+            continue
+        name = str(publisher.get("name") or "").strip()
+        logo = publisher.get("logo")
+        logo_url = str((logo or {}).get("url") or "").strip() if isinstance(logo, dict) else ""
+        if not name:
+            offenders.append("publisher.name 为空")
+        if not logo_url.lower().startswith(("http://", "https://")):
+            offenders.append(f"publisher.logo.url 不是绝对 URL（{logo_url!r}）")
+    _aggregate(checker, SECTION_SEO, "文章页 JSON-LD publisher 含 name 与绝对 URL logo", offenders,
+               "@type=Organization，name 与绝对 logo.url 齐全")
+
+    # dateModified 早于 datePublished 会被结构化数据校验判成数据错误。
+    offenders = []
+    for item in postings:
+        published = _iso_datetime(item.get("datePublished", ""))
+        modified = _iso_datetime(item.get("dateModified", ""))
+        if published is None:
+            offenders.append(f"datePublished 缺失或非 ISO 8601（{item.get('datePublished')!r}）")
+        elif modified is None:
+            offenders.append(f"dateModified 缺失或非 ISO 8601（{item.get('dateModified')!r}）")
+        else:
+            try:
+                if modified < published:
+                    offenders.append(
+                        f"dateModified {item['dateModified']} 早于 datePublished {item['datePublished']}"
+                    )
+            except TypeError:  # 一条带时区一条不带，无法比较
+                offenders.append(
+                    f"dateModified/datePublished 时区写法不一致（{item['dateModified']!r} vs "
+                    f"{item['datePublished']!r}）"
+                )
+    _aggregate(checker, SECTION_SEO, "文章页 JSON-LD dateModified 不早于 datePublished", offenders,
+               "dateModified ≥ datePublished")
 
 
 # ---------------------------------------------------------------------------
@@ -1065,6 +1190,19 @@ def verify_headers(ctx: Context) -> None:
         checker.failed(SECTION_HEAD, "首页 CSP 含 default-src 'self'", "响应缺少 Content-Security-Policy")
     else:
         checker.failed(SECTION_HEAD, "首页 CSP 含 default-src 'self'", f"实际 CSP={csp!r}")
+
+    # 点击劫持：CSP 的 frame-ancestors 是现代写法，X-Frame-Options 留给老浏览器，两条都要在。
+    if "frame-ancestors 'self'" in csp:
+        checker.passed(SECTION_HEAD, "首页 CSP 含 frame-ancestors 'self'", "禁止外站嵌入")
+    else:
+        checker.failed(SECTION_HEAD, "首页 CSP 含 frame-ancestors 'self'",
+                       f"实际 CSP={csp!r}")
+    xfo = resp.header("x-frame-options")
+    if xfo.upper() == "SAMEORIGIN":
+        checker.passed(SECTION_HEAD, "首页 X-Frame-Options 为 SAMEORIGIN", xfo)
+    else:
+        checker.failed(SECTION_HEAD, "首页 X-Frame-Options 为 SAMEORIGIN",
+                       f"实际 X-Frame-Options={xfo!r}")
 
     resp = site.fetch("/healthz")
     if resp.status != 200:
