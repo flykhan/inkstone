@@ -452,6 +452,10 @@ TRUST_PROXY=true
 
 `COOKIE_SECURE=true` 却还用 `http://` 访问会登不上；`TRUST_PROXY` 不开的话，限流和日志里的访客 IP 全是 `127.0.0.1`。
 
+`TRUST_PROXY` 只影响应用层怎么用 `X-Forwarded-For`，管不到 scheme：包里的启动命令
+（unit 的 `ExecStart`）是否带 `--proxy-headers --forwarded-allow-ips` 决定尾斜杠 `307` 的
+`Location` 会不会掉回 `http`。两个开关要一起开，详见 [DEPLOYMENT.md 第 5 节](../DEPLOYMENT.md#5-https-反向代理)。
+
 ---
 
 ## 6. Docker 镜像

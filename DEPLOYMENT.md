@@ -281,6 +281,13 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 | 静态资源直出 | 默认不做 | `app/static` 打在镜像里；直出会绕过应用设的 `?v=` immutable 缓存头 |
 | HSTS | 代理层补 | 应用不发 `Strict-Transport-Security`，只发 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` |
 
+> **两个开关是分开的，别只开一半。**
+> `--proxy-headers --forwarded-allow-ips`（uvicorn 层，已写进 `Dockerfile`、`docker-compose.yml` 与两个 systemd unit）决定
+> `request.url.scheme` 与客户端地址能否从 `X-Forwarded-Proto` / `X-Forwarded-For` 还原；
+> `TRUST_PROXY=true`（应用层）决定限流、评论与登录日志里是否用真实客户端 IP。
+> 只开前者：尾斜杠 `307` 已经能跳到 https，但后台日志里的访客 IP 全是代理地址；
+> 只开后者：307 仍会把 https 访客送回明文 http。生产上两个一起开。
+
 启用反代后，`.env`（或 `/etc/inkstone.env`）跟着改三行，然后重建容器：
 
 ```dotenv
