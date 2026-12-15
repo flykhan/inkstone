@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .auth import hash_password
 from .config import settings
-from .utils import utc_now_iso
+from .utils import site_offset_at, utc_now_iso
 
 logger = logging.getLogger("inkstone.db")
 
@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS posts (
     views        INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
-    published_at TEXT
+    published_at TEXT,
+    -- 导入时原样记录下来的 UTC 偏移（`+05:30`）；NULL 表示没有记录，展示按站点时区。
+    tz_offset    TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_status_published
@@ -185,6 +187,14 @@ def _migrate(con: sqlite3.Connection) -> None:
             "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
         )
 
+    # 老库没有 tz_offset：补列后历史文章保持 NULL，展示逻辑会退回站点时区。
+    post_columns = {
+        row["name"] for row in con.execute("PRAGMA table_info(posts)").fetchall()
+    }
+    if "tz_offset" not in post_columns:
+        con.execute("ALTER TABLE posts ADD COLUMN tz_offset TEXT")
+        logger.info("已为旧库补上 posts.tz_offset（历史文章的偏移保持 NULL）")
+
     _backfill_post_tags(con)
     _normalize_timestamps(con)
 
@@ -300,7 +310,8 @@ def _seed(con: sqlite3.Connection) -> None:
         now = utc_now_iso()
         con.execute(
             "INSERT INTO posts(slug, title, summary, content_md, tags, status, views,"
-            " created_at, updated_at, published_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, updated_at, published_at, tz_offset)"
+            " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 "hello-world",
                 "你好，世界",
@@ -312,6 +323,7 @@ def _seed(con: sqlite3.Connection) -> None:
                 now,
                 now,
                 now,
+                site_offset_at(now),
             ),
         )
         logger.info("已写入示例文章 hello-world")

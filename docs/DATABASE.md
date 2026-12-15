@@ -14,7 +14,7 @@
 | 外键 | 每个连接 `PRAGMA foreign_keys = ON` |
 | 忙等待 | 连接 15s、脚本 5s（`busy_timeout`） |
 | 连接方式 | 每个请求一条短连接，请求结束提交并关闭，不做连接池 |
-| 时间格式 | 全部存 UTC 的 ISO8601 字符串（`2026-12-16T01:20:33+00:00`），展示时按 `SITE_TZ` 转换 |
+| 时间格式 | 全部存 UTC 的 ISO8601 字符串（`2026-12-16T01:20:33+00:00`）；`posts.tz_offset` 可以额外记录原始偏移，展示时优先按它换算 |
 
 WAL 会在同目录产生 `blog.db-wal`、`blog.db-shm`，备份时三个文件要一起考虑，或者用下面「在线备份」里的安全做法。
 
@@ -47,6 +47,22 @@ WAL 会在同目录产生 `blog.db-wal`、`blog.db-shm`，备份时三个文件�
 | `views` | INTEGER | 阅读数，公开文章每次访问 +1 |
 | `created_at` / `updated_at` | TEXT | |
 | `published_at` | TEXT | 首次发布时间；草稿为空，归档与排序用 `COALESCE(published_at, created_at)` |
+| `tz_offset` | TEXT | 记录下来的原始 UTC 偏移（`+05:30`），可空；NULL 表示没有记录，展示时按 `SITE_TZ` |
+
+### `posts.tz_offset` — 记录下来的偏移
+
+数据库里所有时刻仍然是 UTC 的 ISO 字符串，`tz_offset` 只保存「作者写这篇文章时所在的偏移」，用来原样回显，不用来排序：
+
+| 来源 | `published_at` | `tz_offset` |
+|---|---|---|
+| 导入 `date: 2021-03-05T10:00:00+05:30` | `2021-03-05T04:30:00+00:00` | `+05:30` |
+| 导入 `date: 2021-03-05`（只有日期） | `2021-03-04T16:00:00+00:00`（按 `SITE_TZ` 解释） | NULL |
+| 后台新建/编辑（datetime-local 按站点时区填写） | 换算出的 UTC 串 | `+08:00`（站点时区当前偏移） |
+| 老库升级前的历史文章 | 不变 | NULL |
+
+回显规则集中在 `app/utils.py` 的 `format_with_recorded_offset()` / `offset_label()`：有 `tz_offset` 就按它把 UTC 换算成本地时刻并标注 `UTC+05:30`，没有就沿用旧行为（`SITE_TZ` + `UTC+08:00`）。排序仍然走 `julianday()` 比较时刻，与偏移无关。
+
+启动迁移是幂等的：`app/db.py` 的 `_migrate()` 先查 `PRAGMA table_info(posts)`，没有该列才 `ALTER TABLE posts ADD COLUMN tz_offset TEXT`；老数据一律为 NULL，不动原有值。
 
 ### `post_tags` — 标签索引
 

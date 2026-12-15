@@ -34,7 +34,14 @@ from . import auth, frontmatter, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import render_admin
-from .utils import local_input_to_utc_iso, normalize_tags, parse_iso, slugify, taglist
+from .utils import (
+    local_input_to_utc_iso,
+    normalize_tags,
+    parse_iso,
+    site_offset_at,
+    slugify,
+    taglist,
+)
 
 logger = logging.getLogger("inkstone.import")
 
@@ -295,6 +302,9 @@ async def save_post(request: Request):
         status = "draft"
     published_at_input = _field(form, "published_at", 40)
     published_at = local_input_to_utc_iso(published_at_input) if published_at_input else None
+    # 后台的「发布时间」按站点时区填写，所以写库时把该时刻的站点偏移一并记下，
+    # 保证自己写的文章也有「记录下来的偏移」，和导入文章走同一套回显。
+    tz_offset = site_offset_at(published_at)
 
     if not title:
         existing = repo.get_post_by_id(post_id) if post_id else None
@@ -306,6 +316,7 @@ async def save_post(request: Request):
             "tags": "",
             "content_md": "",
             "status": "draft",
+            "tz_offset": "",
         }
         post.update(
             {
@@ -336,6 +347,7 @@ async def save_post(request: Request):
         content_md=content_md,
         status=status,
         published_at=published_at,
+        tz_offset=tz_offset,
     )
     if saved_id is None:
         raise HTTPException(status_code=404)
@@ -614,11 +626,25 @@ async def _import_markdown_file(
         ",".join(frontmatter.extract_tags(data) + [default_tags])
     )
     summary = frontmatter.extract_summary(data)
-    published_at = frontmatter.extract_published_at(data)
-    if not published_at:
+    published_at, tz_offset = frontmatter.extract_published_at_with_offset(data)
+    if published_at:
+        date_note = (
+            f"发布日期按原记录偏移 {tz_offset} 保存"
+            if tz_offset
+            else "发布日期没有写时区偏移，按站点时区解释"
+        )
+    else:
         # 没写 frontmatter 的情况下，文件名里的日期通常就是原始发布日期
         # 支持 2021-03-05-标题.md / 20210305_标题.md / 2021.03.05 标题.md
         published_at = frontmatter.extract_date_from_filename(filename)
+        if published_at:
+            date_note = "只从文件名取到日期，没有时区偏移，按站点时区解释"
+        else:
+            # 不再静默改成导入时刻：留下一条明确的日志，结果里也照实说明。
+            date_note = "没有找到发布日期，按导入时刻记录"
+            logger.warning(
+                "导入 %s：frontmatter 与文件名里都没有日期，已按导入时刻记录", filename
+            )
     slug = frontmatter.extract_slug(data) or slugify(title)
     if not slug:
         slug = (
@@ -658,6 +684,7 @@ async def _import_markdown_file(
         content_md=content,
         status=status,
         published_at=published_at,
+        tz_offset=tz_offset,
     )
     if saved_id is None:
         return _import_error(filename, "保存失败：目标文章不存在")
@@ -668,7 +695,10 @@ async def _import_markdown_file(
     return {
         "filename": filename,
         "status": result_status,
-        "message": "已更新" if result_status == "updated" else "已导入",
+        "message": ("已更新" if result_status == "updated" else "已导入")
+        + "；"
+        + date_note,
+        "tz_offset": tz_offset or "",
         "title": saved["title"],
         "slug": saved["slug"],
         "edit_url": f"/admin/posts/{saved_id}/edit",

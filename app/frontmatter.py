@@ -107,70 +107,101 @@ def _as_bool(value) -> bool | None:
     return None
 
 
-def normalize_date(value) -> str | None:
-    """把 frontmatter 里的日期归一化为 UTC ISO-8601（秒级）。"""
-    if value is None or isinstance(value, bool):
-        return None
+def _offset_text(minutes: int) -> str:
+    """分钟数 → `±HH:MM`（与 utils 的写法保持一致）。"""
+    sign = "+" if minutes >= 0 else "-"
+    hours, rest = divmod(abs(minutes), 60)
+    return f"{sign}{hours:02d}:{rest:02d}"
 
-    parsed: datetime | None = None
+
+def _parse_date_value(value) -> tuple[datetime | None, bool]:
+    """解析 frontmatter 日期，返回 (datetime, 原文是否带时区偏移)。
+
+    时间戳是一个绝对时刻，没有「作者写下的偏移」；只写日期同样没有偏移。
+    这两种情况第二项都是 False，由调用方决定按站点时区解释。
+    """
+    if value is None or isinstance(value, bool):
+        return None, False
     if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, date):
-        parsed = datetime(value.year, value.month, value.day)
-    elif isinstance(value, (int, float)):
+        return value, value.tzinfo is not None
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day), False
+    if isinstance(value, (int, float)):
         timestamp = float(value)
         if timestamp > 1e12:  # 毫秒时间戳
             timestamp /= 1000.0
         try:
-            return datetime.fromtimestamp(timestamp, tz=timezone.utc).isoformat(
-                timespec="seconds"
-            )
+            parsed = datetime.fromtimestamp(timestamp, tz=timezone.utc)
         except (OverflowError, OSError, ValueError):
-            return None
-    elif isinstance(value, str):
-        text = value.strip().strip("\"'")
-        if not text:
-            return None
-        try:
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        except ValueError:
-            # RFC 2822（例如 "Tue, 05 Mar 2021 10:00:00 +0800"）
-            try:
-                from email.utils import parsedate_to_datetime
+            return None, False
+        return parsed, False
+    if not isinstance(value, str):
+        return None, False
 
-                parsed = parsedate_to_datetime(text)
-            except (TypeError, ValueError):
-                parsed = None
-            if parsed is not None:
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+    text = value.strip().strip("\"'")
+    if not text:
+        return None, False
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        # RFC 2822（例如 "Tue, 05 Mar 2021 10:00:00 +0800"）
+        try:
+            from email.utils import parsedate_to_datetime
+
+            parsed = parsedate_to_datetime(text)
+        except (TypeError, ValueError):
+            parsed = None
+        if parsed is None:
             for fmt in _DATE_FORMATS:
                 try:
                     parsed = datetime.strptime(text, fmt)
                     break
                 except ValueError:
                     continue
-        if parsed is None:
-            return None
-    else:
-        return None
+    if parsed is None:
+        return None, False
+    return parsed, parsed.tzinfo is not None
 
+
+def split_date_offset(value) -> tuple[str | None, str | None]:
+    """把 frontmatter 日期解析成 (UTC ISO, 记录下来的原始偏移)。
+
+    只有原文真的写了偏移（`+05:30`、`+0530`、`Z`）才返回第二个值；只写日期或
+    不带偏移的写法返回 None——导入时按站点时区解释，但不伪造偏移。
+    """
+    parsed, had_offset = _parse_date_value(value)
+    if parsed is None:
+        return None, None
+    recorded = None
+    if had_offset:
+        offset = parsed.utcoffset()
+        if offset is not None:
+            recorded = _offset_text(int(offset.total_seconds() // 60))
     if parsed.tzinfo is None:
         try:
             parsed = parsed.replace(tzinfo=settings.timezone)
         except Exception:  # 极端情况下时区不可用时退回 UTC
             parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds"), recorded
+
+
+def normalize_date(value) -> str | None:
+    """把 frontmatter 里的日期归一化为 UTC ISO-8601（秒级）。"""
+    return split_date_offset(value)[0]
+
+
+def extract_published_at_with_offset(data: dict) -> tuple[str | None, str | None]:
+    """取发布日期与它原样记录的偏移：返回 (UTC ISO, `+05:30` 或 None)。"""
+    for key in DATE_KEYS:
+        if key in data:
+            normalized, offset = split_date_offset(data[key])
+            if normalized:
+                return normalized, offset
+    return None, None
 
 
 def extract_published_at(data: dict) -> str | None:
-    for key in DATE_KEYS:
-        if key in data:
-            normalized = normalize_date(data[key])
-            if normalized:
-                return normalized
-    return None
+    return extract_published_at_with_offset(data)[0]
 
 
 _FILENAME_DATE_RE = re.compile(

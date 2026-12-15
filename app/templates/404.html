@@ -101,7 +101,7 @@
             <li class="notfound__item">
               <a class="notfound__link" href="/post/{{ post.slug|urlencode }}">
                 <span class="notfound__post-title">{{ post.title }}</span>
-                <time class="notfound__date" datetime="{{ post.published_at or post.created_at }}">{{ (post.published_at or post.created_at)|date("%Y年%m月%d日") }}</time>
+                <time class="notfound__date" datetime="{{ post.published_at or post.created_at }}">{{ (post.published_at or post.created_at)|recorded_date(post.tz_offset, "%Y年%m月%d日") }}</time>
               </a>
             </li>
           {% endfor %}

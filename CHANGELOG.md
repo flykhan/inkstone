@@ -28,7 +28,21 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### Added
+
+- 数据库新增 `posts.tz_offset`（可空）：导入文章时把 frontmatter 日期里的原始偏移（`+05:30`、`+0530`、RFC 2822、`Z`）原样记下来，文章页与列表页按它换算并标注真实偏移，不再把 `+05:30` 的文章伪装成 `UTC+08:00`。老库启动时幂等补列，历史文章保持 NULL，展示行为不变。
+- `app/utils.py` 新增 `format_with_recorded_offset()` / `offset_label()` / `normalize_tz_offset()` / `site_offset_at()`，模板过滤器为 `recorded_date` / `recorded_tz`；归档的年月分组也改按记录偏移计算，跨零点不会分错组。
+- `scripts/check_time.py`：偏移归一、导入解析、回显格式与老库迁移的断言（仅标准库，`make time` 可跑）。
+
+### Changed
+
+- 后台保存文章时，「发布时间」按站点时区解释并同步写入 `tz_offset`（`+08:00`）；草稿转为发布时也会记下当时的站点偏移。
+- 导入结果的消息会写明「发布日期按原记录偏移 +05:30 保存」/「没有写时区偏移，按站点时区解释」/「没有找到发布日期，按导入时刻记录」；最后一种同时打印服务端警告，不再静默改日期。
+- Markdown 导入文档与 `docs/DATABASE.md` 补充 `tz_offset` 的存储与回显规则。
+
+### Docs
+
+- `docs/schema.sql` 同步新列；README「Markdown 导入」一节说明偏移的记录方式。
 
 ## [2.5.1] - 2026-12-16
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .config import settings
 
@@ -71,22 +71,118 @@ def format_date(value, fmt: str = "%Y年%m月%d日") -> str:
     return dt.astimezone(settings.timezone).strftime(fmt)
 
 
-def utc_offset_label(value) -> str:
-    """Jinja 过滤器：给出该时刻在站点时区里的偏移量，例如 `UTC+08:00`。
+# 偏移串的统一写法：`+05:30` / `-04:00`。`UTC+05:30`、`+0530` 这类变体只出现在输入侧。
+_TZ_OFFSET_RE = re.compile(
+    r"^\s*(?:UTC|GMT)?\s*([+-])(\d{1,2}):?(\d{2})\s*$", re.IGNORECASE
+)
 
-    页面上的时间是按站点时区渲染的，读者未必在同一个时区；把偏移量标出来，
-    免得把「05:27」误读成自己本地的时间。
+
+def _offset_text(total_minutes: int) -> str:
+    """分钟数 → `±HH:MM`（`-00:00` 归一成 `+00:00`）。"""
+    sign = "+" if total_minutes >= 0 else "-"
+    hours, minutes = divmod(abs(total_minutes), 60)
+    return f"{sign}{hours:02d}:{minutes:02d}"
+
+
+def normalize_tz_offset(value) -> str | None:
+    """把记录下来的偏移归一成 `±HH:MM`；空值或非法写法返回 None。
+
+    数据库里只存这一种写法，页面上的 `UTC+05:30` 由 `offset_label()` 拼接。
+    合法范围是 ±14:00（现实中最东的 UTC+14:00 到最西的 UTC-12:00 都覆盖得到）。
     """
+    if value is None:
+        return None
+    match = _TZ_OFFSET_RE.match(str(value))
+    if match is None:
+        return None
+    sign, hours, minutes = match.group(1), int(match.group(2)), int(match.group(3))
+    if hours > 14 or minutes > 59:
+        return None
+    total_minutes = hours * 60 + minutes
+    return _offset_text(-total_minutes if sign == "-" else total_minutes)
+
+
+def tzinfo_from_offset(value) -> timezone | None:
+    """`±HH:MM` → `timezone` 对象；没记录或写法非法时返回 None。"""
+    offset = normalize_tz_offset(value)
+    if offset is None:
+        return None
+    minutes = int(offset[1:3]) * 60 + int(offset[4:6])
+    if offset[0] == "-":
+        minutes = -minutes
+    return timezone(timedelta(minutes=minutes))
+
+
+def recorded_offset_of(value) -> str | None:
+    """取出时间串里明确写下的偏移；`Z` 记作 `+00:00`，没写偏移返回 None。
+
+    与 `parse_iso()` 的区别：解析不出时区时不会默认成 UTC，而是老实返回 None，
+    这样调用方才能区分「作者写了 +05:30」和「作者什么都没写」。
+    """
+    if isinstance(value, datetime):
+        dt: datetime | None = value
+    elif value:
+        try:
+            dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+    else:
+        return None
+    offset = dt.utcoffset()
+    if offset is None:
+        return None
+    return _offset_text(int(offset.total_seconds() // 60))
+
+
+def site_offset_at(value=None) -> str:
+    """站点时区在某一时刻的偏移（`+08:00`）；不传时刻就取当前。
+
+    后台保存文章时「发布时间」按站点时区填写，所以记录下来的偏移就是它。
+    """
+    dt = parse_iso(value) or datetime.now(timezone.utc)
+    offset = dt.astimezone(settings.timezone).utcoffset()
+    if offset is None:
+        return "+00:00"
+    return _offset_text(int(offset.total_seconds() // 60))
+
+
+def format_with_recorded_offset(
+    value, tz_offset=None, fmt: str = "%Y年%m月%d日 %H:%M"
+) -> str:
+    """按「记录下来的偏移」格式化 UTC 时间串；没有记录时沿用站点时区。
+
+    这是本次「导入文章保留原时区」的核心：有 `tz_offset` 就用它把 UTC 换算成本地
+    时刻（例如 `+05:30` 的 04:30Z 显示为 10:00），不再用进程时区重算——后者会把
+    一篇写于 `+05:30` 的文章伪装成 `+08:00`。
+    """
+    dt = parse_iso(value)
+    if dt is None:
+        return "" if not value else str(value)
+    tz = tzinfo_from_offset(tz_offset) or settings.timezone
+    return dt.astimezone(tz).strftime(fmt)
+
+
+def offset_label(value, tz_offset=None) -> str:
+    """`UTC+05:30` 形式的偏移标注：有记录用记录值，否则按站点时区重算。"""
+    recorded = normalize_tz_offset(tz_offset)
+    if recorded:
+        return f"UTC{recorded}"
     dt = parse_iso(value)
     if dt is None:
         return ""
     offset = dt.astimezone(settings.timezone).utcoffset()
     if offset is None:
         return ""
-    total_minutes = int(offset.total_seconds() // 60)
-    sign = "+" if total_minutes >= 0 else "-"
-    hours, minutes = divmod(abs(total_minutes), 60)
-    return f"UTC{sign}{hours:02d}:{minutes:02d}"
+    return "UTC" + _offset_text(int(offset.total_seconds() // 60))
+
+
+def utc_offset_label(value) -> str:
+    """Jinja 过滤器：给出该时刻在站点时区里的偏移量，例如 `UTC+08:00`。
+
+    页面上的时间是按站点时区渲染的，读者未必在同一个时区；把偏移量标出来，
+    免得把「05:27」误读成自己本地的时间。
+    """
+    return offset_label(value)
 
 
 def local_year(value) -> int:

@@ -811,6 +811,14 @@ img.side-card__avatar {
   letter-spacing: 0.06em;
 }
 
+/* 列表卡片上的偏移标注：与文章页的 `.article__tz` 同义，只是放在元信息行里 */
+.entry__tz {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
 .entry__title {
   margin-bottom: 0.5rem;
   font-size: 1.25rem;

@@ -54,8 +54,8 @@
           {% endif %}
           <span class="article__byline">{{ site.author_name }}</span>
           <span class="dot" aria-hidden="true"></span>
-          <time datetime="{{ post.published_at }}">{{ post.published_at|date("%Y年%m月%d日 %H:%M") }}</time>
-          <span class="article__tz">{{ post.published_at|tz_offset }}</span>
+          <time datetime="{{ post.published_at }}">{{ post.published_at|recorded_date(post.tz_offset, "%Y年%m月%d日 %H:%M") }}</time>
+          <span class="article__tz">{{ post.published_at|recorded_tz(post.tz_offset) }}</span>
           <span class="dot" aria-hidden="true"></span>
           <span>{{ post.reading_time }} 分钟阅读</span>
           <span class="dot" aria-hidden="true"></span>
@@ -126,7 +126,7 @@
           {% for related in related_posts %}
             <li class="related__item">
               <a class="related__link" href="/post/{{ related.slug|urlencode }}">
-                <time class="related__date" datetime="{{ related.published_at }}">{{ related.published_at|date("%Y-%m-%d") }}</time>
+                <time class="related__date" datetime="{{ related.published_at }}">{{ related.published_at|recorded_date(related.tz_offset, "%Y-%m-%d") }}</time>
                 <span class="related__title">{{ related.title }}</span>
               </a>
             </li>

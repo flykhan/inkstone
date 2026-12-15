@@ -12,16 +12,20 @@ from . import db
 from .config import settings
 from .utils import (
     excerpt,
-    to_utc_iso,
     normalize_tags,
+    normalize_tz_offset,
     parse_iso,
     plain_text,
     reading_time,
+    recorded_offset_of,
     search_terms,
+    site_offset_at,
     snippet,
     slugify,
     taglist,
+    to_utc_iso,
     utc_now_iso,
+    tzinfo_from_offset,
 )
 
 POST_STATUSES = ("draft", "published")
@@ -186,7 +190,9 @@ def increment_views(post_id: int) -> None:
 
 # ---------------------------------------------------------------- 文章：相邻 / 相关
 
-_POST_BRIEF_SQL = "SELECT id, slug, title, published_at, created_at FROM posts "
+_POST_BRIEF_SQL = (
+    "SELECT id, slug, title, published_at, created_at, tz_offset FROM posts "
+)
 _ORDER_KEY_SQL = "COALESCE(published_at, created_at)"
 
 
@@ -197,6 +203,7 @@ def _post_brief(row: sqlite3.Row) -> dict:
         "slug": row["slug"],
         "title": row["title"],
         "published_at": row["published_at"] or row["created_at"],
+        "tz_offset": row["tz_offset"],
     }
 
 
@@ -250,7 +257,7 @@ def related_posts(post: dict | None, limit: int = 3) -> list[dict]:
     current_tags = {tag.casefold() for tag in taglist(post.get("tags") or "")}
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT id, slug, title, tags, published_at, created_at FROM posts "
+            "SELECT id, slug, title, tags, published_at, created_at, tz_offset FROM posts "
             "WHERE status = 'published' AND id <> ? "
             f"ORDER BY {_ORDER_KEY_SQL} DESC, id DESC",
             (post_id,),
@@ -414,7 +421,7 @@ def archive_groups() -> list[dict]:
     """
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT slug, title, published_at, created_at FROM posts "
+            "SELECT slug, title, published_at, created_at, tz_offset FROM posts "
             "WHERE status = 'published' "
             "ORDER BY COALESCE(published_at, created_at) DESC, id DESC"
         ).fetchall()
@@ -424,12 +431,18 @@ def archive_groups() -> list[dict]:
         published_at = row["published_at"] or row["created_at"]
         dt = parse_iso(published_at)
         if dt is not None:
-            local = dt.astimezone(settings.timezone)
+            # 归档的年/月按「记录下来的偏移」算：跨零点时不能拿站点时区重算。
+            local = dt.astimezone(tzinfo_from_offset(row["tz_offset"]) or settings.timezone)
             year, month = local.year, local.month
         else:  # 极端脏数据：归入 0 年 0 月，保证模板仍可渲染
             year, month = 0, 0
         groups.setdefault(year, {}).setdefault(month, []).append(
-            {"slug": row["slug"], "title": row["title"], "published_at": published_at}
+            {
+                "slug": row["slug"],
+                "title": row["title"],
+                "published_at": published_at,
+                "tz_offset": row["tz_offset"],
+            }
         )
 
     result: list[dict] = []
@@ -470,6 +483,10 @@ def _auto_slug(title: str, slug_input: str) -> str:
     return slugify(slug_input) or slugify(title) or ""
 
 
+# 区分「调用方没传 tz_offset」与「明确传 None（这篇不记录偏移）」。
+_UNSPECIFIED = object()
+
+
 def save_post(
     *,
     post_id: int | None,
@@ -480,10 +497,14 @@ def save_post(
     content_md: str,
     status: str,
     published_at: str | None = None,
+    tz_offset=_UNSPECIFIED,
 ) -> int | None:
     """新建或更新文章，返回文章 id。
 
     published_at 用于导入场景保留原始发布时间；为空时回退到当前时间。
+    tz_offset 是「记录下来的原始 UTC 偏移」（`+05:30`）。导入与后台保存显式传入；
+    不传时从 published_at 原文里取（演示数据写成 `+08:00` 会自动记下）；
+    显式传 None 表示这篇没有可记录的偏移（例如 frontmatter 只写了日期）。
     """
     title = (title or "").strip()[:200]
     content_md = content_md or ""
@@ -492,9 +513,14 @@ def save_post(
     if not summary:
         summary = excerpt(plain_text(content_md), 150)
     status = status if status in POST_STATUSES else "draft"
-    explicit_published_at = (published_at or "").strip() or None
-    if explicit_published_at:
-        explicit_published_at = to_utc_iso(explicit_published_at) or explicit_published_at
+    raw_published_at = (published_at or "").strip() or None
+    if tz_offset is _UNSPECIFIED:
+        offset_specified = False
+        offset_value = recorded_offset_of(raw_published_at) if raw_published_at else None
+    else:
+        offset_specified = True
+        offset_value = normalize_tz_offset(tz_offset)
+    explicit_published_at = to_utc_iso(raw_published_at) if raw_published_at else None
     now = utc_now_iso()
 
     with db.get_conn() as con:
@@ -504,18 +530,39 @@ def save_post(
                 return None
             base = _auto_slug(title, slug) or f"post-{post_id}"
             new_slug = _unique_slug(con, base, exclude_id=post_id)
-            effective_published_at = row["published_at"]
             if status == "published":
                 effective_published_at = (
-                    explicit_published_at or effective_published_at or now
+                    explicit_published_at or row["published_at"] or now
                 )
-                published_at = effective_published_at
             else:
-                published_at = effective_published_at
+                effective_published_at = row["published_at"]
+            if effective_published_at is None:
+                effective_offset = None
+            elif offset_specified:
+                # 调用方明确给了偏移（导入的原始偏移 / 后台的站点时区）就以它为准。
+                effective_offset = offset_value
+            elif explicit_published_at:
+                # 换了日期但没给偏移：按站点时区解释，和后台编辑器同一套规则。
+                effective_offset = offset_value or site_offset_at(effective_published_at)
+            else:
+                # 只改标题或正文：原样保留这篇已经记录过的偏移。
+                effective_offset = row["tz_offset"]
             con.execute(
                 "UPDATE posts SET slug = ?, title = ?, summary = ?, content_md = ?, "
-                "tags = ?, status = ?, updated_at = ?, published_at = ? WHERE id = ?",
-                (new_slug, title, summary, content_md, tags, status, now, published_at, post_id),
+                "tags = ?, status = ?, updated_at = ?, published_at = ?, tz_offset = ? "
+                "WHERE id = ?",
+                (
+                    new_slug,
+                    title,
+                    summary,
+                    content_md,
+                    tags,
+                    status,
+                    now,
+                    effective_published_at,
+                    effective_offset,
+                    post_id,
+                ),
             )
             _sync_tags(con, int(post_id), tags)
             return int(post_id)
@@ -524,9 +571,23 @@ def save_post(
             "post-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         )
         new_slug = _unique_slug(con, base)
+        if status == "published":
+            final_published_at = explicit_published_at or now
+            if offset_specified:
+                final_offset = offset_value
+            elif explicit_published_at:
+                # 带偏移的原文由 recorded_offset_of 取；没写偏移就按站点时区解释。
+                final_offset = offset_value or site_offset_at(final_published_at)
+            else:
+                # 「用当前时间发布」：当前时间就是站点时区的本地时刻。
+                final_offset = site_offset_at(now)
+        else:
+            final_published_at = None
+            final_offset = None
         cur = con.execute(
             "INSERT INTO posts(slug, title, summary, content_md, tags, status, views,"
-            " created_at, updated_at, published_at) VALUES(?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+            " created_at, updated_at, published_at, tz_offset)"
+            " VALUES(?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
             (
                 new_slug,
                 title,
@@ -536,7 +597,8 @@ def save_post(
                 status,
                 now,
                 now,
-                (explicit_published_at or now) if status == "published" else None,
+                final_published_at,
+                final_offset,
             ),
         )
         new_id = int(cur.lastrowid)
@@ -608,11 +670,15 @@ def toggle_post_status(post_id: int) -> str | None:
         new_status = "draft" if row["status"] == "published" else "published"
         now = utc_now_iso()
         published_at = row["published_at"]
+        tz_offset = row["tz_offset"]
         if new_status == "published" and not published_at:
             published_at = now
+            # 这一刻是站点时区的本地时间，记下偏移，回显时不再靠进程时区猜。
+            tz_offset = site_offset_at(now)
         con.execute(
-            "UPDATE posts SET status = ?, published_at = ?, updated_at = ? WHERE id = ?",
-            (new_status, published_at, now, post_id),
+            "UPDATE posts SET status = ?, published_at = ?, tz_offset = ?, "
+            "updated_at = ? WHERE id = ?",
+            (new_status, published_at, tz_offset, now, post_id),
         )
         return new_status
 

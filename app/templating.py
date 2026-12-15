@@ -22,6 +22,8 @@ from .utils import (
     excerpt,
     format_date,
     format_footer,
+    format_with_recorded_offset,
+    offset_label,
     reading_time,
     search_terms,
     taglist,
@@ -110,6 +112,9 @@ templates.env.filters.update(
     {
         "date": format_date,
         "tz_offset": utc_offset_label,
+        # 优先按文章记录下来的偏移显示；没有记录时才退回站点时区。
+        "recorded_date": format_with_recorded_offset,
+        "recorded_tz": offset_label,
         "md": render_markdown,
         "taglist": taglist,
         "excerpt": excerpt,

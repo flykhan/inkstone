@@ -33,7 +33,8 @@ CREATE TABLE posts (
     views        INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
-    published_at TEXT
+    published_at TEXT,
+    tz_offset    TEXT
 );
 
 -- table: settings

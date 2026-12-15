@@ -45,7 +45,11 @@
               <p class="feature__summary">{{ featured.summary|clean_summary }}</p>
             {% endif %}
             <p class="feature__meta">
-              <time datetime="{{ featured.published_at }}">{{ featured.published_at|date }}</time>
+              <time datetime="{{ featured.published_at }}">{{ featured.published_at|recorded_date(featured.tz_offset) }}</time>
+              {% if featured.tz_offset %}
+              <span class="dot" aria-hidden="true"></span>
+              <span class="entry__tz">{{ featured.published_at|recorded_tz(featured.tz_offset) }}</span>
+              {% endif %}
               <span class="dot" aria-hidden="true"></span>
               <span>{{ featured.reading_time }} 分钟阅读</span>
             </p>
@@ -131,7 +135,7 @@
             {% for item in sidebar.recent %}
               <li>
                 <a href="/post/{{ item.slug|urlencode }}">{{ item.title }}</a>
-                <time datetime="{{ item.published_at }}">{{ item.published_at|date("%m-%d") }}</time>
+                <time datetime="{{ item.published_at }}">{{ item.published_at|recorded_date(item.tz_offset, "%m-%d") }}</time>
               </li>
             {% endfor %}
           </ol>
