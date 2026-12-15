@@ -3,7 +3,6 @@
 {% from "_post_card.html" import card %}
 
 {% block title %}标签：{{ tag }} · {{ site.site_title }}{% endblock %}
-{% block meta_description %}浏览「{{ site.site_title }}」中标签为「{{ tag }}」的文章。{% endblock %}
 
 {% block head %}
   {#- 这个标签的独立订阅源：只含该标签的已发布文章，见 routes_public.tag_feed。 -#}

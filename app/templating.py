@@ -6,6 +6,7 @@ import json
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
@@ -23,6 +24,7 @@ from .utils import (
     format_date,
     format_footer,
     format_with_recorded_offset,
+    meta_description,
     offset_label,
     reading_time,
     search_terms,
@@ -139,6 +141,15 @@ def base_context(request: Request) -> dict:
         ),
         "now_year": datetime.now(settings.timezone).year,
         "site_url": settings.site_url_base,
+        # canonical / og:url 用的路径：Starlette 给的 request.url.path 是解码态，
+        # 直接拼进 <link rel="canonical"> 会输出 /tag/技术 这样的非 ASCII URL。
+        # 这里只编码一次（quote 不会二次编码 %，也不会动已解码的字符），
+        # 让 /tag/技术 与 /tag/%E6%8A%80%E6%9C%AF 两个入口得到同一个 canonical。
+        "quoted_path": quote(request.url.path, safe="/"),
+        # 默认描述：站点描述；各页面通过 render(description=...) 覆盖成有区分度的文案。
+        "page_description": meta_description(
+            site.get("site_description") or site.get("site_title", "")
+        ),
         "asset_version": ASSET_VERSION,
         "site_jsonld": site_jsonld(site),
     }
@@ -146,6 +157,11 @@ def base_context(request: Request) -> dict:
 
 def render(request: Request, template_name: str, status_code: int = 200, **context) -> HTMLResponse:
     ctx = base_context(request)
+    # render(description=...) 是给各页面的「人话入口」：模板里只认 page_description
+    # 一份真源（meta / og / twitter 三处同源），避免调用方各写各的字段名。
+    description = context.pop("description", None)
+    if description:
+        ctx["page_description"] = meta_description(description)
     ctx.update(context)
     return templates.TemplateResponse(
         request=request, name=template_name, context=ctx, status_code=status_code

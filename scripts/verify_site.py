@@ -47,6 +47,9 @@ MAX_LINK_CHECKS = 80
 # 站内资源允许的状态码（3xx 未跟随、405 用于只支持 GET 的资源）。
 ALLOWED_LINK_STATUS = (200, 301, 302, 304, 405)
 
+# 与 app/utils.py 的 DESCRIPTION_MAX 保持一致：搜索结果摘要的常见上限。
+DESCRIPTION_MAX = 155
+
 USER_AGENT = "inkstone-verify-site/1.0 (+stdlib urllib)"
 
 SECTION_REACH = "1. 页面可达性"
@@ -779,6 +782,28 @@ def verify_html(ctx: Context) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _description_entries(ctx: Context) -> dict[str, str]:
+    """取「最容易被分享、也最容易复制同一句话」的若干页面的 description。
+
+    路径固定为首页、第 2 页、归档、标签索引、标签页、关于、搜索、404：
+    这正是审计里「8 个页面描述全一样」的那一组。404 页不在 200 抓取集合里
+    （可达性那节只登记成功的 HTML），所以单独按 404 语义取一次。
+    """
+    entries: dict[str, str] = {}
+    wanted = {"/", "/page/2", "/archive", "/tags", "/about", "/search"}
+    if ctx.tag_path:
+        wanted.add(ctx.tag_path)
+    for path, _html, scan in ctx.pages:
+        if path in wanted:
+            entries[path] = scan.meta_content("description")
+    resp = ctx.site.fetch("/nope")
+    if resp.status == 404 and resp.is_html:
+        scan = PageScan()
+        scan.feed(resp.text)
+        entries["/nope"] = scan.meta_content("description")
+    return entries
+
+
 def verify_seo(ctx: Context) -> None:
     """第 3 节：Open Graph、canonical、结构化数据，以及 SITE_URL 一致性。"""
     checker = ctx.checker
@@ -843,6 +868,36 @@ def verify_seo(ctx: Context) -> None:
     non_post_count = len(targets) - (1 if ctx.post_path else 0)
     _aggregate(checker, SECTION_SEO, "非文章页 og:title 与 <title> 一致", mismatched,
                    f"{non_post_count} 个非文章页 og:title 与 <title> 一致")
+
+    # description 的区分度：分享卡与搜索结果里，这一段和标题一起出现三遍
+    # （meta / og / twitter），全站复制同一句等于每张卡都长得一样。
+    descriptions = _description_entries(ctx)
+    by_text: dict[str, list[str]] = {}
+    for path, text in descriptions.items():
+        by_text.setdefault(text, []).append(path)
+    duplicates = [
+        f"{text!r} 同时出现在 {'、'.join(paths)}"
+        for text, paths in by_text.items()
+        if len(paths) > 1
+    ]
+    _aggregate(checker, SECTION_SEO, "description 各页面互不相同", duplicates,
+                   f"{len(descriptions)} 个页面 description 均不同")
+
+    too_long = [
+        f"{path}（{len(text)} 字符：{text!r}）"
+        for path, text in descriptions.items()
+        if len(text) > DESCRIPTION_MAX
+    ]
+    _aggregate(checker, SECTION_SEO, f"description 长度 ≤{DESCRIPTION_MAX} 字符", too_long,
+                   f"全部不超过 {DESCRIPTION_MAX} 字符")
+
+    dirty = [
+        f"{path}（{text!r}）"
+        for path, text in descriptions.items()
+        if not text.strip() or "<" in text or ">" in text or "&amp;" in text or "&#" in text
+    ]
+    _aggregate(checker, SECTION_SEO, "description 为纯文本（无 HTML 标签与实体残留）", dirty,
+                   f"{len(descriptions)} 个页面的 description 均为纯文本")
 
     # 文章页 ld+json：可解析且含 "@type": "Article"
     if not ctx.post_path:

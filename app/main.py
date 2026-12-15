@@ -18,6 +18,7 @@ from .config import settings
 from .routes_admin import router as admin_router
 from .routes_public import router as public_router
 from .templating import render
+from .utils import meta_description
 
 logging.basicConfig(
     level=logging.INFO,
@@ -276,6 +277,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
             request,
             "404.html",
             page_title="页面不存在",
+            # 404 页的描述要说明「这里没有东西」，而不是复制站点简介；
+            # 同一个 handler 也服务 /tag/<不存在> 与 /tag/<不存在>/feed.xml。
+            description=meta_description("这个地址没有对应内容，可能文章已删除或链接写错了。"),
             recent_posts=repo.list_published(5, 0),
             status_code=404,
         )

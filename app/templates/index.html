@@ -3,8 +3,6 @@
 {% from "_post_card.html" import card %}
 
 {% block title %}{% if pagination.page > 1 %}第 {{ pagination.page }} 页 · {% endif %}{{ site.site_title }}{% endblock %}
-{#- 第 2 页起要和首页的 description 区分：同一句话会让分页看起来是首页的重复副本。 -#}
-{% block meta_description %}{% if pagination.page > 1 %}{{ site.site_description }}（第 {{ pagination.page }} 页，按发布时间倒序）{% else %}{{ site.site_description }}{% endif %}{% endblock %}
 
 {% block head %}
   {% if pagination.prev_url %}<link rel="prev" href="{{ pagination.prev_url }}">{% endif %}

@@ -369,6 +369,25 @@ def clean_summary(text: str, length: int = 0) -> str:
     return cleaned
 
 
+# 搜索结果摘要的常见上限是 155 字符（按字符数算，中文同样适用）；
+# 页面 description、og:description、twitter:description 共用这一份文本。
+DESCRIPTION_MAX = 155
+
+
+def meta_description(text: str, length: int = DESCRIPTION_MAX) -> str:
+    """把任意来源压成合规的页面描述：纯文本、无 Markdown/HTML 残留、长度可控。
+
+    为什么统一在这里做：描述文本来自站点设置、作者简介、文章摘要与各页拼出来的
+    句子，来源不同、质量不一。若不集中清洗，分享卡上可能冒出半个 <a> 标签，或者
+    三处（meta / og / twitter）各截各的，同一页面出现三种描述。
+    """
+    cleaned = clean_summary(text or "")
+    if len(cleaned) > length:
+        # 省略号本身占一位，所以正文只取 length-1；rstrip 防止「词尾 + 空格 + …」。
+        cleaned = cleaned[: length - 1].rstrip() + "…"
+    return cleaned
+
+
 def format_footer(text: str) -> str:
     year = datetime.now(settings.timezone).year
     return (text or "").replace("{year}", str(year))
