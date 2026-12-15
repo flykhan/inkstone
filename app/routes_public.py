@@ -199,6 +199,11 @@ def _article_jsonld(post: dict, site: dict, image_url: str) -> str:
     page_url = settings.site_url_base + _post_url(post["slug"])
     published = _jsonld_date(post["published_at"] or post["created_at"])
     modified = _jsonld_date(post["updated_at"]) or published
+    # dateModified 不能早于 datePublished：结构化数据里这条会被判成数据错误
+    # （导入的文章 updated_at 是导入时刻，published_at 可能更晚）。按字符串比较安全，
+    # 两者都是同一种 ISO 8601 写法。
+    if modified < published:
+        modified = published
     return jsonld_dumps(
         {
             "@context": "https://schema.org",
