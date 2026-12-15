@@ -64,6 +64,31 @@
 - 镜像的 tag 有三类：`v<version>`（如 `v1.2.0`）、`<version>`（如 `1.2.0`）、`latest`。生产环境写死版本号，别用 `latest`。
 - Docker Hub 上的 `flykhan/zhishang-blog` 是早期手工发布的 `linux/amd64` 单架构镜像（最新 `1.1.1`）；`ghcr.io` 上的是发布流程自动构建，`linux/amd64` 与 `linux/arm64` 都有。
 
+### 1.1 签名与校验
+
+四类产物的签名方式不一样，先看这张表再决定下载后验什么：
+
+| 产物 | 签名方式 | 什么时候有 |
+|---|---|---|
+| `.rpm` | 维护者 GPG 私钥（`rpmsign`），验法 `rpm -Kv` | 仓库配了 `GPG_KEY_ID` 才签 |
+| `SHA256SUMS` | 维护者 GPG 私钥，附 `SHA256SUMS.asc` | 同上 |
+| `.deb` / `.tar.gz` | 不单独签，靠 `SHA256SUMS` 兜住 | 无 |
+| 容器镜像 | cosign keyless，绑 GitHub Actions 的 OIDC 身份 | 每次发布都签 |
+| `tar.gz` / `.deb` / `.rpm` | GitHub 来源证明（`gh attestation verify`） | 每次发布都生成 |
+
+仓库没有配 GPG secret 时，发布页上就只有 `SHA256SUMS`、没有 `.asc`，rpm 也是未签名的，这是默认状态而不是漏发。
+
+最常用的一条（rpm + 校验和都覆盖，只下载了部分包时加 `--ignore-missing`）：
+
+```bash
+sudo rpm --import zhishang-signing-key.asc
+rpm -Kv zhishang-blog-<version>-1.x86_64.rpm
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+维护者怎么生成密钥、怎么配 secret、deb 为什么只能在仓库层签名（reprepro 配方）、镜像的 `cosign verify` 怎么写、离线环境怎么预置公钥，都在 [SIGNING.md](SIGNING.md)。
+
 ---
 
 ## 2. tar.gz 手工安装

@@ -564,6 +564,7 @@ docker compose up -d --force-recreate
 8. **升级前先备份**：Schema 变更不删数据，但回滚需要一份可用备份。
 9. **别在公网暴露 `/data`**：反向代理只转发 `/`，不要把文件服务器指到数据目录。
 10. **评论保持审核**：默认待审后公开，垃圾评论不会直接出现在前台。
+11. **装包前验签名**：rpm 先 `sudo rpm --import zhishang-signing-key.asc` 再 `rpm -Kv`，deb 与 tar.gz 用 `gpg --verify SHA256SUMS.asc SHA256SUMS` 加 `sha256sum -c`，镜像用 `cosign verify`。默认发布不带 GPG 签名（没配 `GPG_KEY_ID` 就不签），命令和常见报错见 [docs/SIGNING.md](docs/SIGNING.md)。
 
 ---
 

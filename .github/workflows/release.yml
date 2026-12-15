@@ -9,16 +9,28 @@
 #   package        amd64：便携 tar.gz + deb/rpm
 #   package-arm64  arm64：交叉 vendoring 后打 deb/rpm（外加一份 arm64 便携包）
 #   docker         多架构镜像（linux/amd64,linux/arm64）推 ghcr.io；Docker Hub 有 secret 才推
-#   release        汇总所有产物 → 生成 SHA256SUMS → 创建 GitHub Release
+#   release        汇总所有产物 → 生成 SHA256SUMS →（可选）签 SHA256SUMS
+#                  → 生成来源证明 → 创建 GitHub Release
+#
+# 签名与来源证明（全部可选，缺 secret 时跳过，不阻塞发布）：
+#   package / package-arm64  配了 GPG_KEY_ID 时给 .rpm 加 OpenPGP 签名，并在上传前校一遍
+#   release                  对 SHA256SUMS 做 detached 签名 + 导出公钥，一起挂到 Release；
+#                            对 tar.gz / deb / rpm 生成 GitHub 来源证明（attestation）
+#   docker                   用 cosign keyless 签推送后的镜像 digest（ghcr 必签，Docker Hub 有 secret 才签）
 #
 # 为什么 amd64 / arm64 要分两个 job：
 #   vendor/ 里的 pydantic_core / markupsafe / yaml 带编译扩展（.so），绑定 CPython 小版本
 #   + CPU 架构。nfpm 的 ARCH 只改包元数据，不会改变 .so 的架构，所以每个架构必须各自
 #   vendor 一次（build_dist.py 的 --target-platform / --target-python 只下 wheel 不编译）。
 #
-# 权限按 job 最小化：只有 docker 能写 packages，只有 release 能写 contents。
+# 权限按 job 最小化：只有 docker 能写 packages，只有 release 能写 contents；
+# docker / release 额外要 id-token（cosign keyless、attestation 都要 OIDC），
+# release 还要 attestations: write 才能写来源证明。
 # 必须的 secret：无——推 ghcr 用仓库自带的 GITHUB_TOKEN。
 # 可选 secret：DOCKERHUB_USERNAME / DOCKERHUB_TOKEN（两者都配才会推 Docker Hub）。
+# 可选签名 secret：GPG_PRIVATE_KEY（armored 私钥）/ GPG_KEY_ID / GPG_PASSPHRASE。
+#   三个都不配时，rpmsign 与 SHA256SUMS 签名两步整体 skip，发布照常成功——
+#   fork 用户和没配密钥的人必须能发版，这是硬要求。
 
 name: Release
 
@@ -102,6 +114,11 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      # 可选签名材料。GitHub 的 if 表达式不允许直接引用 secrets 上下文，
+      # 所以先落到 job env，步骤里用 env.GPG_KEY_ID 判断有没有配。
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     steps:
       - name: 检出代码（含 tag，build_dist.py 可能用 git describe 兜底）
         uses: actions/checkout@v4
@@ -185,6 +202,77 @@ jobs:
           echo '--- dist ---'
           ls -l dist/
 
+      # 可选：给 rpm 加 OpenPGP 签名。没配 GPG_KEY_ID 时整步跳过，产物照旧上传。
+      # 必须排在 upload-artifact 之前——签名会改写 rpm 文件本身（加 header 签名段），
+      # 上传后再签，release 里的 SHA256SUMS 就和附件对不上了。
+      - name: 签名 rpm（可选，未配置 GPG_KEY_ID 则跳过）
+        if: ${{ env.GPG_KEY_ID != '' }}
+        env:
+          # 固定英文输出，下面按 "Signature ...: OK" 断言；runner 默认 locale 不一定稳定
+          LC_ALL: C
+        run: |
+          set -eu
+          # ubuntu runner 不预装 rpm；rpmsign 就在 rpm 包里（ubuntu:24.04 的 rpm 4.18 实测有）
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+          command -v rpmsign
+
+          # Debian/Ubuntu 的 rpm 把 %__gpg 编译成了 /usr/bin/gpg2，而 gnupg 只提供 /usr/bin/gpg，
+          # 不覆盖就会 "error: Could not exec gpg"。Fedora 上本来就是 /usr/bin/gpg，覆盖无副作用。
+          printf '%%__gpg %s\n' "$(command -v gpg)" > "$HOME/.rpmmacros"
+
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --list-secret-keys --keyid-format long "$GPG_KEY_ID"
+
+          # rpm 调 gpg 时不带 --batch、也不吃 stdin，能用的扩展点只有 _gpg_sign_cmd_extra_args
+          # （rpm 4.18 与 6.x 的默认 %__gpg_sign_cmd 里都有它）。passphrase 只能这样递进去：
+          # --pinentry-mode loopback 关掉 pinentry，--passphrase-file 提供口令。
+          # 不配 GPG_PASSPHRASE（密钥无口令）时就不加，gpg 直接签。
+          rpm_gpg_args="--batch --pinentry-mode loopback"
+          passfile=''
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            passfile="$(mktemp)"
+            printf '%s' "$GPG_PASSPHRASE" > "$passfile"
+            chmod 600 "$passfile"
+            rpm_gpg_args="$rpm_gpg_args --passphrase-file $passfile"
+          fi
+          # _gpg_name 给 rpm < 6，_openpgp_sign_id 给 rpm 6.x（6.0 起改名），两个都定义不冲突
+          rpm --define "_gpg_name $GPG_KEY_ID" \
+              --define "_openpgp_sign_id $GPG_KEY_ID" \
+              --define "_gpg_sign_cmd_extra_args $rpm_gpg_args" \
+              --addsign dist/*.rpm
+          [ -z "$passfile" ] || rm -f "$passfile"
+
+          # rpm -Kv 读的是 rpm 自己的 keyring（4.18 起内置解析器，Fedora 44 走 rpm-sequoia），
+          # 不是 gpg 的 homedir。不 import 进去，验签结果全是 NOKEY。
+          pub="$(mktemp --suffix=.asc)"
+          gpg --batch --armor --export "$GPG_KEY_ID" > "$pub"
+          rpm --import "$pub"
+
+          log="$(mktemp)"
+          rpm -Kv dist/*.rpm | tee "$log" || true
+          fail=0
+          if grep -q 'NOKEY' "$log"; then
+            echo "::error::rpm 签名校验失败：公钥没进 rpm keyring（NOKEY）"
+            fail=1
+          fi
+          if grep -q 'NOT OK' "$log"; then
+            echo "::error::rpm 签名校验失败：存在 NOT OK"
+            fail=1
+          fi
+          signed="$(grep -Eic 'signature' "$log" || true)"
+          total=0
+          for f in dist/*.rpm; do
+            [ -f "$f" ] || continue
+            total=$((total + 1))
+          done
+          echo "已签名条目 ${signed} / rpm 文件 ${total}"
+          if [ "$signed" -lt "$total" ]; then
+            echo "::error::有 rpm 没带上签名（${signed}/${total}）"
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] || exit 1
+
       - name: 上传 amd64 产物
         uses: actions/upload-artifact@v4
         with:
@@ -205,6 +293,10 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      # 同 package：可选签名材料经 env 中转，供签名步骤的 if 判断
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     steps:
       - name: 检出代码（含 tag）
         uses: actions/checkout@v4
@@ -291,6 +383,65 @@ jobs:
           rm -f "dist/zhishang-blog-${VERSION}.tar.gz.sha256"
           ls -l dist/
 
+      # 与 amd64 那段相同，只是产物架构不同（ARM 的 rpm 在 x86 上签名没问题，签名只碰 header）
+      - name: 签名 rpm（可选，未配置 GPG_KEY_ID 则跳过）
+        if: ${{ env.GPG_KEY_ID != '' }}
+        env:
+          LC_ALL: C
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+          command -v rpmsign
+
+          # Debian/Ubuntu 的 rpm 默认 %__gpg 指向不存在的 /usr/bin/gpg2，必须覆盖
+          printf '%%__gpg %s\n' "$(command -v gpg)" > "$HOME/.rpmmacros"
+
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --list-secret-keys --keyid-format long "$GPG_KEY_ID"
+
+          rpm_gpg_args="--batch --pinentry-mode loopback"
+          passfile=''
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            passfile="$(mktemp)"
+            printf '%s' "$GPG_PASSPHRASE" > "$passfile"
+            chmod 600 "$passfile"
+            rpm_gpg_args="$rpm_gpg_args --passphrase-file $passfile"
+          fi
+          rpm --define "_gpg_name $GPG_KEY_ID" \
+              --define "_openpgp_sign_id $GPG_KEY_ID" \
+              --define "_gpg_sign_cmd_extra_args $rpm_gpg_args" \
+              --addsign dist/*.rpm
+          [ -z "$passfile" ] || rm -f "$passfile"
+
+          pub="$(mktemp --suffix=.asc)"
+          gpg --batch --armor --export "$GPG_KEY_ID" > "$pub"
+          rpm --import "$pub"
+
+          log="$(mktemp)"
+          rpm -Kv dist/*.rpm | tee "$log" || true
+          fail=0
+          if grep -q 'NOKEY' "$log"; then
+            echo "::error::rpm 签名校验失败：公钥没进 rpm keyring（NOKEY）"
+            fail=1
+          fi
+          if grep -q 'NOT OK' "$log"; then
+            echo "::error::rpm 签名校验失败：存在 NOT OK"
+            fail=1
+          fi
+          signed="$(grep -Eic 'signature' "$log" || true)"
+          total=0
+          for f in dist/*.rpm; do
+            [ -f "$f" ] || continue
+            total=$((total + 1))
+          done
+          echo "已签名条目 ${signed} / rpm 文件 ${total}"
+          if [ "$signed" -lt "$total" ]; then
+            echo "::error::有 rpm 没带上签名（${signed}/${total}）"
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] || exit 1
+
       - name: 上传 arm64 产物
         uses: actions/upload-artifact@v4
         with:
@@ -313,6 +464,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # cosign keyless 签名要用 OIDC 换一张短期证书（把签名绑到这次 workflow 的身份上），
+      # 这是 id-token: write 唯一的作用，不涉及任何长期密钥。
+      id-token: write
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       # Docker Hub 是可选目标：没配这两个 secret 时为空字符串，下面两步的 if 为假、整段跳过。
@@ -329,6 +483,9 @@ jobs:
       - name: Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: 安装 cosign
+        uses: sigstore/cosign-installer@v3
+
       - name: 登录 ghcr.io
         uses: docker/login-action@v3
         with:
@@ -336,13 +493,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # id: build 是为了拿 build-push-action 输出的 digest 去给 cosign 签：
+      # 多架构构建推出去的是 manifest list，tag 可以被移动，digest 才是不可变的那个东西。
       - name: 构建并推送（ghcr.io，amd64 + arm64）
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          # 显式打开 buildx 的 provenance attestation（默认行为在不同 buildx 版本里变过，
+          # 写出来才不会哪天悄悄消失）
+          provenance: true
           tags: |
             ghcr.io/${{ needs.meta.outputs.image }}:v${{ needs.meta.outputs.version }}
             ghcr.io/${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.version }}
@@ -355,6 +518,22 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=MIT
 
+      - name: 用 cosign 签名 ghcr 镜像（keyless）
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          # digest 形如 sha256:xxxx；为空说明推送没发生，白签一个空名没意义
+          if [ -z "${DIGEST:-}" ]; then
+            echo "::error::拿不到 build-push-action 的 digest，无法签名"
+            exit 1
+          fi
+          image="ghcr.io/${{ needs.meta.outputs.image }}@${DIGEST}"
+          echo "签名 ${image}"
+          # --yes：跳过 cosign 的交互确认；keyless 的签名与证书会写进镜像仓库旁边的
+          # OCI 1.1 附件里，校验用 cosign verify（见 docs/SIGNING.md）
+          cosign sign --yes "$image"
+
       # ---- 以下两步仅在配了 Docker Hub secret 时执行，没配就整体跳过 ----
       - name: 登录 Docker Hub（可选）
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
@@ -364,6 +543,7 @@ jobs:
           password: ${{ env.DOCKERHUB_TOKEN }}
 
       - name: 构建并推送（Docker Hub，可选）
+        id: build-dockerhub
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
         uses: docker/build-push-action@v6
         with:
@@ -371,10 +551,25 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          provenance: true
           tags: |
             flykhan/zhishang-blog:v${{ needs.meta.outputs.version }}
             flykhan/zhishang-blog:${{ needs.meta.outputs.version }}
             flykhan/zhishang-blog:latest
+
+      - name: 用 cosign 签名 Docker Hub 镜像（可选）
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        env:
+          DIGEST: ${{ steps.build-dockerhub.outputs.digest }}
+        run: |
+          set -eu
+          if [ -z "${DIGEST:-}" ]; then
+            echo "::error::拿不到 build-push-action 的 digest，无法签名"
+            exit 1
+          fi
+          image="index.docker.io/flykhan/zhishang-blog@${DIGEST}"
+          echo "签名 ${image}"
+          cosign sign --yes "$image"
 
   # ---------------------------------------------------------------------------
   # 汇总产物 → Release
@@ -386,6 +581,14 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # 生成来源证明需要的两把钥匙：id-token 换 OIDC 令牌，attestations 才能真正写入
+      id-token: write
+      attestations: write
+    env:
+      # 可选签名材料（同 package job）。没配 GPG_KEY_ID 时签名步骤 skip。
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     steps:
       - name: 下载两个架构的产物
         uses: actions/download-artifact@v4
@@ -412,6 +615,56 @@ jobs:
           echo '--- SHA256SUMS ---'
           cat SHA256SUMS
 
+      # 来源证明（GitHub Attestations）：证明「这个文件由本仓库的哪次 workflow、哪个 commit 构建」。
+      # 与 GPG 签名互补——GPG 回答「谁签的」，attestation 回答「谁构建的」。
+      # 用 glob 一次只喂一类文件：一类一个步骤，失败时一眼能看出是哪种产物出问题。
+      # 注意：attestation 需要 public 仓库或 GitHub Enterprise Cloud；私有仓库上这三步会报错，
+      # 那种情况下得把这三步删掉（GPG 与 cosign 不受影响）。
+      - name: 生成来源证明（便携包 tar.gz）
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+
+      - name: 生成来源证明（deb）
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.deb
+
+      - name: 生成来源证明（rpm）
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.rpm
+
+      # 可选：给 SHA256SUMS 做 detached 签名，并把公钥一起发出去。
+      # 用户拿到 SHA256SUMS.asc + 公钥就能确认「校验和文件本身没被改」，
+      # 否则中间人换了包也顺手换 SHA256SUMS 就没人拦得住。
+      - name: 签名 SHA256SUMS 并导出公钥（可选，未配置 GPG_KEY_ID 则跳过）
+        if: ${{ env.GPG_KEY_ID != '' }}
+        run: |
+          set -eu
+          cd dist
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --list-secret-keys --keyid-format long "$GPG_KEY_ID"
+
+          gpg_args=(--batch --yes --local-user "$GPG_KEY_ID")
+          passfile=''
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            passfile="$(mktemp)"
+            printf '%s' "$GPG_PASSPHRASE" > "$passfile"
+            chmod 600 "$passfile"
+            gpg_args+=(--pinentry-mode loopback --passphrase-file "$passfile")
+          fi
+          gpg "${gpg_args[@]}" --armor --detach-sign SHA256SUMS
+          gpg --batch --armor --export "$GPG_KEY_ID" > zhishang-signing-key.asc
+          [ -z "$passfile" ] || rm -f "$passfile"
+
+          ls -l SHA256SUMS SHA256SUMS.asc zhishang-signing-key.asc
+
+          # 自证：拿刚导出的公钥在空 keyring 里验一遍，别把一个签废的文件发出去
+          vhome="$(mktemp -d)"
+          GNUPGHOME="$vhome" gpg --batch --import zhishang-signing-key.asc
+          GNUPGHOME="$vhome" gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+
       - name: 创建 Release
         uses: softprops/action-gh-release@v2
         with:
@@ -424,6 +677,11 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/SHA256SUMS
+            dist/SHA256SUMS.asc
+            dist/zhishang-signing-key.asc
+          # 没配签名密钥时上面两个 .asc 不存在；默认就是 false（只告警不失败），
+          # 但这里写死，免得哪天改了默认值把「没有 secret 也能发版」这条给坑了。
+          fail_on_unmatched_files: false
           body: |
             「纸上」v${{ needs.meta.outputs.version }}
 
@@ -464,5 +722,31 @@ jobs:
             ## 校验
 
             下载后可用 `sha256sum -c SHA256SUMS` 核对完整性。
+
+            本次发布如果附带 `SHA256SUMS.asc` 与 `zhishang-signing-key.asc`（维护者配了签名密钥），
+            再验一层签名；没有这两个文件说明该次发布未启用 GPG 签名，属正常情况：
+
+            ```sh
+            gpg --import zhishang-signing-key.asc
+            gpg --verify SHA256SUMS.asc SHA256SUMS
+            ```
+
+            rpm 包本身带 OpenPGP 签名，导入公钥后 `rpm -Kv zhishang-blog-*.rpm` 应显示
+            `Signature ... : OK`。deb 的签名在 apt 仓库层，单包下载时以 SHA256SUMS + 签名为准。
+
+            所有附件都用 GitHub 来源证明签过，可核对「它确实由本仓库的发布流水线构建」：
+
+            ```sh
+            gh attestation verify zhishang-blog_${{ needs.meta.outputs.version }}_amd64.deb \
+              -R ${{ github.repository }}
+            ```
+
+            Docker 镜像用 cosign 校验（keyless，签名绑定 GitHub Actions 的 OIDC 身份）：
+
+            ```sh
+            cosign verify ghcr.io/${{ needs.meta.outputs.image }}:v${{ needs.meta.outputs.version }} \
+              --certificate-identity-regexp 'https://github.com/${{ github.repository }}/.github/workflows/release.yml@.*' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+            ```
 
             详细部署说明见仓库的 DEPLOYMENT.md 与 docs/PACKAGING.md。
