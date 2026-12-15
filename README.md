@@ -187,25 +187,31 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 
 ## 已发布镜像（Docker Hub）
 
-镜像：`flykhan/inkstone`（linux/amd64），manifest digest：
+镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:c57c695ed489b06f90f11d8f9af741dc4393331b9749781342536b5ed634fc77
+sha256:4f4f68d2e48f6fc0fecc2efd1c1c059e400ff965a68e511e763763fc08d45a52
 ```
 
 | Tag | 说明 |
 |---|---|
-| `2.0.0` | 固定版本（当前最新：更名砚边 + 设计重做 + 完整 Markdown/数学 + 安装包与签名） |
-| `1.1.0` | 上一版（保留） |
+| `2.7.0` | 固定版本（当前最新：每篇文章自动生成分享卡） |
+| `2.6.0` | 导入保留原始时区偏移、首屏瘦身 |
+| `2.5.1` | 配色护栏、表格语义与滚动容器 |
+| `2.0.0` | 更名砚边 + 设计重做 + 完整 Markdown/数学 + 安装包与签名 |
+| `1.1.0` | 上一代（保留） |
 | `1.1` | 1.1.x 版本线 |
 | `1.0.0` | 更早版本（保留） |
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:2.0.0
+docker pull flykhan/inkstone:2.7.0
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
+
+# 想装别的版本不用改文件
+INKSTONE_VERSION=2.6.0 docker compose -f docker-compose.release.yml up -d
 ```
 
 镜像不含站点数据与密钥；首次启动会自动初始化 SQLite，并按 `ADMIN_PASSWORD` 环境变量创建管理员（未设置时生成随机密码写入 `/data/initial_admin_password.txt`）。升级前请先备份数据卷。

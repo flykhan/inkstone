@@ -26,6 +26,14 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [Unreleased]
+
+### Changed
+
+- `docker-compose.release.yml` 的镜像标签改成 `${INKSTONE_VERSION:-2.7.0}`：不写变量就用这个默认值，想装别的版本 `INKSTONE_VERSION=2.6.0 docker compose ... up -d` 即可，不用改文件。默认值由新增的 `scripts/check_version.py`（`make version`，CI 里也跑）校验必须等于 `CHANGELOG.md` 顶部版本——这个标签此前落后过两次（停在 `2.0.0`、`2.5.1`），照着部署文件起会装回旧版。
+- README「已发布镜像」表跟到 `2.7.0`，manifest list digest 换成多架构索引的 `sha256:4f4f68d2…45a52`；`DEPLOYMENT.md` 里写着「当前标签 `1.1.1`」的 `docker run` 示例同步更新。
+- `make help` 补上此前漏列的 `tokens` 目标，并新增 `version`。
+
 ## [2.7.0] - 2026-12-16
 
 ### Added
