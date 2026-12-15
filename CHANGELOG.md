@@ -33,19 +33,20 @@
 - 数据库新增 `posts.tz_offset`（可空）：导入文章时把 frontmatter 日期里的原始偏移（`+05:30`、`+0530`、RFC 2822、`Z`）原样记下来，文章页与列表页按它换算并标注真实偏移，不再把 `+05:30` 的文章伪装成 `UTC+08:00`。老库启动时幂等补列，历史文章保持 NULL，展示行为不变。
 - `app/utils.py` 新增 `format_with_recorded_offset()` / `offset_label()` / `normalize_tz_offset()` / `site_offset_at()`，模板过滤器为 `recorded_date` / `recorded_tz`；归档的年月分组也改按记录偏移计算，跨零点不会分错组。
 - `scripts/check_time.py`：偏移归一、导入解析、回显格式与老库迁移的断言（仅标准库，`make time` 可跑）。
+- 每篇文章自动生成社交分享卡：新增 `GET/HEAD /og/<slug>.png`，返回 1200×630 PNG，磁盘缓存按 slug + `updated_at` 归一，文章改过就自动换新图。文章页的 `og:image` / `twitter:image` 改为指向卡片并补上 `og:image:width/height/alt`，`twitter:card` 仍是 `summary_large_image`。实现见 `app/og_card.py`，契约见 `SPEC.md` §16。
+- 卡片字体随仓库分发：`app/static/fonts/og-title.otf`（文泉驿微米黑 GB2312 子集，1.12 MB，Apache-2.0），另有 `scripts/build_og_font.py` 用于重新裁剪。运行时不需要 fontTools，也不联网。
 
 ### Changed
 
 - 后台保存文章时，「发布时间」按站点时区解释并同步写入 `tz_offset`（`+08:00`）；草稿转为发布时也会记下当时的站点偏移。
 - 导入结果的消息会写明「发布日期按原记录偏移 +05:30 保存」/「没有写时区偏移，按站点时区解释」/「没有找到发布日期，按导入时刻记录」；最后一种同时打印服务端警告，不再静默改日期。
 - Markdown 导入文档与 `docs/DATABASE.md` 补充 `tz_offset` 的存储与回显规则。
-
-### Changed
-
 - SQLite 连接加 `PRAGMA synchronous = NORMAL`：WAL 模式下已提交事务仍然不会丢到「数据库损坏」，只是少了每次提交的 fsync。实测「浏览一篇写一次 views」的落盘等待从 10.9 ms 降到 0.7 ms 量级。
 - 品牌源文件从 `app/static/brand/` 移到仓库根的 `brand/`：`/static/brand/build_brand.py` 之前是**公开可下载**的构建脚本（HTTP 200），移出静态目录后随 `app/` 之外不进镜像，产物路径不变（仍是 `app/static/favicon.svg` 等三份）。
 - `docker-compose.release.yml` 的镜像标签从落后的 `2.0.0` 跟到 `2.5.1`，避免照着部署文件起回旧版本。
 - 后台媒体库的上传说明补一条：只在页面上显示成小图的图片，先在本地缩到 2 倍显示尺寸再传。
+- Pillow 变成**可选**依赖，只服务分享卡：`requirements.txt` 里保持注释，Docker 用 `--build-arg WITH_OG_CARD=1`（默认 1）才装（镜像 231 MB → 261 MB），deb/rpm 改成 `Recommends: python3-pillow`。
+- 新增环境变量 `OG_CARD`（运行期开关）、`OG_CACHE_DIR`、`OG_FONT_PATH`。缺 Pillow、缺字体或 `OG_CARD=false` 时 `/og/*.png` 返回 404、`og:image` 退回正文首图，站点其余部分不变。
 
 ### Fixed
 

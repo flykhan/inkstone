@@ -19,7 +19,16 @@ WORKDIR /build
 # 依赖全部是纯 Python / 自带 wheel，不需要 gcc。若未来新增需要编译的依赖，
 # 请只在本阶段 apt-get 安装 build-essential，runtime 阶段不受影响。
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# WITH_OG_CARD=1 才会装 Pillow（社交分享卡用，镜像 +22 MB：PIL 7.1 + pillow.libs 14.0）。
+# 默认 1：分享卡是本仓库的默认能力；不想要就 --build-arg WITH_OG_CARD=0，
+# 路由会自动降级（见 app/og_card.py），不需要改代码。
+ARG WITH_OG_CARD=1
+ARG PILLOW_VERSION=13.0.0
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt \
+ && if [ "$WITH_OG_CARD" = "1" ]; then \
+        pip install --no-cache-dir --prefix=/install "Pillow==${PILLOW_VERSION}"; \
+    fi
 
 # ---------- Stage 2: runtime ----------
 FROM python:3.12-slim AS runtime
@@ -32,15 +41,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONIOENCODING=utf-8 \
     DATA_DIR=/data \
-    DB_PATH=/data/blog.db
+    DB_PATH=/data/blog.db \
+    OG_CACHE_DIR=/var/lib/inkstone/og-cache
 
 # 非 root 运行：固定 UID/GID 10001（用户与用户组均名为 app）
 # 不用 --system（系统账号 UID 上限 999，10001 会触发 useradd 警告）
 RUN groupadd --gid 10001 app \
  && useradd --uid 10001 --gid app \
         --home-dir /app --no-create-home --shell /usr/sbin/nologin app \
- && mkdir -p /data /app \
- && chown app:app /data
+ && mkdir -p /data /app /var/lib/inkstone/og-cache \
+ && chown app:app /data \
+ && chown -R app:app /var/lib/inkstone
 
 # 仅拷贝已安装的依赖（/install 前缀 → /usr/local，与官方镜像的 Python 路径一致）
 COPY --from=builder /install /usr/local

@@ -90,6 +90,18 @@ async def lifespan(app: FastAPI):
             "对外部署前请改成真实域名。",
             settings.site_url,
         )
+    # 分享卡是可选功能：Pillow 或字体不在时按已降级运行，不阻塞启动。
+    from . import og_card
+
+    if og_card.available():
+        logger.info("社交分享卡已启用：字体 %s，缓存 %s", og_card.font_path(), og_card.cache_dir())
+    elif settings.og_card_enabled:
+        logger.warning(
+            "社交分享卡已关闭（缺 Pillow 或字体）：/og/<slug>.png 返回 404，"
+            "文章页 og:image 退回正文首图。"
+        )
+    else:
+        logger.info("社交分享卡被 OG_CARD=false 关掉了：/og/<slug>.png 返回 404。")
     logger.info("博客已就绪：数据库 %s", settings.db_path)
     yield
 

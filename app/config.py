@@ -100,6 +100,10 @@ class Settings:
     trust_proxy: bool
     max_body_bytes: int
     max_import_bytes: int
+    # 社交分享卡（/og/<slug>.png）：Pillow 与字体都是可选件，缺了就降级
+    og_card_enabled: bool
+    og_cache_dir: str
+    og_font_path: str
 
     @property
     def timezone(self) -> ZoneInfo:
@@ -128,4 +132,9 @@ settings = Settings(
     trust_proxy=_env_bool("TRUST_PROXY", False),
     max_body_bytes=_env_int("MAX_BODY_BYTES", 1_048_576),
     max_import_bytes=_env_int("MAX_IMPORT_BYTES", 26_214_400),
+    # 默认开着：真缺 Pillow / 字体时路由自己会降级，不需要用户改配置
+    og_card_enabled=_env_bool("OG_CARD", True),
+    # 空 = 用数据库同目录的 og-cache（本地 data/og-cache，容器 /var/lib/inkstone/og-cache）
+    og_cache_dir=os.environ.get("OG_CACHE_DIR", "").strip(),
+    og_font_path=os.environ.get("OG_FONT_PATH", "").strip(),
 )

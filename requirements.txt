@@ -8,3 +8,19 @@ pygments==2.21.0
 latex2mathml==3.81.1
 tzdata==2026.6
 pyyaml==6.0.5
+
+# ---------------------------------------------------------------- 可选依赖
+# Pillow 只服务「每篇文章自动生成社交分享卡」（GET /og/<slug>.png）。
+#
+# 为什么默认不装：它给镜像多加约 22 MB（site-packages 里 PIL 7.1 MB + pillow.libs 14.0 MB；
+# cp312 wheel 下载才 6.9 MB，装在 python:3.12-slim 里会解出 21.8 MB，镜像 231→261 MB），
+# 而站点其余部分一行都用不到。不装时 app/og_card.py 的 import 探测失败，
+# 路由返回 404、文章页 og:image 退回正文首图，其它行为完全不变。
+#
+# 要开就二选一：
+#   * Docker：docker build --build-arg WITH_OG_CARD=1 .
+#   * 本地/vendor：pip install "Pillow==13.0.0"
+#
+# 卡片字体（app/static/fonts/og-title.otf，1.12 MB）已随仓库分发，不需要额外安装。
+# 版本与 Dockerfile 的 ARG 保持一致，升级时两处一起改。
+# Pillow==13.0.0

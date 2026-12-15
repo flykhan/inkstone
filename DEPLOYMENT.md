@@ -232,6 +232,10 @@ sudo -u blog bash -c 'set -a; . /etc/inkstone.env; set +a; \
 | `TRUST_PROXY` | `false` | 反向代理后填 `true` | 从 `X-Forwarded-For` 取真实客户端 IP（登录与评论限流用）。直连时保持 `false`，否则请求头可以伪造 |
 | `MAX_BODY_BYTES` | `1048576` | 否 | 普通请求体上限（1MiB），超了返回 413 |
 | `MAX_IMPORT_BYTES` | `26214400` | 否 | `/admin/import` 与 `/admin/media` 的请求体上限（25MiB），单独放宽 |
+| `OG_CARD` | `true` | 否 | 文章分享卡（`/og/<slug>.png`）开关。设 `false` 后卡片路由 404，文章页 `og:image` 退回正文首图 |
+| `OG_CACHE_DIR` | 空（数据库同目录下 `og-cache`） | 否 | 卡片磁盘缓存目录。容器镜像里预设 `/var/lib/inkstone/og-cache`；装 deb/rpm 时该路径已在 systemd 的 `ReadWritePaths` 里 |
+| `OG_FONT_PATH` | 空（用包内自带的 `app/static/fonts/og-title.otf`） | 否 | 自定义卡片字体（`.ttf/.otf/.ttc`）。路径不存在会降级，不影响启动 |
+| `WITH_OG_CARD` | `1` | 否 | **只在 `docker compose build` 时用**：1 = 镜像里装 Pillow（镜像 231 MB → 261 MB），0 = 不装，卡片自动降级 |
 | `BLOG_PORT` | `8080` | 否 | 只在两个 compose 文件里用：宿主机映射端口。容器内固定 8000 |
 | `DATA_VOLUME` | `blog-data` | 否 | 只在 compose 里用：命名卷的名字，同机多实例或迁移时改 |
 

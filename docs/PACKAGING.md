@@ -300,7 +300,7 @@ openSUSE 用 `sudo zypper install --allow-unsigned-rpm ./inkstone-<version>-1.x8
 | systemd 单元 | `/lib/systemd/system/inkstone.service`，`0644 root:root`，并已 `daemon-reload` |
 | 环境变量文件 | `/etc/inkstone.env`，`0600 root:root`，按配置文件语义安装（升级不覆盖本地改动） |
 | 数据目录 | `/var/lib/inkstone`，属主 `inkstone:inkstone`，权限 `0750` |
-| 依赖声明 | deb：`python3 (>= 3.12)`；rpm：`python3 >= 3.12`；两者都 `Recommends: ca-certificates` |
+| 依赖声明 | deb：`python3 (>= 3.12)`；rpm：`python3 >= 3.12`；两者都 `Recommends: ca-certificates`、`python3-pillow`（文章分享卡用，缺了自动降级） |
 | 安装期检查 | 跑一次 `python3 -V`：不是 3.12 就在 stderr 打一段警告 + 两个绕过办法，**但不阻止安装**（依赖关系只写得出「≥ 3.12」） |
 
 装完**不会自动启动**，也不会自动 enable。

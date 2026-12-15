@@ -57,6 +57,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      # Pillow 是可选依赖（只服务文章分享卡）。CI 主动装上，好让 /og/<slug>.png
+      # 这条路径真跑一遍；不装也能跑，只是卡片自动降级成正文首图。
+      - name: 安装可选依赖 Pillow（社交分享卡）
+        run: python -m pip install "Pillow==13.0.0"
+
       - name: 语法检查（compileall）
         run: python -m compileall -q app scripts
 
@@ -93,6 +98,57 @@ jobs:
 
       - name: 全站巡检（scripts/verify_site.py）
         run: python scripts/verify_site.py --base http://127.0.0.1:8099
+
+      - name: 分享卡断言（/og/<slug>.png）
+        run: |
+          set -eu
+          python - <<'PY'
+          import io, sqlite3, urllib.error, urllib.request
+          from PIL import Image
+
+          BASE = "http://127.0.0.1:8099"
+          slug = sqlite3.connect("data/blog.db").execute(
+              "select slug from posts where status='published' order by published_at desc limit 1"
+          ).fetchone()[0]
+
+          def fetch(path, headers=None, method="GET"):
+              req = urllib.request.Request(BASE + path, headers=headers or {}, method=method)
+              return urllib.request.urlopen(req, timeout=10)
+
+          with fetch(f"/og/{slug}.png") as resp:
+              body = resp.read()
+              assert resp.status == 200, resp.status
+              assert resp.headers["Content-Type"] == "image/png", resp.headers["Content-Type"]
+              assert "public" in resp.headers["Cache-Control"], resp.headers["Cache-Control"]
+              etag = resp.headers["ETag"]
+          assert body[:8] == b"\x89PNG\r\n\x1a\n", "PNG 魔数不对"
+          assert Image.open(io.BytesIO(body)).size == (1200, 630), "尺寸不是 1200×630"
+          print(f"{slug}: {len(body)} 字节，PNG 1200×630，ETag {etag}")
+
+          with fetch(f"/og/{slug}.png", method="HEAD") as head:
+              assert head.status == 200, head.status
+              assert head.read() == b"", "HEAD 不应返回响应体"
+          print("HEAD /og/<slug>.png 200 且无响应体")
+
+          try:
+              fetch(f"/og/{slug}.png", {"If-None-Match": etag})
+              raise AssertionError("If-None-Match 命中时应当返回 304")
+          except urllib.error.HTTPError as exc:
+              assert exc.code == 304, exc.code
+
+          try:
+              fetch("/og/definitely-not-a-post.png")
+              raise AssertionError("未知 slug 应当 404")
+          except urllib.error.HTTPError as exc:
+              assert exc.code == 404, exc.code
+
+          with fetch(f"/post/{slug}") as resp:
+              html = resp.read().decode("utf-8")
+          assert f'content="{BASE}/og/{slug}.png' in html, "文章页 og:image 未指向卡片"
+          assert 'name="twitter:card" content="summary_large_image"' in html
+          assert 'property="og:image:width" content="1200"' in html
+          print("文章页 og:image / twitter:card / og:image:width 断言通过")
+          PY
 
       - name: 端到端冒烟（scripts/smoke_test.sh）
         run: |

@@ -19,7 +19,7 @@ from fastapi.responses import (
     Response,
 )
 
-from . import auth, db, feeds, repo
+from . import auth, db, feeds, og_card, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import jsonld_dumps, render
@@ -132,6 +132,14 @@ def _absolute_image_url(url: str) -> str:
         return url if url.lower().startswith(("http://", "https://")) else default
     path = url[2:] if url.startswith("./") else url
     return f"{settings.site_url_base}/{path.lstrip('/')}"
+
+
+def _post_og_image(post: dict) -> str:
+    """文章页 og:image：优先用现生成的分享卡，卡片不可用时退回正文首图/默认图。"""
+    if og_card.available():
+        slug = quote(post["slug"], safe="")
+        return f"{settings.site_url_base}/og/{slug}.png?v={og_card.cache_stamp(post)}"
+    return _absolute_image_url(_first_content_image(post["content_md"]))
 
 
 def _card_cover(post: dict) -> str:
@@ -272,7 +280,7 @@ def post_detail(request: Request, slug: str):
     content_md = strip_leading_h1(post["content_md"], post["title"])
     post["content_html"] = str(render_markdown(content_md))
     site = repo.get_settings()
-    og_image = _absolute_image_url(_first_content_image(post["content_md"]))
+    og_image = _post_og_image(post)
     comments = repo.list_approved_comments(post["id"])
     adjacent = repo.get_adjacent_posts(post)
     return render(
@@ -286,6 +294,7 @@ def post_detail(request: Request, slug: str):
         or request.query_params.get("comment") == "ok",
         page_title=post["title"],
         og_image=og_image,
+        og_image_is_card=og_card.available(),
         article_jsonld=_article_jsonld(post, site, og_image),
         breadcrumb_jsonld=_breadcrumb_jsonld(post, site),
         prev_post=adjacent["prev"],
@@ -535,6 +544,33 @@ def healthz():
     except Exception:  # pragma: no cover - 仅在数据库异常时触发
         return JSONResponse({"status": "error"}, status_code=503)
     return JSONResponse({"status": "ok", "service": "inkstone"})
+
+
+# 同时接 HEAD：部分抓取器（Slack、微信、部分 RSS 阅读器）先发 HEAD 探尺寸
+@router.api_route("/og/{slug}.png", methods=["GET", "HEAD"])
+def og_card_png(slug: str, request: Request):
+    """文章分享卡：1200×630 PNG，落盘缓存，Pillow 或字体缺失时返回 404。
+
+    降级路径刻意做成 404 而不是 500：模板那边同样不再输出 og:image，
+    抓取器看到 404 只会退回纯文本卡片，站点本身不受影响。
+    """
+    if not og_card.available():
+        raise HTTPException(status_code=404)
+    post = repo.get_post_by_slug(slug)
+    user = getattr(request.state, "user", None)
+    if post is None or (post["status"] != "published" and user is None):
+        raise HTTPException(status_code=404)
+
+    data = og_card.card_for(post, repo.get_settings())
+    etag = f'"{og_card.cache_stamp(post)}"'
+    headers = {
+        # 7 天：卡片地址带 ?v=<版本戳>，文章一改就换 URL，不需要短 TTL
+        "Cache-Control": "public, max-age=604800",
+        "ETag": etag,
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type="image/png", headers=headers)
 
 
 @router.get("/favicon.ico")

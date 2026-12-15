@@ -14,6 +14,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # 1 = 构建时装 Pillow，启用每篇文章的自动分享卡（镜像 231→261 MB）；
+        # 0 = 不装，/og/<slug>.png 返回 404，文章页 og:image 退回正文首图。
+        WITH_OG_CARD: "${WITH_OG_CARD:-1}"
     image: inkstone:latest
     container_name: inkstone
     # 服务名 blog，容器内固定监听 8000；默认只绑定本机，公网访问走反向代理
@@ -51,6 +55,10 @@ services:
       MAX_IMPORT_BYTES: "${MAX_IMPORT_BYTES:-26214400}"
       # 会话有效期（秒）
       SESSION_MAX_AGE: "${SESSION_MAX_AGE:-604800}"
+      # 社交分享卡开关（运行期兜底：设 false 即使镜像里有 Pillow 也不生成）
+      OG_CARD: "${OG_CARD:-true}"
+      # 卡片缓存目录。在容器可写层里，重建镜像即清空——反正是缓存，按需重算。
+      OG_CACHE_DIR: "/var/lib/inkstone/og-cache"
       # SECRET_KEY 无缺省值：不在此设置，由 .env（env_file）注入；
       # 未提供时后端会自动生成并持久化到 /data/.secret_key
     restart: unless-stopped

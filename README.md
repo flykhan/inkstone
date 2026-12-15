@@ -44,7 +44,7 @@
 - **RSS 与 sitemap**：`/feed.xml` 输出全文（`content:encoded`）、文章分类与 `atom:self` 自引用；`/sitemap.xml` 收录首页、归档、标签索引、每个标签页与文章；另生成 `/robots.txt`
 - **文章阅读体验**：桌面侧栏目录（≥1100px，滚动高亮当前小节）、阅读进度条、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
 - **关于页**：作者卡（头像首字、简介、文章/标签统计）+ 独立 Markdown 正文
-- **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；文章页取正文首图作分享图，没有就用 `/static/og-default.png`
+- **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；**每篇文章自动生成 1200×630 分享卡**（`/og/<slug>.png`，按 slug + 修改时间缓存，改文章就换新图），文章页 `og:image` 指向它，抓取器不支持时退回正文首图 / `/static/og-default.png`；卡片依赖 Pillow，可关、缺失即降级
 - **评论系统**：匿名评论，**默认需要后台审核**后才公开；内置蜜罐字段防垃圾评论
 - **后台管理**：登录、仪表盘、文章管理、评论审核、Markdown 导入、站点设置、修改密码；功能与路由未变，界面已同步重设计
 - **站点设置**：标题、副标题、描述、作者信息、页脚、关于页、每页文章数、评论开关
@@ -327,6 +327,10 @@ DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
 | `ALLOW_COMMENTS` | `true` | 评论功能的初始化默认值（之后以后台设置为准） |
 | `COOKIE_SECURE` | `false` | HTTPS 部署时设为 `true`，Cookie 带 Secure 标记 |
 | `SESSION_MAX_AGE` | `604800`（7 天） | 会话有效期（秒） |
+| `OG_CARD` | `true` | 文章分享卡开关。设 `false` 后 `/og/<slug>.png` 返回 404，文章页 `og:image` 退回正文首图 |
+| `OG_CACHE_DIR` | 空（数据库同目录下 `og-cache`；容器内 `/var/lib/inkstone/og-cache`） | 分享卡磁盘缓存目录 |
+| `OG_FONT_PATH` | 空（用仓库自带 `app/static/fonts/og-title.otf`） | 自定义分享卡字体，支持 `.ttf/.otf/.ttc` |
+| `WITH_OG_CARD` | `1` | 仅构建期：`docker compose build` 时是否装 Pillow（镜像 +22 MB）。`0` 则不装，卡片自动降级 |
 
 生成 `SECRET_KEY` 的方法：
 
@@ -379,8 +383,9 @@ myblog/
 │   ├── frontmatter.py       # Markdown frontmatter 解析（导入用）
 │   ├── routes_public.py     # 前台路由
 │   ├── routes_admin.py      # 后台路由
+│   ├── og_card.py           # 文章分享卡渲染（Pillow 可选，缺失即降级）
 │   ├── templates/           # Jinja2 模板
-│   └── static/              # CSS / JS / favicon / 分享图（无外部依赖）
+│   └── static/              # CSS / JS / favicon / 分享图 / 卡片字体（无外部依赖）
 ├── docker/
 │   └── entrypoint.sh        # 容器入口：修正 /data 权限后降权 exec
 ├── packaging/               # deb/rpm 打包：nfpm.yaml、systemd unit、env 示例、安装脚本
@@ -391,6 +396,7 @@ myblog/
 │   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
 │   ├── check_markdown.py    # Markdown/数学渲染断言（81 项）
 │   ├── check_tokens.py      # 配色对比度与硬编码颜色检查（离线，不起服务）
+│   ├── build_og_font.py     # 裁剪分享卡字体子集（构建期用，需要 fontTools）
 │   ├── seed_demo.py         # 灌演示数据
 │   ├── demo_posts.py        # 演示文章与评论内容
 │   └── build_dist.py        # 打便携 tar.gz（deb/rpm 复用它的目录树）

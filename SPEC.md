@@ -153,6 +153,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 | GET | `/robots.txt` | — | 后端生成 |
 | GET | `/healthz` | — | JSON `{"status":"ok"}` |
 | GET | `/favicon.ico` | — | 302 到 `/static/favicon.ico` |
+| GET/HEAD | `/og/{slug}.png` | — | 文章分享卡（1200×630 PNG，见 §16）；卡片不可用或文章不存在时 404 |
 
 404：`404.html`（公共模板，状态码 404）。500 未捕获错误返回纯文本「服务器开小差了，请稍后再试。」，堆栈只进日志。
 `/page/{page}` 超出范围或访问 `/page/1` 时 301 到规范地址；访问量只在「已发布 + 未登录」时 +1。
@@ -174,7 +175,8 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `comment_submitted`: bool（`?ok=comment` 或 `?comment=ok`）
 - `prev_post` / `next_post`: dict \| None，`{id, slug, title, published_at, created_at}`
 - `related_posts`: list[dict]，最多 3 篇；按共享标签数降序、再按发布时间降序，不足时用最新文章补足
-- `og_image`: str，正文首图或 `/static/og-default.png`（绝对地址）
+- `og_image`: str，分享卡绝对地址（含 `?v=` 指纹）；卡片不可用时退回正文首图或 `/static/og-default.png`（绝对地址）
+- `og_image_is_card`: bool，`og_image` 是否为本站生成的卡片（模板据此输出 `og:image:type/width/height/alt`）
 - `article_jsonld`: str，Article 结构化数据 JSON
 - `page_title`: 文章标题
 
@@ -373,6 +375,10 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 | `TRUST_PROXY` | `false` | 反向代理后从 X-Forwarded-For 取真实 IP（限流用） |
 | `MAX_BODY_BYTES` | `1048576` | 单次请求体上限（字节） |
 | `MAX_IMPORT_BYTES` | `26214400` | 后台 Markdown 导入请求体上限（多文件上传，默认 25MiB） |
+| `OG_CARD` | `true` | 分享卡总开关；false 时 `/og/*.png` 404、模板退回默认图（无需卸载 Pillow） |
+| `OG_CACHE_DIR` | 空（= 数据库同目录下 `og-cache`） | 卡片磁盘缓存目录；容器内 `/var/lib/inkstone/og-cache` |
+| `OG_FONT_PATH` | 空（= 用仓库自带 `app/static/fonts/og-title.otf`） | 自定义卡片字体，支持 `.ttf/.otf/.ttc`（.ttc 默认取第 3 个 face） |
+| `WITH_OG_CARD` | `1` | **仅构建期**（Dockerfile ARG / compose build.args）：1 = 装 Pillow（镜像 +22 MB），0 = 不装 |
 
 ## 12. 质量门槛与自检
 
@@ -673,3 +679,59 @@ BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 �
 - 时间比较一律走 `julianday()`，不用字符串比较——历史数据里混过 `+08:00` 与 `+00:00`，字典序会排错；
 - 写入时用 `utils.to_utc_iso()` 归一成 `Z` 结尾的 UTC，启动时 `_normalize_timestamps()` 把旧数据补齐；
 - `repo.list_published()` / `repo.list_posts_by_tag()` 接受 `order` 参数，缺省读站点设置。
+
+## 16. 2026 增量：每篇文章的分享卡（og:image）
+
+站点原本只有文本级 OG 标签，`og:image` 固定指向 `static/og-default.png`，每篇文章在社交平台里长得一模一样。本节定义「请求时生成、按文章缓存」的卡片，实现见 `app/og_card.py`。
+
+### 16.1 路由契约
+
+| 方法 | 路径 | 响应 |
+|---|---|---|
+| GET / HEAD | `/og/{slug}.png` | 200 + `image/png`（1200×630，RGB）+ `Cache-Control: public, max-age=604800` + `ETag`；`If-None-Match` 命中返回 304 |
+
+- 未知 slug、草稿（未登录）、`OG_CARD=false`、缺 Pillow、缺字体 → **404**（不是 500）。HEAD 与 GET 同源，返回 0 字节体。
+- 路由不写 `og:image` 反向依赖：文章页由 `routes_public._post_og_image()` 决定用卡片还是退回正文首图，二者共用 `_absolute_image_url()`。
+- 卡片地址带 `?v=<指纹前 16 位>`，模板与 `og:image`/`twitter:image` 同步；`?v=` 只是缓存破坏参数，路由本身忽略它。
+
+### 16.2 缓存
+
+- 缓存键 = `sha256(CACHE_VERSION + slug + updated_at + title + site_title)`，所以改标题、改时间、改站名都会自动换键；旧文件留待清理，不会被读到。
+- 文件名为键前 24 位 + `.png`，写入走 `os.replace()` 原子替换，渲染进程崩溃不会留下半个文件。
+- 清理：每次出图最多每 600 秒扫一次目录，删掉 mtime 超过 180 天的文件（`CACHE_MAX_AGE`）。缓存目录不可写时只打告警，仍返回图片。
+
+### 16.3 版式与字体
+
+- 1200×630，边距 88：左上「朱砂印章 + 站名/副标题」，中间标题（≤16 字 82px、≤30 字 68px、更长 56px，最多 3 行 + 省略号），页脚朱色短线 + 作者/日期 + 域名。
+- 配色全部取自 `style.css` 的 token（纸 `#fbf9f5`、墨 `#1a1815`、朱砂 `#b34527`、发丝线 `#e9e2d6`）。
+- 字体随仓库分发：`app/static/fonts/og-title.otf`，文泉驿微米黑子集（GB2312 一级+二级 6763 字 + ASCII + 常用标点，12 572 字形 / 1.12 MB，Apache-2.0）。子集不含西里尔、希腊、emoji，这些字符会显示成方框。
+- 折行以「英文整词、中文逐字」为最小单元，单个超宽 token 才逐字劈开。
+
+### 16.4 降级
+
+三条独立路径，任一命中即视为「卡片不可用」，其余功能不受影响：
+
+1. `OG_CARD=false`（运行期开关）；
+2. Pillow import 失败（`import` 在 `available()` 里 try/except，并 `logger.warning`）；
+3. 找不到字体（`OG_FONT_PATH` 指向的文件不存在，且仓库自带字体也不在）。
+
+降级后 `/og/*.png` 一律 404，文章页 `og:image` 回到「正文首图 → `static/og-default.png`」的老逻辑，`og:image:type/width/height/alt` 不再输出。
+
+### 16.5 依赖与体积
+
+| 项 | 代价 |
+|---|---|
+| Pillow 13.0.0（`WITH_OG_CARD=1` 时构建期安装） | site-packages 净增 21.8 MB（PIL 7.1 + pillow.libs 14.0）；镜像实测 231 MB → 261 MB |
+| 字体子集（进仓库、进镜像） | 1.12 MB |
+| 构建期工具 `scripts/build_og_font.py` | 需要 fontTools，**不进运行时依赖** |
+
+`requirements.txt` 里 Pillow 保持注释状态；deb/rpm 用 `Recommends: python3-pillow`。
+
+### 16.6 验收
+
+```bash
+curl -s -D - http://<站点>/og/<slug>.png -o /tmp/c.png   # 200 / image/png / 1200×630
+curl -sI http://<站点>/og/<slug>.png                     # HEAD 也 200
+```
+
+再加上 §12 的四套脚本：`check_markdown.py` 81 项、`check_tokens.py` 34 对、`verify_site.py` 55 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 33 项。

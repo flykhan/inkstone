@@ -69,6 +69,10 @@ overrides:
       - python3 (>= 3.12)
 recommends:
   - ca-certificates
+  # 社交分享卡（每篇文章的 og:image）需要 Pillow。装了就自动启用（字体已随包分发），
+  # 没装则 /og/<slug>.png 返回 404、文章页 og:image 退回正文首图，其余功能不受影响。
+  # Debian: python3-pillow；Fedora/RHEL: python3-pillow。两边的包名相同。
+  - python3-pillow
 
 contents:
   # 顶层目录显式声明：否则 rpm 的文件清单里没有目录条目，卸载后会留下空壳
