@@ -272,6 +272,7 @@
 1. 解析两套主题的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），朱色块上的字 ≥ 4.5:1
 2. 装饰分隔线只打印比值、不作失败（它们不承担识别控件的职责）
 3. 扫描 token 块之外有没有硬编码颜色，有就报行号
+4. 打印是第三个配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
 
 四个非主题 token 专门用来收容「不是纸墨朱」的场景：`--on-accent`（朱色块上的字，深色主题里是墨色）、
 `--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白）。
@@ -297,6 +298,10 @@
 - [ ] 图片有 `alt`；纯装饰封面写 `alt=""` 并 `aria-hidden="true"`
 - [ ] 不用颜色单独传递状态（复制成功同时改文案，当前页同时有 `aria-current`）
 - [ ] 正文表格由 `_wrap_tables()` 包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格自身保持 `display: table`，不要用 `display: block` 换滚动——那会抹掉行列表头语义
+- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
+- [ ] 隐藏但保留占位的元素（如淡出的返回顶部）用 `visibility: hidden` 而不是只改 `opacity`，同步把 `tabIndex` 置 `-1`，否则仍在 Tab 序列里（axe `aria-hidden-focus`）
+- [ ] 可滚动容器键盘可达：只有真溢出的 `pre` 才挂 `role="region"` + `tabindex="0"`；表格由服务端带好语义
+- [ ] 按钮/链接的可访问名来自可见文字，不要再写一个会与可见文字不一致的 `aria-label`（axe `label-content-name-mismatch`）
 
 ---
 
