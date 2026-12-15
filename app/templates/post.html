@@ -47,7 +47,11 @@
           <p class="article__lede">{{ post.summary|clean_summary }}</p>
         {% endif %}
         <div class="article__meta">
-          <span class="avatar avatar--sm" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+          {% if site.author_avatar %}
+            <img class="avatar avatar--sm" src="{{ site.author_avatar }}" alt="" loading="lazy" decoding="async">
+          {% else %}
+            <span class="avatar avatar--sm" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
+          {% endif %}
           <span class="article__byline">{{ site.author_name }}</span>
           <span class="dot" aria-hidden="true"></span>
           <time datetime="{{ post.published_at }}">{{ post.published_at|date("%Y年%m月%d日") }}</time>
@@ -131,7 +135,11 @@
     {% endif %}
 
     <section class="author-box" aria-label="作者信息">
-      <span class="avatar avatar--lg" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+      {% if site.author_avatar %}
+        <img class="avatar avatar--lg" src="{{ site.author_avatar }}" alt="" loading="lazy" decoding="async">
+      {% else %}
+        <span class="avatar avatar--lg" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
+      {% endif %}
       <div class="author-box__body">
         <p class="author-box__name">{{ site.author_name }}</p>
         {% if site.author_bio %}<p class="author-box__bio">{{ site.author_bio }}</p>{% endif %}

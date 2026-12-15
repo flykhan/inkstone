@@ -69,6 +69,12 @@
                     maxlength="300">{{ site.author_bio }}</textarea>
         </div>
         <div class="field">
+          <label class="field__label" for="author-avatar">作者头像</label>
+          <input class="input" id="author-avatar" name="author_avatar" type="text" maxlength="300"
+                 value="{{ site.author_avatar }}" placeholder="/uploads/avatar.png 或 https://…">
+          <p class="field__hint">建议正方形图片；留空则用作者名首字。可先在「媒体库」上传再复制 URL。</p>
+        </div>
+        <div class="field">
           <label class="field__label" for="post-order">文章排序</label>
           <select class="input" id="post-order" name="post_order">
             <option value="published"{% if site.post_order|default('published') == 'published' %} selected{% endif %}>发布时间（新 → 旧）</option>

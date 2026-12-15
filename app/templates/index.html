@@ -92,7 +92,11 @@
 
     <aside class="home__side" aria-label="站点信息">
       <section class="side-card side-card--author">
-        <span class="side-card__avatar" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+        {% if site.author_avatar %}
+          <img class="side-card__avatar side-card__avatar--img" src="{{ site.author_avatar }}" alt="">
+        {% else %}
+          <span class="side-card__avatar" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
+        {% endif %}
         <p class="side-card__name">{{ site.author_name }}</p>
         {% if site.author_bio %}<p class="side-card__bio">{{ site.author_bio }}</p>{% endif %}
         <dl class="side-stats">

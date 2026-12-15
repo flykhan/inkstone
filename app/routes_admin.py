@@ -463,6 +463,7 @@ async def save_settings(request: Request):
         "site_description": _field(form, "site_description", 300),
         "author_name": _field(form, "author_name", 80) or "砚边",
         "author_bio": _field(form, "author_bio", 300),
+        "author_avatar": _field(form, "author_avatar", 300),
         "footer_text": _field(form, "footer_text", 200),
         "site_repo_url": _field(form, "site_repo_url", 200),
         "about_md": str(form.get("about_md") or "")[:50000],

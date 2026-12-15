@@ -603,6 +603,13 @@ button {
   user-select: none;
 }
 
+img.avatar,
+img.side-card__avatar {
+  object-fit: cover;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+
 .avatar--sm {
   width: 28px;
   height: 28px;

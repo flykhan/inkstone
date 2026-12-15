@@ -80,6 +80,7 @@ DEFAULT_SETTINGS = {
     "site_description": "一个安静的角落，记录阅读、代码与生活。",
     "author_name": "砚边",
     "author_bio": "写字的人。",
+    "author_avatar": "",
     "footer_text": "© {year} 砚边 · 用 FastAPI 与 SQLite 手工打造",
     "about_md": (
         "# 关于\n\n"

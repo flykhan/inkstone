@@ -14,7 +14,11 @@
 
     <section class="about" aria-label="作者信息">
       <div class="about__profile">
-        <span class="avatar avatar--xl" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+        {% if site.author_avatar %}
+          <img class="avatar avatar--xl" src="{{ site.author_avatar }}" alt="">
+        {% else %}
+          <span class="avatar avatar--xl" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
+        {% endif %}
         <div>
           <p class="about__name">{{ site.author_name }}</p>
           <p class="about__bio">{{ site.author_bio or site.site_description }}</p>
