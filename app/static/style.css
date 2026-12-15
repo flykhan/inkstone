@@ -592,6 +592,7 @@ button {
 
 .avatar {
   display: inline-grid;
+  text-transform: uppercase;
   place-items: center;
   flex-shrink: 0;
   border-radius: 50%;
