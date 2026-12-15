@@ -33,11 +33,24 @@
   --pine: #3f6353;
   --code-bg: #f5f1e8;
   --grain: rgba(26, 24, 21, 0.028);
-  /* 实心朱色块上的文字、深色遮罩上的文字、打印用的黑白 */
+  /* 实心朱色块上的文字、深色遮罩上的文字 */
   --on-accent: #ffffff;
   --on-overlay: #ffffff;
+  /* 打印是独立的配色空间：纸面上没有「深色主题」这回事，恒为白底黑字。
+     这些值留在 token 层而不是散落在 @media print 里，是为了让 check_tokens.py
+     能像检查屏幕配色一样检查它们（否则打印配色就成了没人验的野生色值）。 */
   --print-bg: #ffffff;
   --print-ink: #000000;
+  --print-ink-2: #1f1d1a;
+  --print-muted: #33312c;
+  --print-line: #8c877d;
+  --print-accent: #8a2f12;
+  --print-accent-strong: #6d2410;
+  --print-accent-soft: #f6ebe5;
+  --print-pine: #274e3f;
+  --print-number: #7a4a1e;
+  --print-builtin: #3c4d5c;
+  --print-code-bg: #f2f1ed;
 
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -2892,12 +2905,19 @@ body.lightbox-open {
   backdrop-filter: blur(8px);
   color: var(--ink-2);
   cursor: pointer;
+  /* 隐藏态不只要淡出，还要真的「不在」：opacity:0 的元素仍在 Tab 序列里，
+     键盘用户会撞上一个看不见的按钮（axe: aria-hidden-focus）。visibility 参与过渡时
+     是离散插值的——可见→隐藏会在过渡末尾才翻转，所以淡出动画完整保留，
+     翻到 hidden 时该元素已从 Tab 序列和辅助技术树里一起消失。
+     不用 display:none / hidden 属性是为了不打断 opacity 过渡（display 会直接砍掉动画）。 */
+  visibility: hidden;
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
   box-shadow: var(--shadow-1);
   transition: opacity 0.2s var(--ease), transform 0.2s var(--ease),
-    border-color 0.2s var(--ease), color 0.2s var(--ease);
+    border-color 0.2s var(--ease), color 0.2s var(--ease),
+    visibility 0.2s var(--ease);
 }
 
 .to-top svg {
@@ -2906,6 +2926,7 @@ body.lightbox-open {
 }
 
 .to-top.is-visible {
+  visibility: visible;
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -3367,6 +3388,35 @@ mark.hl {
 }
 
 @media print {
+  /* 打印是独立配色空间：纸只有白色（或者你选的无墨省纸色），没有「深色模式」。
+     所以这里不微调屏幕配色，而是把整套正文 token 重新指向 print-* 值。
+     必须连 [data-theme="dark"] 一起覆盖：正文明文写了 color: var(--ink)
+     （.prose 及其标题、列表、表格），只改 body 的 color 根本拦不住它——
+     深色主题的 --ink 是 #ece6da，印到白纸上 1.24:1，整篇正文等于消失。
+     :root 与 [data-theme="dark"] 都要出现：html 只命中其中之一，两者特异性相同，
+     靠后写的这一组覆盖前面那组。 */
+  :root,
+  [data-theme="dark"] {
+    --bg: var(--print-bg);
+    --bg-deep: var(--print-bg);
+    --surface: var(--print-bg);
+    --surface-2: var(--print-code-bg);
+    --ink: var(--print-ink);
+    --ink-2: var(--print-ink-2);
+    --muted: var(--print-muted);
+    --line: var(--print-line);
+    --line-2: var(--print-line);
+    --accent: var(--print-accent);
+    --accent-strong: var(--print-accent-strong);
+    --accent-soft: var(--print-accent-soft);
+    --pine: var(--print-pine);
+    --code-bg: var(--print-code-bg);
+    /* 白纸不印纸纹，2.8% 的噪点叠在纸上就是一片脏灰 */
+    --grain: transparent;
+    /* 打印里实心朱色块只会出现在屏幕才有的组件上，这里给白字兜底 */
+    --on-accent: var(--print-bg);
+  }
+
   .topbar,
   .site-footer,
   .to-top,

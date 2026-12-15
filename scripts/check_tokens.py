@@ -4,10 +4,12 @@
 灵感来自 xzos-blog 的做法：颜色只在 token 块里定义，其余规则一律 `var()`，
 再用脚本把「对比度够不够」变成可自动跑的断言，而不是靠肉眼。
 
-三件事：
+四件事：
 1. 浅色/深色两套主题逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
 2. 扫描 token 块之外的硬编码颜色
 3. 断言字体栈只走 `--font-*` token 或 `inherit`
+4. 断言打印配色自洽：`@media print` 里该重钉的正文 token 都重钉到 print-*，
+   且那套 print-* 值本身对比度达标（打印曾整篇 1.24:1，是「文字印到纸上直接消失」级别的事故）
 
 用法：
     python3 scripts/check_tokens.py            # 只检查
@@ -62,6 +64,9 @@ CODE_PAIRS = [
     ("--hl-func", "--code-bg", 4.5, "代码·函数名"),
     ("--hl-builtin", "--code-bg", 4.5, "代码·内建"),
     ("--hl-operator", "--code-bg", 4.5, "代码·运算符"),
+    # 代码块工具条（语言角标、复制按钮）用的是 --muted，压在 --code-bg 上。
+    # 角标曾经靠 opacity:0.9 把自己压淡到 4.0 左右，这条断言就是防它再被调淡。
+    ("--muted", "--code-bg", 4.5, "代码块角标·工具条 / 代码底"),
 ]
 
 # 装饰性分隔线不承担「识别控件」的职责，只报告比值，不计入失败
@@ -69,6 +74,57 @@ DECOR_PAIRS = [
     ("--line-2", "--bg", "分隔线 / 纸底"),
     ("--line-2", "--surface", "分隔线 / 卡片"),
 ]
+
+# 打印配色对：纸只有白底，正文按 ≥7:1、次要文字与代码按 ≥4.5:1 验
+PRINT_PAIRS = [
+    ("--print-ink", "--print-bg", 7.0, "打印正文 / 纸底"),
+    ("--print-ink-2", "--print-bg", 7.0, "打印次级正文 / 纸底"),
+    ("--print-muted", "--print-bg", 4.5, "打印弱化文字 / 纸底"),
+    ("--print-muted", "--print-code-bg", 4.5, "打印弱化文字 / 代码底"),
+    ("--print-line", "--print-bg", 3.0, "打印表格/分隔线 / 纸底"),
+    ("--print-accent", "--print-bg", 4.5, "打印链接·引用边框 / 纸底"),
+    ("--print-accent-strong", "--print-code-bg", 4.5, "打印行内代码 / 代码底"),
+    ("--print-pine", "--print-code-bg", 4.5, "打印字符串 / 代码底"),
+    ("--print-number", "--print-code-bg", 4.5, "打印数字 / 代码底"),
+    ("--print-builtin", "--print-code-bg", 4.5, "打印内建名 / 代码底"),
+    ("--print-bg", "--print-accent", 4.5, "朱色块上的字（打印）"),
+]
+
+# 打印时必须重钉的正文 token：漏一个，那一类文字就会带着屏幕主题的颜色上纸
+PRINT_REMAP = [
+    "--bg",
+    "--bg-deep",
+    "--surface",
+    "--surface-2",
+    "--ink",
+    "--ink-2",
+    "--muted",
+    "--line",
+    "--line-2",
+    "--accent",
+    "--accent-strong",
+    "--accent-soft",
+    "--pine",
+    "--code-bg",
+]
+
+# 语法高亮同理，但它的 token 定义在 highlight.css，重钉也必须在 highlight.css
+PRINT_REMAP_HIGHLIGHT = [
+    "--hl-keyword",
+    "--hl-string",
+    "--hl-number",
+    "--hl-comment",
+    "--hl-name",
+    "--hl-func",
+    "--hl-builtin",
+    "--hl-operator",
+    "--hl-punct",
+    "--hl-error",
+    "--hl-heading",
+]
+
+PRINT_BLOCK = re.compile(r"@media print\s*\{(.*)\Z", re.DOTALL)
+REMAP_BLOCK = re.compile(r":root,\s*\[data-theme=\"dark\"\]\s*\{(.*?)\}", re.DOTALL)
 
 VAR_RE = re.compile(r"(--[a-z0-9-]+)\s*:\s*([^;]+);")
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
@@ -199,6 +255,41 @@ def main() -> int:
             if fg_rgb and bg_rgb and args.list:
                 print(f"· [{theme}] {label}: {contrast(fg_rgb, bg_rgb):.2f}:1（装饰线，仅参考）")
 
+    # 打印配色：先验「该重钉的都重钉了」，再验那套值本身够不够黑
+    def print_block(path: Path) -> str:
+        css = path.read_text(encoding="utf-8")
+        match = PRINT_BLOCK.search(css)
+        if not match:
+            failures.append(f"{path.name} 里找不到 @media print 块")
+            return ""
+        return match.group(1)
+
+    style_print = print_block(STYLE)
+    remap_match = REMAP_BLOCK.search(style_print)
+    if not remap_match:
+        print("✗ style.css: @media print 里没有 `:root, [data-theme=\"dark\"]` 的 token 重钉块")
+        failures.append("style.css 打印 token 未重钉")
+        remapped: dict[str, str] = {}
+    else:
+        remapped = parse_vars(remap_match.group(1))
+        for name in PRINT_REMAP:
+            value = remapped.get(name, "")
+            # 值必须指回 print-*，否则深色主题那套亮色仍会印到纸上
+            if not value.startswith("var(--print-"):
+                print(f"✗ style.css 打印配色漏钉 {name}（当前：{value or '未定义'}）")
+                failures.append(f"style.css 打印配色漏钉 {name}")
+
+    highlight_print = print_block(HIGHLIGHT)
+    hl_remap = parse_vars(highlight_print)
+    for name in PRINT_REMAP_HIGHLIGHT:
+        value = hl_remap.get(name, "")
+        if not value.startswith("var(--print-"):
+            print(f"✗ highlight.css 打印配色漏钉 {name}（当前：{value or '未定义'}）")
+            failures.append(f"highlight.css 打印配色漏钉 {name}")
+
+    print_tokens = {**style["light"], **remapped}
+    run_pairs("print", "打印 ", PRINT_PAIRS, print_tokens, print_tokens)
+
     for path in (STYLE, HIGHLIGHT):
         colors, fonts = find_strays(path)
         for line, value in colors:
@@ -214,7 +305,12 @@ def main() -> int:
         for item in failures:
             print(f"  - {item}")
         return 1
-    print(f"汇总：对比度 {checked} 对全部达标；两份样式表都没有硬编码颜色，字体栈只用 token。")
+    print(
+        f"汇总：对比度 {checked} 对全部达标"
+        f"（含打印配色 {len(PRINT_PAIRS)} 对、{len(PRINT_REMAP)} 个正文 token + "
+        f"{len(PRINT_REMAP_HIGHLIGHT)} 个语法 token 已重钉到打印配色）；"
+        "两份样式表都没有硬编码颜色，字体栈只用 token。"
+    )
     return 0
 
 

@@ -188,8 +188,11 @@
   text-transform: uppercase;
 }
 
+/* 角标曾经带 opacity:0.9，把 --muted 的对比度从 4.89/4.99 压到 4.00/4.29，
+   11px 小字因此不达标。去掉 opacity 直接用 --muted 本色即可，
+   视觉上几乎看不出差别（浅色主题原本就是靠 0.9 的透明度在「压淡」）。 */
 .prose .code-block__lang {
-  opacity: 0.9;
+  color: var(--muted);
 }
 
 .prose .code-block__copy {
@@ -231,4 +234,31 @@
 .prose .code-block pre code {
   font-size: 0.875rem;
   line-height: 1.7;
+}
+
+/* ---------- 打印 ---------- */
+
+/* 语法配色也属于「打印是独立配色空间」的一部分，但这段必须写在 highlight.css：
+   style.css 先加载，同特异性下后加载的这份 token 块会赢，写在 style.css 里等于没写。
+   深色主题的语法色是浅色系（--hl-keyword:#e9a07c 之类，为压深底而调亮），
+   印到浅灰纸面上与底色几乎同亮，代码会糊成一片；干脆让两个主题的打印输出都用
+   同一套深色墨值——纸上本来就不该有夜间观感，浅色主题也因此与深色主题印出一样的结果。 */
+@media print {
+  .highlight,
+  [data-theme="dark"] .highlight {
+    --hl-keyword: var(--print-accent-strong);
+    --hl-string: var(--print-pine);
+    --hl-number: var(--print-number);
+    --hl-comment: var(--print-muted);
+    --hl-name: var(--print-ink);
+    --hl-func: var(--print-ink);
+    --hl-builtin: var(--print-builtin);
+    --hl-operator: var(--print-ink-2);
+    --hl-punct: var(--print-ink-2);
+    --hl-error: var(--print-accent);
+    --hl-heading: var(--print-ink);
+    --hl-diff-add: var(--print-pine);
+    --hl-diff-del: var(--print-accent);
+    --hl-highlight-line: color-mix(in srgb, var(--print-accent) 8%, transparent);
+  }
 }

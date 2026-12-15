@@ -126,6 +126,16 @@
     window.addEventListener("scroll", onScroll, { passive: true });
   }
 
+  // 页头品牌链接的可访问名：模板给它写了 aria-label="<站点名> · 首页"，可副标题
+  // .brand__sub 是「窄屏 display:none、宽屏才显示」，于是「可见文字」随断点变化，
+  // 固定写死的标签迟早对不上——宽屏下可见「砚边 写字的地方」，标签却只有「砚边 · 首页」，
+  // 违反 WCAG 2.5.3（标签必须包含可见文字），axe 的 label-content-name-mismatch 每页必报。
+  // 与其让标签去追断点，不如撤掉这层多余命名，让名称直接来自链接里的可见文字。
+  var brand = $(".brand");
+  if (brand) {
+    brand.removeAttribute("aria-label");
+  }
+
   /* --------------------------------------------------- 3. 返回顶部 / 阅读进度 */
 
   var toTop = $("#to-top");
@@ -133,6 +143,11 @@
     var updateToTop = function () {
       var visible = (window.scrollY || window.pageYOffset || 0) > 560;
       toTop.classList.toggle("is-visible", visible);
+      // 隐藏态要同时退出 Tab 序列：opacity/visibility 只挡住视觉与指针，
+      // 键盘焦点依然能落到这个看不见的按钮上（aria-hidden 里的可聚焦元素）。
+      // visibility: hidden 在 CSS 里已经让它不可聚焦，这里再兜一层 tabindex，
+      // 免得将来有人把 .to-top 的 visibility 去掉又悄悄复发。
+      toTop.tabIndex = visible ? 0 : -1;
       toTop.setAttribute("aria-hidden", visible ? "false" : "true");
     };
     updateToTop();
@@ -352,11 +367,38 @@
     bar.appendChild(copyButton);
     shell.insertBefore(bar, shell.firstChild);
 
+    // 横向溢出的代码块要能被键盘读到：overflow-x:auto 的 <pre> 不可聚焦时，
+    // 键盘用户既滚不到被裁掉的那半行代码，读屏也不会告诉他右边还有内容。
+    // 只在「真的溢出」时才加 tabindex/role/aria-label，否则一篇长文会凭空多出
+    // 几十个空的 Tab 停靠点——对键盘用户来说，噪音和缺失一样糟。
+    // （表格的 .table-scroll 由 markdown_render._wrap_tables 在服务端就带好了
+    //   role=region + tabindex=0，这里只管 <pre>，不重复加。）
+    var syncScrollRegion = function (overflows) {
+      if (overflows) {
+        if (pre.dataset.scrollRegion !== "1") {
+          pre.dataset.scrollRegion = "1";
+          pre.setAttribute("tabindex", "0");
+          pre.setAttribute("role", "region");
+          pre.setAttribute("aria-label", "代码块，可横向滚动");
+        }
+      } else if (pre.dataset.scrollRegion === "1") {
+        // 用 data 标记认领自己加过的属性，避免误删作者或模板本来就写上的语义
+        delete pre.dataset.scrollRegion;
+        pre.removeAttribute("tabindex");
+        pre.removeAttribute("role");
+        pre.removeAttribute("aria-label");
+      }
+    };
+
     var checkScroll = function () {
-      shell.classList.toggle("is-scrollable", pre.scrollWidth - pre.clientWidth > 4);
+      var overflows = pre.scrollWidth - pre.clientWidth > 4;
+      shell.classList.toggle("is-scrollable", overflows);
+      syncScrollRegion(overflows);
     };
     checkScroll();
     window.addEventListener("resize", checkScroll);
+    // 字体或图片加载完行宽会变，resize 不会被这种变化触发，所以 load 后再量一次
+    window.addEventListener("load", checkScroll, { once: true });
   });
 
   /* ------------------------------------------------------------- 6. 图片灯箱 */
@@ -658,6 +700,13 @@
   var cmdkHint = $("#cmdk-hint");
   var cmdkOpenButton = $("#cmdk-open");
   var cmdkCloseButton = $("#cmdk-close");
+  // 关闭按钮上写着「ESC」，可模板给的可访问名是「关闭搜索」，二者对不上
+  // （axe: label-content-name-mismatch，WCAG 2.5.3 要求名字里含可见文字）。
+  // 名字里补上可见的按键名，让读屏念出来和眼睛看到的按键是同一件事；
+  // 不能用「关闭搜索（Esc 键）」——括号里的内容在名字匹配时被剥掉，仍然对不上。
+  if (cmdkCloseButton) {
+    cmdkCloseButton.setAttribute("aria-label", "关闭搜索 Esc");
+  }
 
   if (cmdk && typeof cmdk.showModal === "function") {
     var cmdkTimer = null;
@@ -683,12 +732,32 @@
       }
     };
 
+    // 命令面板的骨架是 listbox + option：option 的 required parent 必须是 listbox，
+    // 可 <ul role="listbox"> 下面还垫着一层 <li>，这层既不是 option 也不是 group，
+    // 于是 axe 同时报 aria-required-children（listbox 里混进了非 option 孩子）
+    // 和 aria-required-parent（option 的父节点不是 listbox）。
+    // 让 <li> 退出无障碍树（role=presentation）改动面最小：它纯粹是排版包裹层，
+    // 全局样式已经 li{list-style:none}、也没有 .cmdk__results > li 的选择器，
+    // 所以无障碍树树形变了，视觉、Tab 顺序、↑↓ 与 aria-activedescendant 全不受影响。
+    // 空态另当别论：那时没有任何 option，留着 listbox 壳子等于「listbox 没孩子」，
+    // 所以要连容器的 role 一起撤掉，并把 aria-expanded 同步成 false。
+    var cmdkSetListRole = function (hasOptions) {
+      if (hasOptions) {
+        cmdkResults.setAttribute("role", "listbox");
+        cmdkInput.setAttribute("aria-expanded", "true");
+      } else {
+        cmdkResults.removeAttribute("role");
+        cmdkInput.setAttribute("aria-expanded", "false");
+      }
+    };
+
     var cmdkRender = function (results, query) {
       cmdkResults.innerHTML = "";
       cmdkItems = [];
       cmdkCursor = -1;
 
       if (!query) {
+        cmdkSetListRole(false);
         var tip = doc.createElement("li");
         tip.className = "cmdk__empty";
         tip.textContent = "试试输入「FastAPI」「随笔」「读书」";
@@ -700,6 +769,7 @@
       }
 
       if (!results.length) {
+        cmdkSetListRole(false);
         var none = doc.createElement("li");
         none.className = "cmdk__empty";
         none.textContent = "没有找到与「" + query + "」相关的文章";
@@ -710,8 +780,10 @@
         return;
       }
 
+      cmdkSetListRole(true);
       results.forEach(function (post, index) {
         var item = doc.createElement("li");
+        item.setAttribute("role", "presentation");
         var link = doc.createElement("a");
         link.className = "cmdk__item";
         link.href = "/post/" + encodeURIComponent(post.slug);
