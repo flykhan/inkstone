@@ -57,12 +57,6 @@
           <input class="input" id="author-name" name="author_name" type="text" maxlength="80"
                  value="{{ site.author_name }}">
         </div>
-        <div class="field">
-          <label class="field__label" for="posts-per-page">每页文章数</label>
-          <input class="input" id="posts-per-page" name="posts_per_page" type="number"
-                 min="1" max="50" step="1" inputmode="numeric" value="{{ site.posts_per_page }}" required>
-          <p class="field__hint">首页、标签页与归档分页使用，建议 5–20。</p>
-        </div>
         <div class="field field--full">
           <label class="field__label" for="author-bio">作者简介</label>
           <textarea class="input" id="author-bio" name="author_bio" rows="2"
@@ -73,16 +67,6 @@
           <input class="input" id="author-avatar" name="author_avatar" type="text" maxlength="300"
                  value="{{ site.author_avatar }}" placeholder="/uploads/avatar.png 或 https://…">
           <p class="field__hint">建议正方形图片；留空则用作者名首字。可先在「媒体库」上传再复制 URL。</p>
-        </div>
-        <div class="field">
-          <label class="field__label" for="post-order">文章排序</label>
-          <select class="input" id="post-order" name="post_order">
-            <option value="published"{% if site.post_order|default('published') == 'published' %} selected{% endif %}>发布时间（新 → 旧）</option>
-            <option value="updated"{% if site.post_order == 'updated' %} selected{% endif %}>最近修改</option>
-            <option value="views"{% if site.post_order == 'views' %} selected{% endif %}>阅读量</option>
-            <option value="heat"{% if site.post_order == 'heat' %} selected{% endif %}>热度（阅读量按发布天数衰减）</option>
-          </select>
-          <p class="field__hint">影响首页、标签页与文章流；归档与订阅始终按发布时间。</p>
         </div>
         <div class="field field--full">
           <label class="field__label" for="footer-text">页脚文字</label>
@@ -95,6 +79,47 @@
           <input class="input" id="site-repo-url" name="site_repo_url" type="url" maxlength="200"
                  value="{{ site.site_repo_url }}" placeholder="https://github.com/用户名/仓库">
           <p class="field__hint">显示在页脚与关于页；留空则不显示。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <div class="admin-card__head">
+      <div>
+        <h2 class="admin-card__title">列表与排序</h2>
+        <p class="admin-card__sub">首页、标签页与文章流怎么排</p>
+      </div>
+    </div>
+    <div class="admin-card__body">
+      {% set order_options = [
+        ("published", "发布时间", "新文章在前。档案感最强，也是归档、分页与 RSS 的固定顺序。"),
+        ("updated", "最近修改", "按最后编辑时间排。常回头修旧文时，改过的会自己浮上来。"),
+        ("views", "阅读量", "看得最多的在前。适合从搜索来的读者多、老文持续有人看的情况。"),
+        ("heat", "热度", "阅读量按发布天数衰减，前端取对数。新文有三天窗口，老文要持续有人看才压得住。"),
+      ] %}
+      <div class="form-grid">
+        <div class="field">
+          <label class="field__label" for="posts-per-page">每页文章数</label>
+          <input class="input" id="posts-per-page" name="posts_per_page" type="number"
+                 min="1" max="50" step="1" inputmode="numeric" value="{{ site.posts_per_page }}" required>
+          <p class="field__hint">首页、标签页与归档分页使用，建议 5–20。</p>
+        </div>
+        <div class="field field--full">
+          <span class="field__label" id="post-order-label">默认排序方式</span>
+          <div class="order-options" role="radiogroup" aria-labelledby="post-order-label">
+            {% for value, label, hint in order_options %}
+            <label class="checkbox-field">
+              <input type="radio" name="post_order" value="{{ value }}"
+                     {% if (site.post_order or "published") == value %}checked{% endif %}>
+              <span>
+                <span class="checkbox-field__title">{{ label }}</span>
+                <span class="checkbox-field__hint">{{ hint }}</span>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+          <p class="field__hint">只影响列表顺序，不改文章的发布时间；归档、分页与订阅始终按发布时间。</p>
         </div>
         <div class="field field--full">
           <label class="checkbox-field" for="allow-comments">

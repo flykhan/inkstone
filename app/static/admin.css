@@ -1227,12 +1227,37 @@
   cursor: pointer;
 }
 
-.checkbox-field input[type="checkbox"] {
+.checkbox-field input[type="checkbox"],
+.checkbox-field input[type="radio"] {
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
   flex: none;
   accent-color: var(--accent);
+}
+
+.checkbox-field__title {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.order-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.order-options .checkbox-field:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
+}
+
+@media (max-width: 720px) {
+  .order-options {
+    grid-template-columns: 1fr;
+  }
 }
 
 .checkbox-field__hint {
