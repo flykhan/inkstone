@@ -121,8 +121,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      # vendor 按「目标 CPython + 目标平台」挑 wheel，不跟构建机解释器走，
-      # 所以这里显式写死，产物才是文档里承诺的 CPython 3.12 / x86_64。
+      # build_dist.py 的 --target-python 缺省就是常量 3.12（不跟构建机解释器走），
+      # --target-platform 缺省才按构建机架构推断。这里两个都显式传，是为了
+      # 与下一步自检断言的 ABI 保持同一个来源（env.PYTHON_VERSION）。
       - name: 生成便携包与 dist/current 树（CPython ${{ env.PYTHON_VERSION }} / x86_64）
         env:
           TARGET_PYTHON: ${{ env.PYTHON_VERSION }}
