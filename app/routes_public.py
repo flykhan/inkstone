@@ -360,6 +360,10 @@ def tag_page_numbered(request: Request, tag: str, page: int):
 
 def _tag_page(request: Request, tag: str, page: int):
     tag = tag.strip()[:40]
+    # 标签必须真实存在。以前不校验，于是 /tag/<任意串> 都返回 200 的空列表页：
+    # 既是 soft 404，又给爬虫开了无限大的 URL 空间（每个拼错/猜测的标签都能被收录）。
+    if tag not in {item["name"] for item in repo.all_tags()}:
+        raise HTTPException(status_code=404)
     per_page = _per_page()
     total = repo.count_posts_by_tag(tag)
     total_pages = max(1, math.ceil(total / per_page))
@@ -387,7 +391,7 @@ def _tag_page(request: Request, tag: str, page: int):
 def search(request: Request):
     query = (request.query_params.get("q") or "").strip()[:80]
     posts = _with_covers(repo.search_posts(query)) if query else []
-    return render(
+    response = render(
         request,
         "search.html",
         query=query,
@@ -395,6 +399,11 @@ def search(request: Request):
         total=repo.count_search_posts(query) if query else 0,
         page_title=f"搜索：{query}" if query else "搜索",
     )
+    # robots.txt 的 Disallow 省抓取预算，但爬虫因此读不到页面里的 meta robots，
+    # 所以索引策略用响应头再说一次（Google 官方推荐的 Disallow + noindex 组合）：
+    # 已收录或被直接分享的搜索 URL 会自己掉出索引，follow 仍让结果里的文章链接可爬。
+    response.headers["X-Robots-Tag"] = "noindex, follow"
+    return response
 
 
 @router.get("/api/search")
@@ -525,6 +534,8 @@ def sitemap():
 
 @router.get("/robots.txt")
 def robots():
+    # 保留 Disallow: /search：搜索页几百个查询串不值得花抓取预算。
+    # noindex 由 app/routes_public.py 的 search() 用 X-Robots-Tag 给出（两条互补）。
     return PlainTextResponse(
         "User-agent: *\n"
         "Allow: /\n"
