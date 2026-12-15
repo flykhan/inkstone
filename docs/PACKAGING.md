@@ -156,6 +156,8 @@ sudo chmod 600 /etc/zhishang-blog.env
 
 `uploads/` 和 `.secret_key` 都跟着 `DB_PATH` 走，落在 `/var/lib/zhishang-blog` 里，不用单独配。
 
+手工装没有安装脚本帮你检查解释器，自己确认一次 `python3 -V`；不是 3.12 就往这个文件里加一行 `PYTHON=/usr/bin/python3.12`。
+
 ### 2.4 systemd 单元
 
 包里的 `deploy/zhishang.service` 就是下面这份，装到系统里：
@@ -274,6 +276,7 @@ openSUSE 用 `sudo zypper install --allow-unsigned-rpm ./zhishang-blog-<version>
 | 环境变量文件 | `/etc/zhishang-blog.env`，`0600 root:root`，按配置文件语义安装（升级不覆盖本地改动） |
 | 数据目录 | `/var/lib/zhishang-blog`，属主 `zhishang:zhishang`，权限 `0750` |
 | 依赖声明 | deb：`python3 (>= 3.12)`；rpm：`python3 >= 3.12`；两者都 `Recommends: ca-certificates` |
+| 安装期检查 | 跑一次 `python3 -V`：不是 3.12 就在 stderr 打一段警告 + 两个绕过办法，**但不阻止安装**（依赖关系只写得出「≥ 3.12」） |
 
 装完**不会自动启动**，也不会自动 enable。
 
@@ -291,6 +294,8 @@ curl -s http://127.0.0.1:8000/healthz
 
 看日志：`journalctl -u zhishang-blog -f`。
 
+安装时如果打出「本机 python3 是 3.x，而本包的依赖按 CPython 3.12 编译」那段警告，先按它说的处理，再 `enable --now`：在 `/etc/zhishang-blog.env` 里加一行 `PYTHON=/usr/bin/python3.12`（不改单元文件，`EnvironmentFile` 会把它传给启动脚本）。
+
 `SITE_URL` 必须是外部可访问的绝对地址（`https://blog.example.com`）。包里的默认值是 `http://127.0.0.1:8000`，不改会让 canonical、Open Graph、RSS、sitemap 全部指向本机。
 
 ### 3.4 配置文件与数据
@@ -304,6 +309,8 @@ curl -s http://127.0.0.1:8000/healthz
 | `/var/lib/zhishang-blog/initial_admin_password.txt` | 随机初始密码 | 建库后不再变 |
 
 改完 `/etc/zhishang-blog.env` 要 `sudo systemctl restart zhishang-blog` 才生效。
+
+这个文件同时也是给启动脚本传参数的地方：`PYTHON=/usr/bin/python3.12` 写在这里，systemd 通过 `EnvironmentFile` 注入给 `/usr/bin/zhishang`，不需要改单元文件；`HOST` / `PORT` 同理（默认 `127.0.0.1` / `8000`）。
 
 ### 3.5 升级
 
@@ -741,21 +748,19 @@ uname -m
 
 三条出路：
 
-1. 装一个 3.12 并指给启动器。Debian / Ubuntu `sudo apt install python3.12`，RHEL 系 `sudo dnf install python3.12`。命令行试：
+1. 装一个 3.12 并指给启动器。Debian / Ubuntu `sudo apt install python3.12`，RHEL 系 `sudo dnf install python3.12`。手动试：
 
    ```bash
    PYTHON=/usr/bin/python3.12 ./bin/zhishang --port 8000
    ```
 
-   systemd 托管的话加一个 drop-in，不用改单元文件：
+   装包部署的话，把同一行写进 `/etc/zhishang-blog.env`（systemd 的 `EnvironmentFile` 会传给它，不用碰单元文件），然后 `sudo systemctl restart zhishang-blog`：
 
-   ```bash
-   sudo systemctl edit zhishang-blog
-   # 在 [Service] 段里加一行
-   Environment=PYTHON=/usr/bin/python3.12
+   ```dotenv
+   PYTHON=/usr/bin/python3.12
    ```
 
-   确认没问题再用 `update-alternatives` 换默认解释器，影响面小一些。
+   为什么不在单元里写：`Environment=` 会被 `EnvironmentFile` 里的同名变量覆盖，写在 env 文件里只有一处要维护。确认没问题之后再用 `update-alternatives` 换默认解释器。
 2. 用 Docker 镜像：多架构，vendor 在镜像里按镜像自己的 Python 编好，跟宿主机解释器无关。
 3. 自己按目标环境打包：`make dist PY_TARGET=3.11` 之类（第 8 节），vendor 会按你给的目标挑 wheel。改 `PY_TARGET` 时要同步改 `packaging/nfpm.yaml` 的 depends。
 
@@ -821,6 +826,7 @@ sudo ausearch -m avc -ts recent
 | 便携包构建 | `scripts/build_dist.py --version 9.9.9 --out dist` | `zhishang-blog-9.9.9.tar.gz` 6.36 MB，共 1884 个条目（`app/` 55、`vendor/` 1821）；`sha256sum -c *.sha256` 通过 |
 | 包内清单 | `tar tzf dist/zhishang-blog-9.9.9.tar.gz` | `app/`、`vendor/`、`bin/zhishang`、`deploy/zhishang.service`、`BUILD_INFO`、`VERSION`、`README.md`、`LICENSE`；不含 `docs/` |
 | 解释器检查 | 直接 `./bin/zhishang`（本机 python3 是 3.14） | 打印「需要 Python 3.12，当前解释器 python3 是 3.14.10」加三条可选方案，退出码 1，没有 Python 堆栈 |
+| 安装期预警 | `sh packaging/postinstall.sh`（本机 python3 是 3.14） | stderr 打出「本机 python3 是 3.14.10，而本包的依赖按 CPython 3.12 编译」+ 两个办法，随后照常打印四步安装说明，退出码 0；`.deb` 的 `postinst` 里能 `grep` 到这段检查 |
 | 解包即跑 | `PYTHON=/usr/bin/python3.12 DB_PATH=/tmp/pt-run2-data/blog.db PORT=8142 ./bin/zhishang` | `/healthz` 返回 `{"status":"ok","service":"paper-blog"}`，`/` 200，数据库与 `uploads/` 自动建好 |
 | deb 文件清单 | `docker run --rm -v /d:/d:ro,z debian:bookworm-slim dpkg -c /d/*.deb` | `/opt/zhishang-blog/bin/zhishang` 0755；`/usr/bin/zhishang` 软链；`/etc/zhishang-blog.env` 0600 root:root；单元 0644；`/var/lib/zhishang-blog` 属主 `zhishang` 0750 |
 | deb 依赖 | `dpkg -f … Depends Recommends` | `Depends: python3 (>= 3.12)`、`Recommends: ca-certificates` |
