@@ -30,6 +30,13 @@
 
 暂无未发布变更。
 
+## [2.0.3] - 2026-12-16
+
+### Fixed
+
+- 修掉签名步骤在「无口令密钥」下失败的问题：之前无条件给 rpm 传 `--batch`，gpg 以 `Sorry, we are in batchmode - can't get input` 拒绝签名，导致 2.0.2 的安装包 job 失败、Release 没生成；现在只有配置了 `GPG_PASSPHRASE` 才加 `--batch --pinentry-mode loopback --passphrase-file`。
+- 2.0.2 的镜像已推送成功，但 Release 与安装包作废，请用 2.0.3。
+
 ## [2.0.2] - 2026-12-16
 
 ### Changed
