@@ -30,6 +30,18 @@
 
 暂无未发布变更。
 
+## [2.0.2] - 2026-12-16
+
+### Changed
+
+- 发布产物启用 GPG 签名：rpm 包内嵌 OpenPGP 签名，另出 `SHA256SUMS.asc` 分离签名，并随 Release 附带公钥 `inkstone-signing-key.asc`；签名密钥指纹 `1BA0 4C51 54B2 AD39 81C4 6E83 FB16 7E17 5EDE E21C`。
+- 镜像继续使用 cosign keyless 签名（无需维护私钥），与安装包的 GPG 签名是两条独立链路。
+
+### Docs
+
+- `docs/SIGNING.md` 的校验步骤现在可以照着跑通：`rpm --import inkstone-signing-key.asc` 后 `rpm -Kv` 显示 `Signature ... OK`，`gpg --verify SHA256SUMS.asc SHA256SUMS` 显示 Good signature。
+- 发布流程补一条约定：每次发版同时更新 `CHANGELOG.md`；Release 说明由流水线从该文件抽取。
+
 ## [2.0.1] - 2026-12-16
 
 ### Changed
