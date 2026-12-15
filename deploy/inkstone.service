@@ -23,7 +23,12 @@ WorkingDirectory=/opt/inkstone
 EnvironmentFile=/etc/inkstone.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/inkstone/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+# --proxy-headers 让 uvicorn 采信反代传来的 X-Forwarded-Proto/For：否则
+# request.url.scheme 恒为 http，尾斜杠 307 的 Location 会把 https 访客送回明文 http。
+# 这里只信任 127.0.0.1（同机 nginx/Caddy），不要为了省事改成 0.0.0.0 或 *：
+# 应用只绑本机端口，* 意味着任何能连上 8000 的进程都能伪造转发头。
+# 应用层怎么用 X-Forwarded-For 仍由 TRUST_PROXY 单独控制。
+ExecStart=/opt/inkstone/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
 
 Restart=always
 RestartSec=3

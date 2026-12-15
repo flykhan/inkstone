@@ -27,7 +27,9 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 # 前导减号：文件不存在时 systemd 不算启动失败
 EnvironmentFile=-/etc/inkstone.env
-ExecStart=/usr/bin/inkstone --host 127.0.0.1 --port 8000
+# 与 deploy/inkstone.service 一致：信任同机反向代理的 X-Forwarded-Proto/For，
+# 否则尾斜杠 307 会把 https 访客重定向回明文 http。只信任 127.0.0.1。
+ExecStart=/usr/bin/inkstone --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
 
 Restart=on-failure
 RestartSec=3

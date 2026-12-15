@@ -23,6 +23,11 @@ services:
     # 服务名 blog，容器内固定监听 8000；默认只绑定本机，公网访问走反向代理
     ports:
       - "127.0.0.1:${BLOG_PORT:-8080}:8000"
+    # 与 Dockerfile 的 CMD 保持一致：信任反向代理的 X-Forwarded-Proto/For，
+    # 让尾斜杠 307 的 Location 跟随 https（否则会跳回明文 http）。
+    # --forwarded-allow-ips=* 的前提是容器前面必定有反向代理，且 8000 不直接暴露公网
+    # —— 本文件只把端口绑在 127.0.0.1 上，满足这个前提。应用层仍由 TRUST_PROXY 控制是否采信 X-Forwarded-For。
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
     volumes:
       # SQLite 数据库、SECRET_KEY 等持久化数据都在 /data
       - blog-data:/data
