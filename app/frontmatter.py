@@ -58,6 +58,12 @@ _DATE_FORMATS = (
     "%Y/%m/%d %H:%M:%S",
     "%Y/%m/%d",
     "%Y年%m月%d日",
+    # 带时区偏移的写法（Halo / Hexo 导出里常见）
+    "%Y-%m-%d %H:%M:%S %z",
+    "%Y-%m-%d %H:%M:%S%z",
+    "%Y-%m-%dT%H:%M:%S%z",
+    "%Y-%m-%d %H:%M %z",
+    "%Y/%m/%d %H:%M:%S %z",
 )
 
 
@@ -128,6 +134,17 @@ def normalize_date(value) -> str | None:
         try:
             parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except ValueError:
+            # RFC 2822（例如 "Tue, 05 Mar 2021 10:00:00 +0800"）
+            try:
+                from email.utils import parsedate_to_datetime
+
+                parsed = parsedate_to_datetime(text)
+            except (TypeError, ValueError):
+                parsed = None
+            if parsed is not None:
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
             for fmt in _DATE_FORMATS:
                 try:
                     parsed = datetime.strptime(text, fmt)
@@ -154,6 +171,32 @@ def extract_published_at(data: dict) -> str | None:
             if normalized:
                 return normalized
     return None
+
+
+_FILENAME_DATE_RE = re.compile(
+    r"(?<![0-9])((?:19|20)\d{2})[-_.年]?(0[1-9]|1[0-2])[-_.月]?(0[1-9]|[12]\d|3[01])(?![0-9])"
+)
+
+
+def extract_date_from_filename(filename: str) -> str | None:
+    """从文件名里取 `YYYY-MM-DD` / `YYYYMMDD` 形式的日期，取不到返回 None。
+
+    很多博客导出（Halo、Hexo、Jekyll）会把日期放在文件名前面，
+    frontmatter 里没有 date 时用它兜底，避免整批导入的文章全都变成导入当天。
+    """
+    if not filename:
+        return None
+    match = _FILENAME_DATE_RE.search(str(filename))
+    if match is None:
+        return None
+    year, month, day = (int(part) for part in match.groups())
+    try:
+        parsed = datetime(year, month, day)
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=settings.timezone).astimezone(timezone.utc).isoformat(
+        timespec="seconds"
+    )
 
 
 def _flatten_tags(value) -> list[str]:

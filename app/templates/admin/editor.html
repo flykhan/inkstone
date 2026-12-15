@@ -97,6 +97,13 @@
               <p class="field__hint">保存时按此状态发布或转为草稿。</p>
             </div>
 
+            <div class="field">
+              <label class="field__label" for="post-published-at">发布时间</label>
+              <input class="input" id="post-published-at" name="published_at" type="datetime-local"
+                     value="{% if post and post.published_at %}{{ post.published_at|date('%Y-%m-%dT%H:%M') }}{% endif %}">
+              <p class="field__hint">按站点时区填写；留空则用当前时间。改这里可以修正导入文章的日期。</p>
+            </div>
+
             <div class="field field--full">
               <label class="field__label" for="post-tags">标签</label>
               <input class="input" id="post-tags" name="tags" type="text" maxlength="200"

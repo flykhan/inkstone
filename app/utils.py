@@ -31,6 +31,23 @@ def to_utc_iso(value) -> str:
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def local_input_to_utc_iso(value: str) -> str | None:
+    """把后台 datetime-local 输入（站点时区的本地时间）转成 UTC ISO（Z 结尾）。
+
+    输入形如 2026-12-16T11:20；解析失败返回 None，由调用方决定回退。
+    """
+    text = (value or "").strip().replace(" ", "T")
+    if not text:
+        return None
+    try:
+        naive = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if naive.tzinfo is None:
+        naive = naive.replace(tzinfo=settings.timezone)
+    return naive.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
 def parse_iso(value) -> datetime | None:
     if not value:
         return None

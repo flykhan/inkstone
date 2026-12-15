@@ -34,7 +34,7 @@ from . import auth, frontmatter, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import render_admin
-from .utils import normalize_tags, parse_iso, slugify, taglist
+from .utils import local_input_to_utc_iso, normalize_tags, parse_iso, slugify, taglist
 
 logger = logging.getLogger("inkstone.import")
 
@@ -293,6 +293,8 @@ async def save_post(request: Request):
     status = str(form.get("status") or "draft")
     if status not in ("draft", "published"):
         status = "draft"
+    published_at_input = _field(form, "published_at", 40)
+    published_at = local_input_to_utc_iso(published_at_input) if published_at_input else None
 
     if not title:
         existing = repo.get_post_by_id(post_id) if post_id else None
@@ -333,6 +335,7 @@ async def save_post(request: Request):
         tags=tags,
         content_md=content_md,
         status=status,
+        published_at=published_at,
     )
     if saved_id is None:
         raise HTTPException(status_code=404)
@@ -611,6 +614,10 @@ async def _import_markdown_file(
     )
     summary = frontmatter.extract_summary(data)
     published_at = frontmatter.extract_published_at(data)
+    if not published_at:
+        # 没写 frontmatter 的情况下，文件名里的日期通常就是原始发布日期
+        # 支持 2021-03-05-标题.md / 20210305_标题.md / 2021.03.05 标题.md
+        published_at = frontmatter.extract_date_from_filename(filename)
     slug = frontmatter.extract_slug(data) or slugify(title)
     if not slug:
         slug = (
