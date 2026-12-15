@@ -140,7 +140,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-不想碰 Docker、也不想自己配 Python 环境的话，可以直接下载 Release 里的 deb / rpm 或便携 tar.gz，安装步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+不想碰 Docker、也不想自己配 Python 环境的话，可以直接下载 Release 里的 deb / rpm 或便携 tar.gz（包内自带依赖，目标机要有 `python3.12`），安装步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
 
 启动后访问：
 

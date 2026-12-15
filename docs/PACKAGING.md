@@ -37,7 +37,7 @@
 
 装包与 Docker 装出来的东西一样：一个 uvicorn 进程 + 一个数据目录 + 一份环境变量文件。装包方式由 systemd 托管，Docker 方式由容器重启策略托管。
 
-装包前先确认 `python3 -V` 是 3.12：包的 `vendor/` 里带编译扩展，绑定了 CPython 小版本与架构，不是 3.12 就 import 失败。原因和例外见第 1 节，绕开的办法是 Docker 镜像。
+装包前先确认 `python3 -V` 恰好是 3.12（3.13 / 3.14 也不行）：包的 `vendor/` 里带编译扩展，绑定了 CPython 小版本与架构。`bin/zhishang` 启动时会检查这一条，不匹配就打印提示并退出。原因和例外见第 1 节，绕开的办法是 Docker 镜像。
 
 ---
 
@@ -56,11 +56,11 @@
 
 - tar.gz 里带了 `vendor/`，Python 依赖（FastAPI、uvicorn、Jinja2、python-markdown、PyYAML 等）全部随包，**不需要 `pip install`，也不需要联网**。
 - `vendor/` 里有三个编译扩展：`markupsafe/_speedups`、`pydantic_core/_pydantic_core`、`yaml/_yaml`。它们绑定 **CPython 小版本 + CPU 架构**，换解释器小版本或换架构都 import 不了。官方包统一用 CPython 3.12，架构分两份（`x86_64` / `aarch64`），所以目标机要 `python3.12`，架构选对那一份。
-- 别的 Python 版本（3.10、3.11、3.13）不在官方产物覆盖范围内：走 Docker 镜像（镜像里自带解释器），或按第 8.1 节自己打包。
+- 别的 Python 版本都不行，包括更高的 3.13 / 3.14：`Depends` 只要求 ≥ 3.12，装得上，但 import 时会因为 ABI 不匹配失败。要跑就换 Docker 镜像（自带解释器），或按第 8.1 节按目标版本重新打包。
 - 打包时 `pip` 按**目标环境**挑 wheel，不是拿构建机解释器的：默认目标是 CPython 3.12 + 构建机架构，所以本机是 3.13 / 3.14 也能打出 3.12 的包。换目标用 `--target-python` / `--target-platform`（第 8.1 节）。
 - deb / rpm 只是把同一棵目录树按发行版规范摆到 `/opt`，并加一个 systemd 单元。依赖声明是 `python3 (>= 3.12)`（deb）/ `python3 >= 3.12`（rpm），不拉 PyPI；`dpkg -i` 在 python3 低于 3.12 时会直接拦住。
 - `ARCH` 只改包的元数据，不会替换 vendor 里的二进制。官方两个架构各自 vendoring 一份，互不共用；自己打 ARM 包时让 `ARCH=arm64` 带上对应的 wheel（第 8.3 节，`make` 会自动挑）。
-- 发行版自带的 `python3` 是不是 3.12，装之前先 `python3 -V` 看一眼。写着 3.12 的：Ubuntu 24.04+、Fedora 39 / 40。要另装的：Debian 12（3.11，可从 bookworm-backports 取 `python3.12`）、Ubuntu 22.04（3.10）、Fedora 41 及以上（3.13）。装上后用 `PYTHON=/usr/bin/python3.12` 指给启动器，或者用 Docker 镜像绕开这件事。
+- 目标机的 `python3 -V` 必须正好是 3.12。自带 3.12 的：Ubuntu 24.04、Fedora 39 / 40。需要另装的：Debian 12（3.11，可从 bookworm-backports 取 `python3.12`）、Ubuntu 22.04（3.10）、Ubuntu 24.10 及更新（3.13）、Fedora 41 及更新（3.13）。装好之后用 `PYTHON=/usr/bin/python3.12` 指给启动器，或者直接上 Docker 镜像绕开这件事。
 - 镜像的 tag 有三类：`v<version>`（如 `v1.2.0`）、`<version>`（如 `1.2.0`）、`latest`。生产环境写死版本号，别用 `latest`。
 - Docker Hub 上的 `flykhan/zhishang-blog` 是早期手工发布的 `linux/amd64` 单架构镜像（最新 `1.1.1`）；`ghcr.io` 上的是发布流程自动构建，`linux/amd64` 与 `linux/arm64` 都有。
 
@@ -210,7 +210,7 @@ sudo systemctl stop zhishang-blog
 sudo tar xzf zhishang-blog-<version>.tar.gz -C /tmp
 sudo rm -rf /opt/zhishang-blog/app /opt/zhishang-blog/vendor
 sudo cp -a /tmp/zhishang-blog-<version>/app /tmp/zhishang-blog-<version>/vendor /opt/zhishang-blog/
-sudo cp -a /tmp/zhishang-blog-<version>/VERSION /opt/zhishang-blog/VERSION
+sudo cp -a /tmp/zhishang-blog-<version>/VERSION /tmp/zhishang-blog-<version>/BUILD_INFO /opt/zhishang-blog/
 
 # 4) 起来
 sudo systemctl start zhishang-blog
@@ -697,6 +697,8 @@ git push origin v<version>
 
 两个打包 job 各自 fresh checkout、各自一棵 `dist/`，所以互不覆盖。注意目录树名字不带架构（`zhishang-blog-<version>/`），在同一个 job 里连续给两个架构跑 `build_dist.py` 会互相盖掉——`ARCH` 只改元数据，`dist/current` 指向谁就打包谁。
 
+两个 job 在打 nfpm 之前都会自检：`dist/current/vendor` 里的 `.so` 名字必须同时含 `cpython-312` 和本 job 的目标架构，并 `cat BUILD_INFO` 留档。所以发布页上不会出现「名字是 arm64、内容是 x86_64」的包。
+
 也可以在 Actions 页面手动 `workflow_dispatch`，填一个版本号（如 `1.2.0`）触发同一套流程。
 
 下载后校验（只下了一部分包时加 `--ignore-missing`）：
@@ -720,34 +722,42 @@ CI（`.github/workflows/ci.yml`）在每次 push / PR 到 `main` 时跑同样的
 
 ### Q1. `python3` 版本对不上
 
-包里优先用 `python3`，官方包统一是 CPython 3.12，架构分 `x86_64`（或 `.deb` 的 `amd64`）与 `aarch64`（`arm64`）两份，版本和架构都得对上。对不上时的报错不长一个样：
+包里优先用 `python3`，官方包统一是 CPython 3.12，架构分 `x86_64`（`.deb` 叫 `amd64`）与 `aarch64`（`arm64`）两份，版本和架构都得对上。
 
-| 报错 | 原因 |
-|---|---|
-| `ModuleNotFoundError: No module named 'pydantic_core._pydantic_core'` | 解释器小版本不同 |
-| `ImportError: ... .so: cannot open shared object file` / `wrong ELF class` | 架构不同（在 ARM 上跑 x86_64 的包） |
-| `SyntaxError` / `command not found` | 太老（< 3.10）或根本没装 |
+版本不对时启动脚本会自己拦下来，打印类似这样的一段（不是 ImportError 堆栈）：
 
-先确认两件事：
+```text
+zhishang: 需要 Python 3.12，当前解释器 python3 是 3.11.8。
+本包 vendor/ 里的依赖（pydantic_core / markupsafe / yaml）是按 CPython 3.12 编译的，
+换小版本解释器会在 import 时失败，所以先在这里停下。
+```
+
+架构不对（比如在 ARM 上跑 x86_64 的包）通常表现为 `ImportError: ... wrong ELF class` 或 `cannot open shared object file`。先确认两件事：
 
 ```bash
 python3 -V
 uname -m
 ```
 
-三条出路，按顺序试：
+三条出路：
 
-1. 装同小版本的 Python：Debian / Ubuntu `sudo apt install python3.12`，RHEL 系 `sudo dnf install python3.12`。装好后用 `PYTHON` 指定解释器，不用改文件：
+1. 装一个 3.12 并指给启动器。Debian / Ubuntu `sudo apt install python3.12`，RHEL 系 `sudo dnf install python3.12`。命令行试：
+
+   ```bash
+   PYTHON=/usr/bin/python3.12 ./bin/zhishang --port 8000
+   ```
+
+   systemd 托管的话加一个 drop-in，不用改单元文件：
 
    ```bash
    sudo systemctl edit zhishang-blog
-   # 在 [Service] 里加：
-   # Environment=PYTHON=/usr/bin/python3.12
+   # 在 [Service] 段里加一行
+   Environment=PYTHON=/usr/bin/python3.12
    ```
 
-   或者 `sudo update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1` 把默认解释器换过去。
-2. 换成 Docker 镜像（多架构，vendor 在镜像里按镜像的 Python 编好）。
-3. 在目标机上自己打包：`python3 scripts/build_dist.py --version <version> --out dist`，`vendor/` 会按这台机器的解释器生成。
+   确认没问题再用 `update-alternatives` 换默认解释器，影响面小一些。
+2. 用 Docker 镜像：多架构，vendor 在镜像里按镜像自己的 Python 编好，跟宿主机解释器无关。
+3. 自己按目标环境打包：`make dist PY_TARGET=3.11` 之类（第 8 节），vendor 会按你给的目标挑 wheel。改 `PY_TARGET` 时要同步改 `packaging/nfpm.yaml` 的 depends。
 
 ### Q2. 端口被占用
 
@@ -808,18 +818,21 @@ sudo ausearch -m avc -ts recent
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 便携包构建 | `scripts/build_dist.py --version 9.9.9 --out dist` | `zhishang-blog-9.9.9.tar.gz` 6.0 MiB，解包 27 MiB；`sha256sum -c *.sha256` 通过 |
-| 包内清单 | `tar tzf dist/zhishang-blog-9.9.9.tar.gz` | `app/`、`vendor/`（23 个包、3 个 `.so`、`BUILD-INFO.txt`）、`bin/zhishang`、`deploy/zhishang.service`、`VERSION`、`README.md`、`LICENSE` |
-| 解包即跑 | `DB_PATH=/tmp/pt-data/blog.db PORT=8121 ./bin/zhishang` | `/healthz` 返回 `{"status":"ok","service":"paper-blog"}`，`/` 200，数据库与 `uploads/` 自动建好 |
-| deb 文件清单 | `docker run --rm -v /tmp/debd:/d:ro,z debian:bookworm-slim dpkg -c /d/*.deb` | `/opt/zhishang-blog/bin/zhishang` 0755；`/usr/bin/zhishang` 软链；`/etc/zhishang-blog.env` 0600 root:root；单元 0644；`/var/lib/zhishang-blog` 属主 `zhishang` 0750 |
-| rpm 文件清单 | `rpm -qlp dist/zhishang-blog-9.9.9-1.x86_64.rpm` | 与 deb 同一套路径；`Release: 1`，`Architecture: x86_64`，无签名 |
-| arm64 交叉 vendoring | `build_dist.py --target-platform manylinux_2_17_aarch64 --target-python 3.12` | `vendor/` 里三个 `.so` 变成 `cpython-312-aarch64-linux-gnu` |
-| arm64 包 | `ARCH=arm64 nfpm package …`（在交叉 vendoring 出来的树上） | `zhishang-blog_9.9.9_arm64.deb`：`Architecture: arm64`，包内是 `cpython-312-aarch64` 的 `.so`；`zhishang-blog-9.9.9-1.aarch64.rpm`：`Architecture: aarch64`，同样是 aarch64 扩展 |
+| 便携包构建 | `scripts/build_dist.py --version 9.9.9 --out dist` | `zhishang-blog-9.9.9.tar.gz` 6.36 MB，共 1884 个条目（`app/` 55、`vendor/` 1821）；`sha256sum -c *.sha256` 通过 |
+| 包内清单 | `tar tzf dist/zhishang-blog-9.9.9.tar.gz` | `app/`、`vendor/`、`bin/zhishang`、`deploy/zhishang.service`、`BUILD_INFO`、`VERSION`、`README.md`、`LICENSE`；不含 `docs/` |
+| 解释器检查 | 直接 `./bin/zhishang`（本机 python3 是 3.14） | 打印「需要 Python 3.12，当前解释器 python3 是 3.14.10」加三条可选方案，退出码 1，没有 Python 堆栈 |
+| 解包即跑 | `PYTHON=/usr/bin/python3.12 DB_PATH=/tmp/pt-run2-data/blog.db PORT=8142 ./bin/zhishang` | `/healthz` 返回 `{"status":"ok","service":"paper-blog"}`，`/` 200，数据库与 `uploads/` 自动建好 |
+| deb 文件清单 | `docker run --rm -v /d:/d:ro,z debian:bookworm-slim dpkg -c /d/*.deb` | `/opt/zhishang-blog/bin/zhishang` 0755；`/usr/bin/zhishang` 软链；`/etc/zhishang-blog.env` 0600 root:root；单元 0644；`/var/lib/zhishang-blog` 属主 `zhishang` 0750 |
+| deb 依赖 | `dpkg -f … Depends Recommends` | `Depends: python3 (>= 3.12)`、`Recommends: ca-certificates` |
+| rpm 文件清单与依赖 | `rpm -qlp` / `rpm -qp --requires` | 与 deb 同一套路径；`Release: 1`，`Architecture: x86_64`；`Requires: python3 >= 3.12`；无签名 |
+| arm64 包 | `make dist-deb ARCH=arm64` / `make dist-rpm ARCH=arm64` | `zhishang-blog_9.9.9_arm64.deb`（`Architecture: arm64`）、`zhishang-blog-9.9.9-1.aarch64.rpm`（`aarch64`），包内 `.so` 均是 `cpython-312-aarch64` |
 | systemd 单元语法 | `systemd-analyze verify packaging/zhishang-blog.service` | 只报 `/usr/bin/zhishang` 不存在（本机没装到该路径），无语法错误 |
+
+体积（9.9.9，本机实测）：tar.gz 6.36 MB、deb amd64 6.42 MB、deb arm64 6.27 MB、rpm x86_64 6.78 MB、rpm aarch64 6.60 MB。
 
 没验证、需要在目标机器上确认的：
 
-- 真的 `dpkg -i` / `dnf install ./x.rpm`，以及 `systemctl enable --now zhishang-blog` 之后的服务状态；
+- 真的 `dpkg -i` / `dnf install ./x.rpm` 全流程，以及 `systemctl enable --now zhishang-blog` 之后的服务状态；
 - SELinux 打在自定义数据目录（`/srv` 之类）上的实际读写；
 - `ghcr.io` 上的多架构镜像（tag 是推 `v*` 才生成的）；
 - arm64 包在真 ARM 机器上的 import 与启动（交叉 vendoring 只保证包内是 aarch64 的二进制）。

@@ -16,7 +16,7 @@
 
 | 产物 | 安装 | 数据位置 |
 |---|---|---|
-| `.deb` / `.rpm` | `sudo apt install ./zhishang-blog_<version>_amd64.deb`，或 `sudo dnf install ./zhishang-blog-<version>-1.x86_64.rpm`（ARM 机器换成 `_arm64.deb` / `.aarch64.rpm`），然后 `sudo systemctl enable --now zhishang-blog` | `/var/lib/zhishang-blog` |
+| `.deb` / `.rpm` | `sudo apt install ./zhishang-blog_<version>_amd64.deb`，或 `sudo dnf install ./zhishang-blog-<version>-1.x86_64.rpm`（ARM 机器换成 `_arm64.deb` / `.aarch64.rpm`），然后 `sudo systemctl enable --now zhishang-blog`；目标机的 `python3` 必须是 3.12 | `/var/lib/zhishang-blog` |
 | 便携 `tar.gz` | 解到 `/opt/zhishang-blog`，建系统用户 `zhishang`，装包内 `deploy/zhishang.service` | `/var/lib/zhishang-blog` |
 | Docker 镜像 | `docker pull ghcr.io/flykhan/zhishang-blog:<version>`（`linux/amd64` + `linux/arm64`；Docker Hub 的 `flykhan/zhishang-blog` 仍是 `amd64` 单架构） | 卷 `/data` |
 
