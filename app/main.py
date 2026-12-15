@@ -18,6 +18,7 @@ from .config import settings
 from .routes_admin import router as admin_router
 from .routes_public import router as public_router
 from .templating import render
+from .utils import meta_description
 
 logging.basicConfig(
     level=logging.INFO,
@@ -70,6 +71,58 @@ class CachedStaticFiles(StaticFiles):
         return response
 
 
+class HeadAsGetMiddleware:
+    """把 HEAD 请求按 GET 派发，再按 HTTP 语义只回头部、不回实体。
+
+    为什么需要：FastAPI 的 APIRoute 不像 Starlette 的 Route 那样给 methods=["GET"]
+    自动补上 HEAD，于是本站所有页面与订阅源对 HEAD 一律 405。uptime 监控、部分抓取器
+    与链接检查器习惯先发 HEAD 探活，405 会被误判成站点故障。
+
+    实现要点：
+      * 内层拿到的是 method=GET 的 scope，所以路由、鉴权、缓存策略全部照旧；
+      * 丢掉 Accept-Encoding：HEAD 不需要实体，不压缩才能给出与 GET 相同的
+        Content-Length（等于解压后的长度），也避免 GZip 中间件输出 chunked；
+      * 收齐响应后再发：缺 Content-Length 的按实际长度补上，然后发空实体。
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("method") != "HEAD":
+            await self.app(scope, receive, send)
+            return
+
+        get_scope = dict(scope)
+        get_scope["method"] = "GET"
+        get_scope["headers"] = [
+            (key, value)
+            for key, value in scope.get("headers", [])
+            if key.lower() != b"accept-encoding"
+        ]
+
+        status = 200
+        headers: list[tuple[bytes, bytes]] = []
+        body = bytearray()
+
+        async def capture(message):
+            nonlocal status, headers
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                headers = list(message.get("headers", []))
+            elif message["type"] == "http.response.body":
+                body.extend(message.get("body", b""))
+
+        await self.app(get_scope, receive, capture)
+
+        names = {key.lower() for key, _ in headers}
+        if b"content-length" not in names and b"transfer-encoding" not in names:
+            headers.append((b"content-length", str(len(body)).encode("latin-1")))
+
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+
 def apply_security_headers(response) -> None:
     for key, value in SECURITY_HEADERS.items():
         response.headers.setdefault(key, value)
@@ -116,6 +169,9 @@ app = FastAPI(
 
 # 响应体压缩：HTML / CSS / JS / XML 都能省下 60%~80% 传输量。
 app.add_middleware(GZipMiddleware, minimum_size=800)
+# HEAD 复用 GET 必须比 GZip 更外层（后加的在更外层）；下面的 attach_context
+# 再插到最外层，让安全头与缓存头的补写仍按 GET 的结果走。
+app.add_middleware(HeadAsGetMiddleware)
 
 app.mount(
     "/static",
@@ -221,6 +277,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
             request,
             "404.html",
             page_title="页面不存在",
+            # 404 页的描述要说明「这里没有东西」，而不是复制站点简介；
+            # 同一个 handler 也服务 /tag/<不存在> 与 /tag/<不存在>/feed.xml。
+            description=meta_description("这个地址没有对应内容，可能文章已删除或链接写错了。"),
             recent_posts=repo.list_published(5, 0),
             status_code=404,
         )

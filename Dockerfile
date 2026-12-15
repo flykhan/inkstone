@@ -77,4 +77,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 STOPSIGNAL SIGTERM
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 信任反向代理给的 X-Forwarded-Proto/For：否则 request.url.scheme 恒为 http，
+# 尾斜杠 307 会把 https 访客送回明文 http（多一跳才被代理再 301 回来）。
+#
+# 前提（务必满足）：容器前面一定有反向代理，且容器的 8000 端口不直接暴露公网
+# （compose 里只绑 127.0.0.1）。--forwarded-allow-ips=* 表示信任任何来源的转发头，
+# 直连暴露时任何人都能伪造 X-Forwarded-For / X-Forwarded-Proto。
+# 应用层的 X-Forwarded-For 使用仍由 TRUST_PROXY 单独开关（见 app/auth.py client_ip）。
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

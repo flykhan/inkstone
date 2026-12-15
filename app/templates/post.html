@@ -1,16 +1,13 @@
 {% extends "base.html" %}
 
 {% block title %}{{ post.title }} · {{ site.site_title }}{% endblock %}
-{% block meta_description %}{{ (post.summary|clean_summary) or site.site_description }}{% endblock %}
 {% block body_class %}page--article{% endblock %}
 
 {#- 文章页分享元信息覆盖：OG / Twitter / Article 时间 / Article JSON-LD。 -#}
 {% block og_type %}article{% endblock %}
 {% block og_title %}{{ post.title }}{% endblock %}
-{% block og_description %}{{ (post.summary|clean_summary) or site.site_description }}{% endblock %}
 {% block og_image %}{{ og_image }}{% endblock %}
 {% block twitter_title %}{{ post.title }}{% endblock %}
-{% block twitter_description %}{{ (post.summary|clean_summary) or site.site_description }}{% endblock %}
 {% block twitter_image %}{{ og_image }}{% endblock %}
 {% block og_extra %}
   {% if og_image_is_card %}

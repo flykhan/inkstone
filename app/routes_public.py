@@ -26,6 +26,7 @@ from .templating import jsonld_dumps, render
 from .utils import (
     clean_summary,
     comment_email_valid,
+    meta_description,
     parse_iso,
     strip_leading_h1,
 )
@@ -248,6 +249,15 @@ def _index_page(request: Request, page: int):
         featured = posts[0]
         posts = posts[1:]
     page_title = "首页" if page == 1 else f"第 {page} 页"
+    # 分页描述把「第几页」放在最前面：截断是从尾部开始的，放后面会被省略号吃掉。
+    site_description = repo.get_setting("site_description", "")
+    if page == 1:
+        description = meta_description(site_description)
+    else:
+        description = meta_description(
+            f"「{repo.get_setting('site_title', '')}」第 {page} 页：{site_description}"
+            + "（按发布时间倒序）"
+        )
     return render(
         request,
         "index.html",
@@ -256,6 +266,7 @@ def _index_page(request: Request, page: int):
         sidebar=_sidebar_sections(),
         pagination=_pagination(page, total_pages, total, "/"),
         page_title=page_title,
+        description=description,
     )
 
 
@@ -285,6 +296,9 @@ def post_detail(request: Request, slug: str):
         comment_submitted=request.query_params.get("ok") == "comment"
         or request.query_params.get("comment") == "ok",
         page_title=post["title"],
+        # 文章描述取摘要（已清洗成纯文本并限长）；摘要为空时退回站点描述，别让分享卡空白。
+        description=meta_description(post["summary"])
+        or meta_description(repo.get_setting("site_description", "")),
         og_image=og_image,
         og_image_is_card=og_card.available(),
         article_jsonld=_article_jsonld(post, site, og_image),
@@ -337,7 +351,19 @@ async def submit_comment(request: Request, slug: str):
 
 @router.get("/tags", response_class=HTMLResponse)
 def tags_page(request: Request):
-    return render(request, "tags.html", tags=repo.all_tags(), page_title="标签")
+    tags = repo.all_tags()
+    hottest = "、".join(item["name"] for item in tags[:3])
+    description = meta_description(
+        f"「{repo.get_setting('site_title', '')}」共 {len(tags)} 个标签"
+        + (f"，最热的是 {hottest}。" if hottest else "。")
+    )
+    return render(
+        request,
+        "tags.html",
+        tags=tags,
+        page_title="标签",
+        description=description,
+    )
 
 
 @router.get("/tag/{tag}", response_class=HTMLResponse)
@@ -352,6 +378,10 @@ def tag_page_numbered(request: Request, tag: str, page: int):
 
 def _tag_page(request: Request, tag: str, page: int):
     tag = tag.strip()[:40]
+    # 标签必须真实存在。以前不校验，于是 /tag/<任意串> 都返回 200 的空列表页：
+    # 既是 soft 404，又给爬虫开了无限大的 URL 空间（每个拼错/猜测的标签都能被收录）。
+    if tag not in {item["name"] for item in repo.all_tags()}:
+        raise HTTPException(status_code=404)
     per_page = _per_page()
     total = repo.count_posts_by_tag(tag)
     total_pages = max(1, math.ceil(total / per_page))
@@ -365,6 +395,9 @@ def _tag_page(request: Request, tag: str, page: int):
         return RedirectResponse(target, status_code=301)
     page = clamped
     posts = _with_covers(repo.list_posts_by_tag(tag, per_page, (page - 1) * per_page))
+    description = meta_description(
+        f"「{repo.get_setting('site_title', '')}」中标签为「{tag}」的文章，共 {total} 篇。"
+    )
     return render(
         request,
         "tag.html",
@@ -372,6 +405,7 @@ def _tag_page(request: Request, tag: str, page: int):
         posts=posts,
         pagination=_pagination(page, total_pages, total, f"/tag/{quote(tag)}"),
         page_title=f"标签：{tag}",
+        description=description,
     )
 
 
@@ -379,14 +413,21 @@ def _tag_page(request: Request, tag: str, page: int):
 def search(request: Request):
     query = (request.query_params.get("q") or "").strip()[:80]
     posts = _with_covers(repo.search_posts(query)) if query else []
-    return render(
+    response = render(
         request,
         "search.html",
         query=query,
         posts=posts,
         total=repo.count_search_posts(query) if query else 0,
         page_title=f"搜索：{query}" if query else "搜索",
+        # 搜索页 noindex，描述不必花心思，只要别和其他页面撞、别是空的。
+        description=meta_description("站内搜索：按标题、摘要与正文查找已发布文章。"),
     )
+    # robots.txt 的 Disallow 省抓取预算，但爬虫因此读不到页面里的 meta robots，
+    # 所以索引策略用响应头再说一次（Google 官方推荐的 Disallow + noindex 组合）：
+    # 已收录或被直接分享的搜索 URL 会自己掉出索引，follow 仍让结果里的文章链接可爬。
+    response.headers["X-Robots-Tag"] = "noindex, follow"
+    return response
 
 
 @router.get("/api/search")
@@ -416,14 +457,28 @@ def api_search(request: Request):
 
 @router.get("/archive", response_class=HTMLResponse)
 def archive(request: Request):
-    return render(request, "archive.html", groups=repo.archive_groups(), page_title="归档")
+    count = repo.count_published()
+    description = meta_description(
+        f"「{repo.get_setting('site_title', '')}」按年月归档的全部文章，共 {count} 篇。"
+    )
+    return render(
+        request,
+        "archive.html",
+        groups=repo.archive_groups(),
+        page_title="归档",
+        description=description,
+    )
 
 
 @router.get("/about", response_class=HTMLResponse)
 def about(request: Request):
-    # 关于页已经有 <h1>关于</h1>，去掉正文开头重复的一级标题，避免出现两个 h1。
-    # 和文章页走同一套：只去掉与页面标题重复的那一行，层级交给渲染器归一化。
+    # 关于页已经有 <h1>关于</h1>，去掉正文开头与页面标题重复的一级标题；
+    # 层级本身交给渲染器归一化，这里只负责去重。
     about_md = strip_leading_h1(repo.get_setting("about_md", ""), "关于")
+    # 描述优先用作者简介；简介为空时用站点描述 + 一句「这里讲什么」，避免与首页一字不差。
+    description = meta_description(repo.get_setting("author_bio", "")) or meta_description(
+        f"{repo.get_setting('site_description', '')}关于作者与这个站点。"
+    )
     return render(
         request,
         "about.html",
@@ -431,6 +486,7 @@ def about(request: Request):
         post_count=repo.count_published(),
         tag_count=len(repo.all_tags()),
         page_title="关于",
+        description=description,
     )
 
 
@@ -467,6 +523,10 @@ def feed_json():
 def tag_feed(tag: str):
     """单标签订阅源：结构与全站 RSS 一致，atom:self 指向自己。"""
     tag = tag.strip()[:40]
+    # 不存在的标签不能给 200 的空订阅源：订阅器会把它当成合法但「长期无更新」的源，
+    # 读者端一声不响，比页面版 soft 404 更难被发现。直接 404 让它标记为失效。
+    if tag not in {item["name"] for item in repo.all_tags()}:
+        raise HTTPException(status_code=404)
     xml = feeds.build_rss(
         site=repo.get_settings(),
         posts=repo.list_posts_by_tag(tag, feeds.TAG_FEED_LIMIT, 0),
@@ -518,6 +578,8 @@ def sitemap():
 
 @router.get("/robots.txt")
 def robots():
+    # 保留 Disallow: /search：搜索页几百个查询串不值得花抓取预算。
+    # noindex 由 app/routes_public.py 的 search() 用 X-Robots-Tag 给出（两条互补）。
     return PlainTextResponse(
         "User-agent: *\n"
         "Allow: /\n"
