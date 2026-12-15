@@ -1,0 +1,190 @@
+# 更新日志
+
+「砚边」（英文标识 `inkstone`）的版本变更记录。项目原名「纸上」，2.0.0 起统一为新名字，下面历史版本按当时的名字照实记录。
+
+## 格式说明
+
+- 结构参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+- 每一节按需要分四组，没有内容的组直接不写：
+
+  | 分组 | 写什么 |
+  |---|---|
+  | **Added** | 新功能、新文档、新产物 |
+  | **Changed** | 行为、默认值、界面、路径、依赖的变化 |
+  | **Fixed** | 修掉的缺陷，写清原来错在哪 |
+  | **Docs** | 只动文档的改动 |
+
+- 条目写「做了什么 + 影响谁」，不写「优化体验」这种看不出变化的句子。
+- 日期格式 `YYYY-MM-DD`；早期版本没有留发布日，标「未记录具体日期」。
+- 每个 tag `vX.Y.Z` 对应这里的一节 `## [X.Y.Z]`，编号必须一致：发布流水线会把这一节正文抽出来拼进 GitHub Release 说明（`.github/workflows/release.yml` 的「汇总发布说明」步骤），抽不到时只发安装方式摘要并在日志里告警。
+
+## 版本号规则
+
+- **主版本（major）**：有破坏性变更。改安装路径、换环境变量、动数据格式，或者用户必须动手迁移的，都进主版本。项目改名属于这一类——包名、镜像名、systemd 单元、安装路径全变，所以记 **2.0.0**，不记 2.1.0。
+- **次版本（minor）**：向后兼容的新功能。
+- **修订版本（patch）**：向后兼容的修复、打包与 CI 调整、纯文档修订。
+- 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
+- 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
+
+## [Unreleased]
+
+暂无未发布变更。
+
+## [2.0.0] - 2026-12-16
+
+**项目改名：纸上 → 砚边，英文标识 `zhishang-blog` → `inkstone`。** 显示名、包名、镜像名、安装路径、systemd 单元一起换，属于破坏性变更，走主版本。
+
+### 兼容性
+
+- **数据卷不变**：容器内 `/data`、SQLite 文件 `blog.db`、`uploads/`、`.secret_key`、`initial_admin_password.txt` 的位置和内容一个字节都没动。用原来那个卷起新镜像即可，不需要迁移脚本、不需要导出再导入。
+- **环境变量不变**：`ADMIN_PASSWORD`、`SECRET_KEY`、`SITE_URL`、`DATA_DIR`、`DB_PATH`、`BLOG_PORT`、`DATA_VOLUME`、`SITE_TZ`、`COOKIE_SECURE`、`TRUST_PROXY`、`ALLOW_COMMENTS`、`SESSION_MAX_AGE`、`MAX_BODY_BYTES`、`MAX_IMPORT_BYTES` 名称、含义、默认值全部沿用。
+- **库里已有的站点设置不会被改写**：新默认值（标题「砚边」、作者「砚边」、页脚文案）只对新建数据库生效；老站点的 `site_title` / `author_name` / `footer_text` 仍是站长自己设的值。想跟着改名，去后台「设置」里改一处即可。
+- **公开 URL 不变**：`/feed.xml`、`/feed.json`、`/tag/<slug>/feed.xml`、`/manifest.webmanifest`、`/sitemap.xml`、`/archives` 等路由一个没删，已订阅的 RSS/JSON Feed 继续可用，只换了频道标题与品牌资产。
+- **旧名不再发新版**：`flykhan/zhishang-blog` 的历史镜像与旧 Release 二进制仍留在原处可下载，但 2.0.0 起只构建、只发布 `inkstone`；仓库地址会 301 跳转到 `flykhan/inkstone`。
+
+### 升级步骤
+
+Docker（沿用命名卷 `blog-data`，只换镜像）：
+
+```sh
+docker pull ghcr.io/flykhan/inkstone:2.0.0
+docker rm -f inkstone
+docker run -d --name inkstone -p 127.0.0.1:8080:8000 \
+  -v blog-data:/data \
+  -e ADMIN_PASSWORD='请替换为强密码' \
+  -e SITE_URL=https://blog.example.com \
+  ghcr.io/flykhan/inkstone:2.0.0
+```
+
+Compose / 源码部署：
+
+```sh
+docker compose down          # 只停容器，不动卷
+git pull
+docker compose up -d --build
+```
+
+用安装包部署的，要先把旧包卸掉（包名、路径、单元名都换了），数据要从旧目录搬一次：
+
+```sh
+sudo systemctl stop zhishang-blog
+sudo mkdir -p /var/lib/inkstone
+sudo cp -a /var/lib/zhishang-blog/. /var/lib/inkstone/
+sudo dpkg -r zhishang-blog            # RPM 系：sudo rpm -e zhishang-blog
+sudo dpkg -i inkstone_2.0.0_amd64.deb  # 或 sudo dnf install ./inkstone-2.0.0-1.x86_64.rpm
+sudo systemctl enable --now inkstone
+```
+
+旧配置文件 `/etc/zhishang-blog.env` 不会自动搬，把里面的 `SITE_URL`、`SECRET_KEY`、`ADMIN_PASSWORD` 抄到 `/etc/inkstone.env` 即可；不抄 `SECRET_KEY` 的后果是所有登录会话失效，数据本身不受影响。
+
+### Added
+
+- 品牌资产按「砚」字形重新出图：`app/static/favicon.svg`、`apple-touch-icon.png`、`og-default.png` 与 `app/static/brand/build_brand.py`、`og-source.html` 一并更新，浏览器标签、iOS 主屏图标、分享卡片上的名字和图形统一到新品牌。
+- 新名字的部署样板：`packaging/inkstone.service`、`deploy/inkstone.service`、`packaging/env.example`（对应 `/etc/inkstone.env`），deb/rpm 装完就是 `systemctl enable --now inkstone`。
+- 本文件 `CHANGELOG.md` 与 README 里的发布约定：每个版本必须加一节，tag 与版本号一致。
+
+### Changed
+
+- 显示名换成「砚边」：页面 `<title>`、默认站点设置（`site_title` / `author_name` / `footer_text` / `about_md`）、`manifest.webmanifest` 的 name、RSS 频道标题、404 与错误页文案。新建站点的默认作者是「砚边」。
+- 英文标识换成 `inkstone`：deb/rpm 包名 `zhishang-blog` → `inkstone`，Docker 镜像 `ghcr.io/flykhan/inkstone`（多架构）与 Docker Hub `flykhan/inkstone`，容器名与 compose 默认镜像 tag 改为 `inkstone:latest`，systemd 单元 `zhishang-blog.service` → `inkstone.service`，系统用户/组 → `inkstone`，启动器 `/usr/bin/zhishang` → `/usr/bin/inkstone`。
+- 安装路径换新：程序 `/opt/inkstone`、配置 `/etc/inkstone.env`、数据 `/var/lib/inkstone`；便携包与 deb/rpm 用的是同一棵目录树，不会出现「包名新、路径旧」的半吊子状态。
+- 构建与 CI 全链路同步：`scripts/build_dist.py` 产物名改为 `inkstone-<version>.tar.gz` / `inkstone-<version>-arm64.tar.gz`、软链 `dist/current` 指向 `inkstone-<version>/`；`packaging/nfpm.yaml` 的 `name`、文件映射、`/opt/inkstone` 前缀、数据目录与 pre/post 脚本全部对齐；`ci.yml`、`release.yml` 的镜像名与产物 glob 跟着改。
+- 页脚与关于页的默认项目地址改为 `https://github.com/flykhan/inkstone`（`site_repo_url` 仍可在后台改，老站点不受影响）。
+
+### Fixed
+
+- 改名漏网之鱼清干净：`Dockerfile` 注释与 `docker run` 示例、`docker/entrypoint.sh` 头注释、`app/static/*.css`/`*.js` 的头部说明、`scripts/seed_demo.py` / `smoke_test.sh` / `verify_site.py` 里的站点名与镜像名。全仓 `grep -ri zhishang`（排除 `dist/` 历史产物）现在为空，`make demo` 起的演示站也不再有旧名字。
+
+### Docs
+
+- README、DEPLOYMENT.md、docs/PACKAGING.md、docs/SIGNING.md、docs/DATABASE.md、docs/DESIGN.md、docs/MARKDOWN.md、SPEC.md、docs/schema.sql 与 `deploy/` 示例里的路径、镜像名、包名逐一替换。
+- README 补 CHANGELOG 链接与发布约定。
+
+## [1.2.2] - 2026-12-16
+
+### Added
+
+- rpm 包 OpenPGP 签名：仓库配了 `GPG_KEY_ID` 时，出包后用 `rpmsign` 给 `.rpm` 加签名段，上传前逐个跑 `rpm -Kv` 自查——出现 `NOKEY`、`NOT OK` 或有 rpm 漏签就直接让流水线失败，避免「看着签了其实没签」。
+- `SHA256SUMS.asc`（detached 签名）与公钥 `inkstone-signing-key.asc` 一起挂到 Release；签完立刻在新建的空 keyring 里验一遍再上传，签废的文件发不出去。
+- 容器镜像 cosign keyless 签名：签的是 build-push-action 输出的 digest 而不是会移动的 tag；ghcr 的镜像每次发布都签，Docker Hub 配了 secret 才签。
+- GitHub 来源证明（`attest-build-provenance`）：tar.gz、deb、rpm 各生成一份，用 `gh attestation verify` 可核对「这个文件由本仓库哪一次 workflow、哪个 commit 构建」。GPG 回答「谁签的」，来源证明回答「谁构建的」。
+- `docs/SIGNING.md`：三类签名的分工、维护者生成密钥并配 secret 的步骤、用户侧四条验签命令（`gpg --verify`、`rpm -Kv`、`gh attestation verify`、`cosign verify`）。
+
+### Changed
+
+- 签名保持「可选」：`GPG_PRIVATE_KEY` / `GPG_KEY_ID` / `GPG_PASSPHRASE` 三个 secret 都不配时，rpm 签名与 `SHA256SUMS` 签名两步整体跳过，发布照常成功——fork 用户与没配密钥的人必须能发版，这是硬要求。
+- Release 说明补签名与校验段落，写清「附件里没有 `.asc` 不是漏发，是这次没开 GPG」，并给出 `rpm -Kv`、`cosign verify` 的完整命令。
+- 演示数据（`scripts/seed_demo.py`）作者统一为 `flykhan`，去掉占位名「何川」，`make demo` 起的站点不再出现假作者。
+
+### Docs
+
+- docs/PACKAGING.md 补安装期版本检查与 `PYTHON=` 逃生口：解释器不是 3.12 时怎么指一个正确的解释器把服务跑起来，而不是卡在启动报错。
+
+## [1.2.1] - 2026-12-16
+
+### Added
+
+- 安装期 Python 版本预警：`bin/inkstone` 启动时先比对解释器版本，不是 3.12 就打印「需要 Python 3.12，当前是 X」加两条补救路径（装一个 3.12 并用 `PYTHON=/usr/bin/python3.12` 指给启动器，或者改用 Docker 镜像）后退出。以前这种不匹配会变成 `_pydantic_core` / `yaml` 的 ImportError，得自己猜 ABI。
+- 支持矩阵写进 docs/PACKAGING.md：哪些发行版自带 3.12（Ubuntu 24.04、Fedora 39/40），哪些要另装（Debian 12、Ubuntu 22.04、Ubuntu 24.10+、Fedora 41+），以及为什么 3.13/3.14 装得上却跑不起来。
+
+### Changed
+
+- 产物口径与文档对齐：deb/rpm 的架构后缀（deb 用 `amd64`/`arm64`，rpm 用 `x86_64`/`aarch64`）、ARM 便携包的 `-arm64` 文件名、`SHA256SUMS` 覆盖哪些附件，三处说法统一到流水线的实际输出。
+- Docker Hub 的 `flykhan/inkstone` 明确标为早期手工发布的 `linux/amd64` 单架构镜像（停在 1.1.1），ghcr 才是流水线产出的多架构；避免有人按 Docker Hub 的 tag 去拉 arm64 拉不到。
+
+### Docs
+
+- 订正 `--target-python` 缺省值的说明：它是脚本里的常量 3.12，不跟随构建机的解释器版本，所以本机是 3.13/3.14 也能打出 3.12 的包。
+
+## [1.2.0] - 2026-12-16
+
+这一版是项目历史里改动最大的一次：前后台设计全部重做，Markdown 与数学公式补全，订阅分发、媒体库、导出备份、部署文档与发行流水线一起落地。
+
+### Added
+
+- **前台设计系统**：「纸／墨／朱」三色体系收敛为 15 个颜色变量、4 档圆角、700/960/1100px 三个断点；单行吸顶页头（印章 logo + 导航 + 搜索/主题/RSS）、首页改为「报头 + 精选大卡片 + 文章流 + 侧栏」、文章页 680px 正文配右侧粘性目录、归档改年/月时间轴、标签索引画权重条、全站命令面板（`⌘K` / `Ctrl+K` / `/`），深色模式、打印样式、`prefers-reduced-motion` 逐项重做。
+- **后台重做**：左侧 248px 固定侧栏 + sticky 工具条 + 卡片化内容，移动端侧栏收成抽屉；仪表盘统计卡、文章表格（≤1080px 自动转卡片）、双栏编辑器 + 实时预览、评论审核、设置分组卡片、导入拖拽区、独立登录页全部换新。
+- **完整 Markdown**：渲染器重写，覆盖表格（列对齐）、脚注、定义列表、缩写、属性列表、`[TOC]` 与中文标题锚点、提示块（`!!!`）、折叠块（`???`）、任务列表、删除线/高亮/上下标、围栏代码；配 `docs/MARKDOWN.md` 逐条对照手册与 `scripts/check_markdown.py` 的 79 条渲染断言。
+- **LaTeX 数学**：行内 `$…$` / `\(…\)`、块级 `$$…$$` / `\[…\]`、裸 `\begin{env}` 都支持，服务端经 `latex2mathml` 渲染成 MathML——页面不带公式 JS、断网可用、屏幕阅读器能读，RSS 的 `content:encoded` 里也是结构化数学而不是 TeX 原文。矩阵（`pmatrix`/`bmatrix`）、多行对齐（`aligned`）、分段函数（`cases`）都能出。
+- **订阅分发**：新增 `app/feeds.py`（纯函数、不读库），输出 RSS 全文、JSON Feed 1.1（≤20 篇，`content_html` 含 MathML）、按标签的 `/tag/<tag>/feed.xml`、`/manifest.webmanifest`；404 页改为「搜索 + 最近文章 + 出口」。
+- **媒体库** `/admin/media`：拖拽上传、缩略图列表、一键复制 Markdown 引用，带 SVG XSS 与路径穿越防护。
+- **工具页** `/admin/tools`：导出全部文章为 Markdown ZIP；用 `sqlite3.backup()` 生成一致性数据库副本（不是直接拷正在写的 `.db`）。
+- **编辑器帮助抽屉**：38 条 Markdown/数学语法，可搜索、可复制，公式即时预览。
+- **部署与数据库文档**：DEPLOYMENT.md（三种部署方式、环境变量逐项、Caddy/Nginx 反代、备份恢复、升级、排错）、docs/DATABASE.md（表结构、索引、WAL、常用 SQL）、docs/schema.sql（从真实库导出的 DDL）、docs/DESIGN.md（设计 token 与组件规范）、`deploy/`（Caddyfile、nginx.conf、inkstone.service）。
+- **发行链路**：`.github/workflows/ci.yml`、`release.yml`（amd64/arm64 两个打包 job、deb/rpm/便携 tar.gz、多架构镜像、SHA256SUMS）、`scripts/build_dist.py`（按目标平台与目标 Python 交叉 vendoring）、`packaging/`（nfpm.yaml、systemd 单元、pre/post 脚本）、docs/PACKAGING.md。
+- 采用 MIT License。
+
+### Changed
+
+- 后端可维护性与性能：新增 `post_tags` 表（启动时回填），标签页与标签云不再对 `posts.tags` 做 LIKE 扫描；站点设置改为进程内缓存（TTL 30 秒，写入即失效，多进程时兜底）；搜索改多关键词 AND + 标题/摘要/标签/正文加权排序并返回上下文摘录，标签也纳入检索；响应启用 GZip；静态资源带 `?v=` 版本号并走 immutable 长缓存；访问日志带耗时。
+- 文章页补 `article:tag`、面包屑 JSON-LD、分页 `rel=prev/next`；关于页与页脚显示项目地址（存 `site_repo_url`，后台可改）。
+- 显式配置 `ADMIN_PASSWORD` 时不再强制要求改密码；移除未使用的 `Settings.port`。
+- 依赖升级：`markdown` 3.7 → 3.11.4，新增 `pymdown-extensions`、`pygments`、`latex2mathml`。
+
+### Fixed
+
+- 公式定界符误判：识别公式前先掩码围栏代码与行内代码，代码块里的 `$$` 不会再把整段当块级公式。
+- `aligned` / `align` / `gather` 等环境统一归一为 `align*`，输出正确的 `mtable`，多行公式不再挤成一行。
+- 标题锚点保留中文 `id`（`## 中文标题` → `id="中文标题"`），`[TOC]` 跳转可用；任务列表复选框补 `aria-label`。
+- 公式解析失败时降级成带原始 TeX 的 `code.math-error`，正文其余部分照常渲染。
+
+### Docs
+
+- README 大改（功能、Markdown 与数学、导入、部署、设计系统、目录结构），SPEC.md 补 15.x 章节（渲染、订阅、新增路由、依赖变更），新增 docs/MARKDOWN.md、docs/DATABASE.md、docs/DESIGN.md、docs/PACKAGING.md、docs/schema.sql 与 DEPLOYMENT.md。
+
+## [1.1.1] - 2026-11-19
+
+### Fixed
+
+- 后台文章/评论表格在窄屏（≤1080px）被裁切、右侧列点不到：改为卡片式布局，字段竖排，操作按钮不再挤出屏幕外。
+- 吸顶页头收缩时整页滚动跳动：页头改 `position: fixed`，预留基准高度并加回滞阈值，滚动过程不再抖。
+
+### Changed
+
+- 同步 1.1.1 发布信息：README 的 Docker Hub tag 表更新到 `1.1.1`，`docker-compose.release.yml` 固定到同一个版本号。
+
+### 更早版本
+
+- **1.1.0**（2026-11-18，tag 说明写作「纸砚台」）三波设计升级：排版精修、吸顶页头、OG/Twitter/JSON-LD 与静态缓存；文章目录、代码块增强、图片灯箱、上下篇与相关推荐；首页 Hero/精选、封面卡片、年月归档、标签权重、关于作者卡与即时搜索。
+- **1.0.0**（2026-11-18）首个 Docker Hub 发布，镜像 `flykhan/zhishang-blog`；此前的工作包括 Markdown 批量导入（含 Halo 迁移）、`/uploads` 图片服务、安全审查后的加固与部署默认值收紧、`footer_text` 占位符改为渲染时替换。
+- 1.1.0 之前的逐条改动没有单独记录，需要时见 `git log`。

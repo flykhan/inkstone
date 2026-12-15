@@ -590,6 +590,15 @@ jobs:
       GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     steps:
+      # 这个 job 只汇总产物，本来不需要源码；但发布说明要从 CHANGELOG.md 抽段落，
+      # 必须有工作区里的这一份文件（不检出的话抽取永远走回退分支）。
+      - name: 检出代码（只为取 CHANGELOG.md）
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
       - name: 下载两个架构的产物
         uses: actions/download-artifact@v4
         with:
@@ -665,6 +674,144 @@ jobs:
           GNUPGHOME="$vhome" gpg --batch --import inkstone-signing-key.asc
           GNUPGHOME="$vhome" gpg --batch --verify SHA256SUMS.asc SHA256SUMS
 
+      # 发布说明 = 摘要（标题 + 三种安装方式 + 校验，与旧 body 逐字一致）
+      #            + CHANGELOG.md 里本版本那一节。
+      # 段落抽取规则：从 `## [<version>]` 起，到下一个二级标题（或文件尾）为止。
+      # 抽不到（版本号打错、忘了加节）不让发布失败，退回只用摘要，并打 ::warning:: ——
+      # 宁可少一段更新说明，也不能发出一个空 body 或红色的发布。
+      - name: 汇总发布说明（CHANGELOG 段落 + 安装方式）
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+          IMAGE: ${{ needs.meta.outputs.image }}
+        run: |
+          set -eu
+
+          # 摘要用未展开的 heredoc 写，占位符留给下面的 python 替换：
+          # 正文里有 `$`、反引号和 ``` 代码块，交给 shell 展开容易被吃掉。
+          cat > release-notes.md <<'RELEASE_NOTES'
+          「砚边」v@VERSION@
+
+          ## 三种安装方式
+
+          **一、便携包**（Linux + Python 3.12，按 CPU 架构选一份）
+
+          ```sh
+          tar xzf inkstone-@VERSION@.tar.gz   # x86_64
+          # 树莓派/NAS 等 arm64 机器用 inkstone-@VERSION@-arm64.tar.gz
+          cd inkstone-@VERSION@
+          ./bin/inkstone --port 8000
+          ```
+
+          便携包自带依赖（vendor/），不需要 pip install。
+
+          **二、deb / rpm**（含 systemd 单元，amd64 与 arm64 都有）
+
+          ```sh
+          sudo dpkg -i inkstone_@VERSION@_amd64.deb
+          # 或 sudo dnf install ./inkstone-@VERSION@-1.x86_64.rpm
+          sudo systemctl enable --now inkstone
+          ```
+
+          首次启动到 `/var/lib/inkstone/initial_admin_password.txt` 取初始密码，
+          然后把 `/etc/inkstone.env` 里的 `SITE_URL` 改成真实域名。
+
+          **三、Docker 镜像**（多架构：linux/amd64、linux/arm64）
+
+          ```sh
+          docker run -d --name inkstone -p 127.0.0.1:8080:8000 \
+            -v blog-data:/data \
+            -e ADMIN_PASSWORD='请替换为强密码' \
+            -e SITE_URL=https://blog.example.com \
+            ghcr.io/@IMAGE@:v@VERSION@
+          ```
+
+          ## 校验
+
+          下载后可用 `sha256sum -c SHA256SUMS` 核对完整性。
+
+          本次发布如果附带 `SHA256SUMS.asc` 与 `inkstone-signing-key.asc`（维护者配了签名密钥），
+          再验一层签名；没有这两个文件说明该次发布未启用 GPG 签名，属正常情况：
+
+          ```sh
+          gpg --import inkstone-signing-key.asc
+          gpg --verify SHA256SUMS.asc SHA256SUMS
+          ```
+
+          rpm 包本身带 OpenPGP 签名，导入公钥后 `rpm -Kv inkstone-*.rpm` 应显示
+          `Signature ... : OK`。deb 的签名在 apt 仓库层，单包下载时以 SHA256SUMS + 签名为准。
+
+          所有附件都用 GitHub 来源证明签过，可核对「它确实由本仓库的发布流水线构建」：
+
+          ```sh
+          gh attestation verify inkstone_@VERSION@_amd64.deb \
+            -R @REPO@
+          ```
+
+          Docker 镜像用 cosign 校验（keyless，签名绑定 GitHub Actions 的 OIDC 身份）：
+
+          ```sh
+          cosign verify ghcr.io/@IMAGE@:v@VERSION@ \
+            --certificate-identity-regexp 'https://github.com/@REPO@/.github/workflows/release.yml@.*' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          ```
+
+          详细部署说明见仓库的 DEPLOYMENT.md 与 docs/PACKAGING.md。
+          RELEASE_NOTES
+
+          # 替换占位符 + 抽取 CHANGELOG 段落。用 python 而不是 sed/awk：
+          # 版本号要按字面匹配（1.2 别把 1.2.0 也匹配上），段落边界要精确到二级标题。
+          python3 <<'PY'
+          import os
+          import pathlib
+          import re
+
+          version = os.environ["VERSION"]
+          summary = pathlib.Path("release-notes.md").read_text(encoding="utf-8")
+          for placeholder, value in (
+              ("@VERSION@", version),
+              ("@REPO@", os.environ["REPO"]),
+              ("@IMAGE@", os.environ["IMAGE"]),
+          ):
+              summary = summary.replace(placeholder, value)
+
+          section = ""
+          changelog = pathlib.Path("CHANGELOG.md")
+          if changelog.is_file():
+              text = changelog.read_text(encoding="utf-8")
+              # `## [1.2.2]` 或 `## [1.2.2] - 2026-12-16`，取到下一个 `## ` 之前
+              pattern = re.compile(
+                  r"^##[ \t]*\[" + re.escape(version) + r"\].*?(?=^##[ \t]|\Z)",
+                  re.S | re.M,
+              )
+              match = pattern.search(text)
+              if match:
+                  section = match.group(0).strip()
+              else:
+                  print(
+                      "::warning::CHANGELOG.md 里没有 `## [{}]` 这一节，"
+                      "Release 说明只带安装方式摘要；补一节后再发一次就能带上".format(version)
+                  )
+          else:
+              print("::warning::CHANGELOG.md 不存在，Release 说明只带安装方式摘要")
+
+          if section:
+              body = summary.rstrip() + "\n\n---\n\n" + section + "\n"
+          else:
+              body = summary.rstrip() + "\n"
+          pathlib.Path("release-notes.md").write_text(body, encoding="utf-8")
+          print(
+              "release-notes.md：{} 字符，CHANGELOG 段落{}".format(
+                  len(body), "已抽取" if section else "未找到（已回退到摘要）"
+              )
+          )
+          PY
+
+          # 别把空文件挂上去
+          test -s release-notes.md
+          echo '--- release-notes.md 前 30 行 ---'
+          sed -n '1,30p' release-notes.md
+
       - name: 创建 Release
         uses: softprops/action-gh-release@v2
         with:
@@ -682,71 +829,7 @@ jobs:
           # 没配签名密钥时上面两个 .asc 不存在；默认就是 false（只告警不失败），
           # 但这里写死，免得哪天改了默认值把「没有 secret 也能发版」这条给坑了。
           fail_on_unmatched_files: false
-          body: |
-            「砚边」v${{ needs.meta.outputs.version }}
-
-            ## 三种安装方式
-
-            **一、便携包**（Linux + Python 3.12，按 CPU 架构选一份）
-
-            ```sh
-            tar xzf inkstone-${{ needs.meta.outputs.version }}.tar.gz   # x86_64
-            # 树莓派/NAS 等 arm64 机器用 inkstone-${{ needs.meta.outputs.version }}-arm64.tar.gz
-            cd inkstone-${{ needs.meta.outputs.version }}
-            ./bin/inkstone --port 8000
-            ```
-
-            便携包自带依赖（vendor/），不需要 pip install。
-
-            **二、deb / rpm**（含 systemd 单元，amd64 与 arm64 都有）
-
-            ```sh
-            sudo dpkg -i inkstone_${{ needs.meta.outputs.version }}_amd64.deb
-            # 或 sudo dnf install ./inkstone-${{ needs.meta.outputs.version }}-1.x86_64.rpm
-            sudo systemctl enable --now inkstone
-            ```
-
-            首次启动到 `/var/lib/inkstone/initial_admin_password.txt` 取初始密码，
-            然后把 `/etc/inkstone.env` 里的 `SITE_URL` 改成真实域名。
-
-            **三、Docker 镜像**（多架构：linux/amd64、linux/arm64）
-
-            ```sh
-            docker run -d --name inkstone -p 127.0.0.1:8080:8000 \
-              -v blog-data:/data \
-              -e ADMIN_PASSWORD='请替换为强密码' \
-              -e SITE_URL=https://blog.example.com \
-              ghcr.io/${{ github.repository }}:v${{ needs.meta.outputs.version }}
-            ```
-
-            ## 校验
-
-            下载后可用 `sha256sum -c SHA256SUMS` 核对完整性。
-
-            本次发布如果附带 `SHA256SUMS.asc` 与 `inkstone-signing-key.asc`（维护者配了签名密钥），
-            再验一层签名；没有这两个文件说明该次发布未启用 GPG 签名，属正常情况：
-
-            ```sh
-            gpg --import inkstone-signing-key.asc
-            gpg --verify SHA256SUMS.asc SHA256SUMS
-            ```
-
-            rpm 包本身带 OpenPGP 签名，导入公钥后 `rpm -Kv inkstone-*.rpm` 应显示
-            `Signature ... : OK`。deb 的签名在 apt 仓库层，单包下载时以 SHA256SUMS + 签名为准。
-
-            所有附件都用 GitHub 来源证明签过，可核对「它确实由本仓库的发布流水线构建」：
-
-            ```sh
-            gh attestation verify inkstone_${{ needs.meta.outputs.version }}_amd64.deb \
-              -R ${{ github.repository }}
-            ```
-
-            Docker 镜像用 cosign 校验（keyless，签名绑定 GitHub Actions 的 OIDC 身份）：
-
-            ```sh
-            cosign verify ghcr.io/${{ needs.meta.outputs.image }}:v${{ needs.meta.outputs.version }} \
-              --certificate-identity-regexp 'https://github.com/${{ github.repository }}/.github/workflows/release.yml@.*' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com
-            ```
-
-            详细部署说明见仓库的 DEPLOYMENT.md 与 docs/PACKAGING.md。
+          # 正文由上一步生成：安装方式摘要 + CHANGELOG 对应版本段落。
+          # 用 body_path 而不是 body，是为了让 CHANGELOG 的 Markdown 原样进 Release，
+          # 也不用把几十行文案塞回 workflow。
+          body_path: release-notes.md

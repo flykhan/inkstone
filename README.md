@@ -18,6 +18,7 @@
 - [已发布镜像（Docker Hub）](#已发布镜像docker-hub)
 - [部署](#部署)
 - [安装包与发布](docs/PACKAGING.md)（tar.gz / deb / rpm / 镜像）
+- [更新日志](CHANGELOG.md)（各版本改动与升级注意事项）
 - [本地开发](#本地开发)
 - [设计系统](#设计系统)
 - [环境变量](#环境变量)
@@ -192,14 +193,14 @@ sha256:c57c695ed489b06f90f11d8f9af741dc4393331b9749781342536b5ed634fc77
 
 | Tag | 说明 |
 |---|---|
-| `1.1.1` | 固定版本（当前最新：三波设计升级 + 后台移动端适配修复） |
+| `2.0.0` | 固定版本（当前最新：更名砚边 + 设计重做 + 完整 Markdown/数学 + 安装包与签名） |
 | `1.1.0` | 上一版（保留） |
 | `1.1` | 1.1.x 版本线 |
 | `1.0.0` | 更早版本（保留） |
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:1.1.1
+docker pull flykhan/inkstone:2.0.0
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
@@ -218,12 +219,16 @@ docker compose -f docker-compose.release.yml up -d
 | 路径 | 命令 |
 |---|---|
 | 从源码构建 | `cp .env.example .env` → 改 `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
-| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:1.1.1` |
+| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:2.0.0` |
 | 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/inkstone.service](deploy/inkstone.service) |
 
 不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
 
 也可以直接用发版产物：Release 里的 `.deb` / `.rpm` 与便携 `tar.gz`，或者 `ghcr.io/flykhan/inkstone` 上的多架构镜像（`linux/amd64`、`linux/arm64`）。安装、升级、卸载的完整步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+
+每个版本改了什么、升级要不要动手，记在 [CHANGELOG.md](CHANGELOG.md)（含 2.0.0 更名的兼容性与升级步骤）。
+
+> **发布约定**：每个版本必须在 `CHANGELOG.md` 增加一节 `## [<版本号>]`，且与 git tag 的版本号一致（tag `v1.2.2` ↔ `## [1.2.2]`）。发布流水线会把这一节正文抽出来拼进 GitHub Release 说明；没写这一节时发布仍会成功，但 Release 只有安装方式摘要，并在流水线日志里留下 `::warning::`。
 
 ---
 
@@ -350,6 +355,7 @@ docker compose up -d
 ```text
 myblog/
 ├── SPEC.md                  # 接口契约与实现规范（开发文档）
+├── CHANGELOG.md             # 版本变更记录（Keep a Changelog 风格，发布说明从这里抽）
 ├── DEPLOYMENT.md            # 部署指南（三种方式、环境变量、反代、备份、排错）
 ├── deploy/                  # Caddyfile / nginx.conf / inkstone.service 示例
 ├── docs/
