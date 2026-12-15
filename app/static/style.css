@@ -14,6 +14,9 @@
   --font-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC",
     "Noto Serif SC", "Iowan Old Style", Palatino, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* MathML 专用：带 MATH 表的字体才会拉伸括号，最后回落到 math 通用族 */
+  --font-math: "Latin Modern Math", "STIX Two Math", "Noto Sans Math",
+    "DejaVu Math TeX Gyre", math;
 
   --bg: #fbf9f5;
   --bg-deep: #f4f0e7;
@@ -1831,8 +1834,7 @@ img.side-card__avatar {
   font-size: 1.14em;
   /* Chrome 只有在拿到带 MATH 表的字体时才会拉伸括号/大括号（cases 的大括号、
      pmatrix 的圆括号），所以这里显式给一条数学字体栈，最后回落到 math 通用族。 */
-  font-family: "Latin Modern Math", "STIX Two Math", "Noto Sans Math",
-    "DejaVu Math TeX Gyre", math;
+  font-family: var(--font-math);
 }
 
 .prose .math--inline {

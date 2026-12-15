@@ -30,6 +30,14 @@
 
 暂无未发布变更。
 
+## [2.5.1] - 2026-12-16
+
+### Changed
+
+- `scripts/check_tokens.py` 扩到 `highlight.css`：代码高亮的七个 token（关键字、字符串、数字、注释、函数名、内建、运算符）各自对 `--code-bg` 算对比度，深浅各一遍；检查项从 20 对增到 34 对。深色主题的注释色 4.57:1，最贴近下限。
+- 新增「字体栈只走 token」断言：`font-family` 只允许 `var(--font-*)` 或 `inherit`，两份样式表都扫。
+- MathML 的数学字体栈收进 `--font-math` token，不再直接写在规则里（带 MATH 表的字体才会拉伸括号，这条注释保留在 token 定义处）。
+
 ## [2.5.0] - 2026-12-16
 
 参考 [xzos-blog](https://github.com/xz-dev/xzos-blog) 的做法，补了三处工程护栏（成因见 https://xzos.net 的 README，它的设计规范本身是一份可执行的测试清单）。

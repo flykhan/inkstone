@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""检查 style.css 的配色 token：对比度是否够、组件有没有偷偷写死颜色。
+"""检查两份样式表里的配色 token 与字体栈。
 
-灵感来自 xzos-blog 的做法：颜色只在 token 块里定义，其余规则一律用 var()，
-再用测试把「对比度够不够」变成可以自动跑的断言，而不是靠肉眼。
+灵感来自 xzos-blog 的做法：颜色只在 token 块里定义，其余规则一律 `var()`，
+再用脚本把「对比度够不够」变成可自动跑的断言，而不是靠肉眼。
+
+三件事：
+1. 浅色/深色两套主题逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
+2. 扫描 token 块之外的硬编码颜色
+3. 断言字体栈只走 `--font-*` token 或 `inherit`
 
 用法：
     python3 scripts/check_tokens.py            # 只检查
@@ -19,41 +24,76 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CSS_PATH = ROOT / "app" / "static" / "style.css"
+STYLE = ROOT / "app" / "static" / "style.css"
+HIGHLIGHT = ROOT / "app" / "static" / "highlight.css"
 
-# 需要达标的配色对：(前景 token, 背景 token, 最低比值, 说明)
-PAIRS = [
+# 每个文件的 token 块：主题 → 正则。顺序即覆盖顺序（深色只覆盖颜色，缺的回落浅色）。
+TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
+    STYLE: {
+        "light": re.compile(r"(?m)^:root\s*\{(.*?)\}", re.DOTALL),
+        "dark": re.compile(r'(?m)^\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL),
+    },
+    HIGHLIGHT: {
+        "light": re.compile(r"(?m)^\.highlight\s*\{(.*?)\}", re.DOTALL),
+        "dark": re.compile(r'(?m)^\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL),
+    },
+}
+
+# 正文配色对：(前景, 背景, 最低比值, 说明)，在 style.css 的 token 里解析
+TEXT_PAIRS = [
     ("--ink", "--bg", 4.5, "正文 / 纸底"),
     ("--ink", "--surface", 4.5, "正文 / 卡片"),
     ("--ink-2", "--bg", 4.5, "次级正文 / 纸底"),
     ("--ink-2", "--surface-2", 4.5, "次级正文 / 浅底"),
     ("--muted", "--bg", 4.5, "弱化文字 / 纸底"),
     ("--muted", "--surface-2", 4.5, "弱化文字 / 浅底"),
-    ("--accent", "--bg", 3.0, "朱色文字 / 纸底（大字号、链接）"),
+    ("--accent", "--bg", 4.5, "朱色文字 / 纸底"),
     ("--accent-strong", "--bg", 4.5, "深朱文字 / 纸底"),
     ("--pine", "--bg", 4.5, "松绿文字 / 纸底"),
     ("--on-accent", "--accent", 4.5, "朱色块上的字"),
 ]
+
+# 代码高亮 token 对：背景取 style.css 的 --code-bg
+CODE_PAIRS = [
+    ("--hl-keyword", "--code-bg", 4.5, "代码·关键字"),
+    ("--hl-string", "--code-bg", 4.5, "代码·字符串"),
+    ("--hl-number", "--code-bg", 4.5, "代码·数字"),
+    ("--hl-comment", "--code-bg", 4.5, "代码·注释"),
+    ("--hl-func", "--code-bg", 4.5, "代码·函数名"),
+    ("--hl-builtin", "--code-bg", 4.5, "代码·内建"),
+    ("--hl-operator", "--code-bg", 4.5, "代码·运算符"),
+]
+
 # 装饰性分隔线不承担「识别控件」的职责，只报告比值，不计入失败
 DECOR_PAIRS = [
     ("--line-2", "--bg", "分隔线 / 纸底"),
     ("--line-2", "--surface", "分隔线 / 卡片"),
 ]
 
-BLOCKS = {
-    "light": re.compile(r":root\s*\{(.*?)\}", re.DOTALL),
-    "dark": re.compile(r'\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL),
-}
 VAR_RE = re.compile(r"(--[a-z0-9-]+)\s*:\s*([^;]+);")
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+FONT_FAMILY_RE = re.compile(r"font-family\s*:\s*([^;}]+)")
 
 
 def parse_vars(block: str) -> dict[str, str]:
     return {name: value.strip() for name, value in VAR_RE.findall(block)}
 
 
+def theme_tokens(path: Path) -> dict[str, dict[str, str]]:
+    """返回 {主题: token 表}，深色表已合并浅色表的缺失项。"""
+    css = path.read_text(encoding="utf-8")
+    light_pattern = TOKEN_BLOCKS[path]["light"]
+    light_match = light_pattern.search(css)
+    if not light_match:
+        raise SystemExit(f"错误：{path.name} 里找不到浅色 token 块")
+    light = parse_vars(light_match.group(1))
+    dark_match = TOKEN_BLOCKS[path]["dark"].search(css)
+    dark = {**light, **parse_vars(dark_match.group(1))} if dark_match else dict(light)
+    return {"light": light, "dark": dark}
+
+
 def to_rgb(value: str) -> tuple[int, int, int] | None:
-    """只处理 #rgb / #rrggbb；rgba() 与渐变直接跳过（它们不是实心背景）。"""
+    """只处理 #rgb / #rrggbb；rgba() 与渐变不是实心背景，跳过。"""
     value = value.strip()
     if not value.startswith("#"):
         return None
@@ -62,8 +102,7 @@ def to_rgb(value: str) -> tuple[int, int, int] | None:
         hex_part = "".join(ch * 2 for ch in hex_part)
     if len(hex_part) not in (6, 8):
         return None
-    rgb = tuple(int(hex_part[i : i + 2], 16) for i in (0, 2, 4))
-    return rgb  # type: ignore[return-value]
+    return tuple(int(hex_part[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
 
 
 def luminance(rgb: tuple[int, int, int]) -> float:
@@ -82,7 +121,7 @@ def contrast(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
 
 
 def resolve(tokens: dict[str, str], name: str) -> tuple[int, int, int] | None:
-    """token 可能指向另一个 token（--accent-soft: rgba(...) 这类跳过）。"""
+    """token 可能指向另一个 token；指向 rgba()/渐变时返回 None。"""
     seen = set()
     value = tokens.get(name)
     while value and value.startswith("var("):
@@ -96,21 +135,31 @@ def resolve(tokens: dict[str, str], name: str) -> tuple[int, int, int] | None:
     return to_rgb(value)
 
 
-def stray_hex(css: str) -> list[tuple[int, str]]:
-    """token 块之外出现的十六进制颜色（组件里写死颜色是最容易失控的地方）。"""
-    # 用等长空白遮掉 token 块与注释，保证行号与原文一致
-    def blank(match: re.Match) -> str:
-        return re.sub(r"[^\n]", " ", match.group(0))
+def _blank(match: re.Match[str]) -> str:
+    """用等长空白遮掉一段文本，保证后续行号与原文一致。"""
+    return re.sub(r"[^\n]", " ", match.group(0))
 
+
+def _outside_tokens(css: str, path: Path) -> str:
     stripped = css
-    for pattern in BLOCKS.values():
-        stripped = pattern.sub(blank, stripped)
-    stripped = re.sub(r"/\*.*?\*/", blank, stripped, flags=re.DOTALL)
-    hits = []
+    for pattern in TOKEN_BLOCKS[path].values():
+        stripped = pattern.sub(_blank, stripped)
+    return re.sub(r"/\*.*?\*/", _blank, stripped, flags=re.DOTALL)
+
+
+def find_strays(path: Path) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+    css = path.read_text(encoding="utf-8")
+    stripped = _outside_tokens(css, path)
+    colors = []
     for match in HEX_RE.finditer(stripped):
-        line = stripped.count("\n", 0, match.start()) + 1
-        hits.append((line, match.group(0)))
-    return hits
+        colors.append((stripped.count("\n", 0, match.start()) + 1, match.group(0)))
+    fonts = []
+    for match in FONT_FAMILY_RE.finditer(stripped):
+        value = match.group(1).strip()
+        if value.startswith("var(--font-") or value == "inherit":
+            continue
+        fonts.append((stripped.count("\n", 0, match.start()) + 1, " ".join(value.split())))
+    return colors, fonts
 
 
 def main() -> int:
@@ -118,43 +167,46 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="打印每对配色的对比度")
     args = parser.parse_args()
 
-    css = CSS_PATH.read_text(encoding="utf-8")
+    style = theme_tokens(STYLE)
+    highlight = theme_tokens(HIGHLIGHT)
+
     failures: list[str] = []
     checked = 0
 
-    for theme, pattern in BLOCKS.items():
-        block = pattern.search(css)
-        if not block:
-            failures.append(f"[{theme}] 找不到 token 块")
-            continue
-        # 深色块只覆盖颜色，缺的变量回落到 :root
-        base = parse_vars(BLOCKS["light"].search(css).group(1))
-        tokens = {**base, **parse_vars(block.group(1))}
-        for fg, bg, minimum, label in PAIRS:
-            fg_rgb, bg_rgb = resolve(tokens, fg), resolve(tokens, bg)
+    def run_pairs(theme: str, where: str, pairs, tokens, bg_tokens) -> None:
+        nonlocal checked
+        for fg, bg, minimum, label in pairs:
+            fg_rgb = resolve(tokens, fg)
+            bg_rgb = resolve(bg_tokens, bg)
             if fg_rgb is None or bg_rgb is None:
-                failures.append(f"[{theme}] {fg} 或 {bg} 不是实心颜色，无法计算对比度（{label}）")
+                failures.append(f"[{theme}] {where} {label}: {fg} 或 {bg} 不是实心颜色")
                 continue
             ratio = contrast(fg_rgb, bg_rgb)
             checked += 1
             ok = ratio >= minimum
             if args.list or not ok:
-                print(f"{'✓' if ok else '✗'} [{theme}] {label}: {ratio:.2f}:1（要求 ≥ {minimum}）")
+                print(f"{'✓' if ok else '✗'} [{theme}] {where}{label}: {ratio:.2f}:1（要求 ≥ {minimum}）")
             if not ok:
-                failures.append(f"[{theme}] {label} 对比度 {ratio:.2f} < {minimum}")
+                failures.append(f"[{theme}] {where}{label} 对比度 {ratio:.2f} < {minimum}")
 
+    for theme in ("light", "dark"):
+        run_pairs(theme, "", TEXT_PAIRS, style[theme], style[theme])
+        # 代码配色表里大量是 var(--accent-strong) 这类引用，解析时要能回落到正文 token
+        merged = {**style[theme], **highlight[theme]}
+        run_pairs(theme, "代码 ", CODE_PAIRS, merged, style[theme])
         for fg, bg, label in DECOR_PAIRS:
-            fg_rgb, bg_rgb = resolve(tokens, fg), resolve(tokens, bg)
-            if fg_rgb is None or bg_rgb is None:
-                continue
-            if args.list:
+            fg_rgb, bg_rgb = resolve(style[theme], fg), resolve(style[theme], bg)
+            if fg_rgb and bg_rgb and args.list:
                 print(f"· [{theme}] {label}: {contrast(fg_rgb, bg_rgb):.2f}:1（装饰线，仅参考）")
 
-    strays = stray_hex(css)
-    if strays:
-        for line, value in strays:
-            print(f"✗ style.css:{line} token 块外出现硬编码颜色 {value}")
-        failures.append(f"token 块外有 {len(strays)} 处硬编码颜色")
+    for path in (STYLE, HIGHLIGHT):
+        colors, fonts = find_strays(path)
+        for line, value in colors:
+            print(f"✗ {path.name}:{line} token 块外出现硬编码颜色 {value}")
+            failures.append(f"{path.name}:{line} 硬编码颜色 {value}")
+        for line, value in fonts:
+            print(f"✗ {path.name}:{line} 字体栈没有走 token：{value}")
+            failures.append(f"{path.name}:{line} 字体栈 {value}")
 
     print()
     if failures:
@@ -162,7 +214,7 @@ def main() -> int:
         for item in failures:
             print(f"  - {item}")
         return 1
-    print(f"汇总：对比度 {checked} 对全部达标，未发现硬编码颜色。")
+    print(f"汇总：对比度 {checked} 对全部达标；两份样式表都没有硬编码颜色，字体栈只用 token。")
     return 0
 
 
