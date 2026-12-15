@@ -48,7 +48,8 @@
         {% endif %}
         <div class="article__meta">
           {% if site.author_avatar %}
-            <img class="avatar avatar--sm" src="{{ site.author_avatar }}" alt="" loading="lazy" decoding="async">
+            <img class="avatar avatar--sm" src="{{ site.author_avatar }}" alt=""
+                 width="28" height="28" loading="lazy" decoding="async">
           {% else %}
             <span class="avatar avatar--sm" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
           {% endif %}
@@ -137,7 +138,8 @@
 
     <section class="author-box" aria-label="作者信息">
       {% if site.author_avatar %}
-        <img class="avatar avatar--lg" src="{{ site.author_avatar }}" alt="" loading="lazy" decoding="async">
+        <img class="avatar avatar--lg" src="{{ site.author_avatar }}" alt=""
+             width="48" height="48" loading="lazy" decoding="async">
       {% else %}
         <span class="avatar avatar--lg" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
       {% endif %}

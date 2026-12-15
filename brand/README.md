@@ -4,11 +4,11 @@
 
 | 产物 | 规格 | 用途 |
 | --- | --- | --- |
-| `../favicon.svg` | 64×64 viewBox，2.0 KB | 浏览器标签、书签 |
-| `../apple-touch-icon.png` | 180×180，满幅无色边 | iOS 桌面图标 |
-| `../og-default.png` | 1200×630，83 KB | 社交分享卡（og:image / twitter:image） |
+| `app/static/favicon.svg` | 64×64 viewBox，2.0 KB | 浏览器标签、书签 |
+| `app/static/apple-touch-icon.png` | 180×180，满幅无色边 | iOS 桌面图标 |
+| `app/static/og-default.png` | 1200×630，83 KB | 社交分享卡（og:image / twitter:image） |
 
-`../favicon.ico` 是历史遗留的多尺寸位图，本次保持不变（`base.html` 里作为 `alternate icon` 兜底）。
+`app/static/favicon.ico` 是历史遗留的多尺寸位图，本次保持不变（`base.html` 里作为 `alternate icon` 兜底）。
 
 ## 标志
 
@@ -37,9 +37,9 @@
 ## 重新生成
 
 ```bash
-python3 app/static/brand/build_brand.py            # 三份一起重建
-python3 app/static/brand/build_brand.py --only og  # 只重做分享图
-python3 app/static/brand/build_brand.py --glyph    # 换字形（会回写本脚本里的路径常量）
+python3 brand/build_brand.py            # 三份一起重建
+python3 brand/build_brand.py --only og  # 只重做分享图
+python3 brand/build_brand.py --glyph    # 换字形（会回写本脚本里的路径常量）
 ```
 
 依赖：`google-chrome`（截屏）、`Pillow`（缩放）；`--glyph` 另需 `Pango` + `cairo`。

@@ -47,7 +47,7 @@
   <div class="admin-card__head">
     <div>
       <h2 class="admin-card__title" id="media-upload-title">上传文件</h2>
-      <p class="admin-card__sub">支持 PNG / JPG / GIF / WebP / SVG，单个 ≤ 10 MB，单次合计 ≤ 20 MB</p>
+      <p class="admin-card__sub">支持 PNG / JPG / GIF / WebP / SVG，单个 ≤ 10 MB，单次合计 ≤ 20 MB。要显示成头像、缩略图的大图，先压到 200 KB 以内再传——原图多大，读者就得下多大。</p>
     </div>
   </div>
   <div class="admin-card__body">
@@ -179,6 +179,7 @@
     </p>
     <ul class="media-empty__tips">
       <li>单文件最大 10 MB，一次最多 20 MB / 20 个文件</li>
+      <li>只在页面上显示为小图时，先在本地缩到 2 倍显示尺寸再传（例如 112px 的头像传 224px）</li>
       <li>SVG 可以做图标，但含脚本的 SVG 会被拒绝</li>
       <li>删除前请确认没有文章还引用着这张图</li>
     </ul>

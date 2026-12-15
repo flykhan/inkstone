@@ -13,8 +13,8 @@ path 额外加了 0.9 单位的同色描边——16px 时衬线细笔画不到�
 点，左半边会糊成一片。
 
 用法：
-    python3 app/static/brand/build_brand.py          # 生成三份资产
-    python3 app/static/brand/build_brand.py --glyph  # 从字体重新提取字形路径
+    python3 brand/build_brand.py          # 生成三份资产
+    python3 brand/build_brand.py --glyph  # 从字体重新提取字形路径
 
 依赖：google-chrome（截屏）、Pillow（缩放）；--glyph 另需 Pango + cairo。
 """
@@ -29,7 +29,8 @@ import tempfile
 from pathlib import Path
 
 BRAND_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BRAND_DIR.parent
+# 源文件在仓库根的 brand/，产物写进 app/static/（不放 static 里是为了不把构建脚本公开出去）。
+STATIC_DIR = BRAND_DIR.parent / "app" / "static"
 
 # 纸 / 墨 / 朱（与 app/static/style.css 的 :root token 一致）
 PAPER = "#fbf9f5"
@@ -260,7 +261,7 @@ def main() -> None:
         if args.only and args.only != name:
             continue
         out = job()
-        print(f"{name:<8} {out.relative_to(STATIC_DIR.parent)}  {human(out.stat().st_size)}")
+        print(f"{name:<8} {out.relative_to(STATIC_DIR.parent.parent)}  {human(out.stat().st_size)}")
 
 
 if __name__ == "__main__":

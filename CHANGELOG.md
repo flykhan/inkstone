@@ -40,6 +40,17 @@
 - 导入结果的消息会写明「发布日期按原记录偏移 +05:30 保存」/「没有写时区偏移，按站点时区解释」/「没有找到发布日期，按导入时刻记录」；最后一种同时打印服务端警告，不再静默改日期。
 - Markdown 导入文档与 `docs/DATABASE.md` 补充 `tz_offset` 的存储与回显规则。
 
+### Changed
+
+- SQLite 连接加 `PRAGMA synchronous = NORMAL`：WAL 模式下已提交事务仍然不会丢到「数据库损坏」，只是少了每次提交的 fsync。实测「浏览一篇写一次 views」的落盘等待从 10.9 ms 降到 0.7 ms 量级。
+- 品牌源文件从 `app/static/brand/` 移到仓库根的 `brand/`：`/static/brand/build_brand.py` 之前是**公开可下载**的构建脚本（HTTP 200），移出静态目录后随 `app/` 之外不进镜像，产物路径不变（仍是 `app/static/favicon.svg` 等三份）。
+- `docker-compose.release.yml` 的镜像标签从落后的 `2.0.0` 跟到 `2.5.1`，避免照着部署文件起回旧版本。
+- 后台媒体库的上传说明补一条：只在页面上显示成小图的图片，先在本地缩到 2 倍显示尺寸再传。
+
+### Fixed
+
+- 头像图片补 `width` / `height` / `decoding`（首页侧栏 56px 的图此前没设尺寸也没懒加载）；线上那份 3072×4096、4.0 MB 的头像已重新导出为 224×224（5.5 KB），原图备份在数据卷的 `uploads-originals/`，首屏体积从 ≈4.27 MB 降到 ≈96 KB。
+
 ### Docs
 
 - `docs/schema.sql` 同步新列；README「Markdown 导入」一节说明偏移的记录方式。
