@@ -657,3 +657,19 @@ latex2mathml==3.81.1        # 新增
 .venv/bin/python scripts/verify_site.py --base <站点>       # 全站 55 项（含第 6 节渲染检查）
 BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 项
 ```
+
+### 15.7 文章排序（post_order）
+
+`settings.post_order` 控制首页、标签页与侧栏「最近更新」的排序，归档与订阅始终按发布时间。
+
+| 值 | 排序 | 说明 |
+|---|---|---|
+| `published`（默认） | 发布时间新 → 旧 | 博客读者的默认预期 |
+| `updated` | 修改时间新 → 旧 | 适合持续维护的笔记站 |
+| `views` | 阅读量高 → 低 | 热门优先 |
+| `heat` | 阅读量 / (1 + 发布天数) | 老文章要持续有阅读才压得住新文章 |
+
+实现要点：
+- 时间比较一律走 `julianday()`，不用字符串比较——历史数据里混过 `+08:00` 与 `+00:00`，字典序会排错；
+- 写入时用 `utils.to_utc_iso()` 归一成 `Z` 结尾的 UTC，启动时 `_normalize_timestamps()` 把旧数据补齐；
+- `repo.list_published()` / `repo.list_posts_by_tag()` 接受 `order` 参数，缺省读站点设置。

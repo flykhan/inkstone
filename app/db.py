@@ -92,6 +92,7 @@ DEFAULT_SETTINGS = {
     ),
     "site_repo_url": "https://github.com/flykhan/inkstone",
     "posts_per_page": "8",
+    "post_order": "published",
     "allow_comments": "1" if settings.allow_comments else "0",
 }
 
@@ -184,6 +185,41 @@ def _migrate(con: sqlite3.Connection) -> None:
         )
 
     _backfill_post_tags(con)
+    _normalize_timestamps(con)
+
+
+def _normalize_timestamps(con: sqlite3.Connection) -> None:
+    """把历史数据里的 ISO 时间统一成 UTC（Z 结尾）。
+
+    旧版本写库时混用了 `+00:00` 与导入数据里的 `+08:00`，字典序排序会出错。
+    这里只改表示、不改时刻，且幂等：已经是 Z 结尾的行会被跳过。
+    """
+    from .utils import to_utc_iso
+
+    changed = 0
+    for table, columns in (
+        ("posts", ("published_at", "created_at", "updated_at")),
+        ("comments", ("created_at",)),
+    ):
+        rows = con.execute(f"SELECT id, {', '.join(columns)} FROM {table}").fetchall()
+        for row in rows:
+            updates = {}
+            for column in columns:
+                value = row[column]
+                if not value or str(value).endswith("Z"):
+                    continue
+                normalized = to_utc_iso(value)
+                if normalized and normalized != value:
+                    updates[column] = normalized
+            if updates:
+                assignments = ", ".join(f"{k} = ?" for k in updates)
+                con.execute(
+                    f"UPDATE {table} SET {assignments} WHERE id = ?",
+                    (*updates.values(), row["id"]),
+                )
+                changed += 1
+    if changed:
+        logger.info("已把 %d 行历史时间统一为 UTC 表示", changed)
 
 
 def _backfill_post_tags(con: sqlite3.Connection) -> None:

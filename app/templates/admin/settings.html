@@ -68,6 +68,16 @@
           <textarea class="input" id="author-bio" name="author_bio" rows="2"
                     maxlength="300">{{ site.author_bio }}</textarea>
         </div>
+        <div class="field">
+          <label class="field__label" for="post-order">文章排序</label>
+          <select class="input" id="post-order" name="post_order">
+            <option value="published"{% if site.post_order|default('published') == 'published' %} selected{% endif %}>发布时间（新 → 旧）</option>
+            <option value="updated"{% if site.post_order == 'updated' %} selected{% endif %}>最近修改</option>
+            <option value="views"{% if site.post_order == 'views' %} selected{% endif %}>阅读量</option>
+            <option value="heat"{% if site.post_order == 'heat' %} selected{% endif %}>热度（阅读量按发布天数衰减）</option>
+          </select>
+          <p class="field__hint">影响首页、标签页与文章流；归档与订阅始终按发布时间。</p>
+        </div>
         <div class="field field--full">
           <label class="field__label" for="footer-text">页脚文字</label>
           <input class="input" id="footer-text" name="footer_text" type="text" maxlength="200"

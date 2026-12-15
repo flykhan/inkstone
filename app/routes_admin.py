@@ -464,6 +464,11 @@ async def save_settings(request: Request):
         "site_repo_url": _field(form, "site_repo_url", 200),
         "about_md": str(form.get("about_md") or "")[:50000],
         "posts_per_page": str(per_page),
+        "post_order": (
+            str(form.get("post_order") or "published")
+            if str(form.get("post_order") or "published") in repo.POST_ORDERS
+            else "published"
+        ),
         "allow_comments": "1"
         if str(form.get("allow_comments") or "") in ("1", "on", "true", "yes")
         else "0",

@@ -15,7 +15,20 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    """当前时间，统一用 Z 结尾的 UTC 表示（与历史数据的归一格式一致）。"""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def to_utc_iso(value) -> str:
+    """把任意 ISO 时间串归一成 UTC（秒精度），无法解析时原样返回。
+
+    站内排序、RSS 与归档都依赖「同一时区表示」；数据库里混着 +08:00 与 +00:00
+    的字符串做字典序比较会排错序。
+    """
+    dt = parse_iso(value)
+    if dt is None:
+        return str(value) if value else ""
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def parse_iso(value) -> datetime | None:

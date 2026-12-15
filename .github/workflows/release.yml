@@ -228,16 +228,14 @@ jobs:
           # （rpm 4.18 与 6.x 的默认 %__gpg_sign_cmd 里都有它）。passphrase 只能这样递进去：
           # --pinentry-mode loopback 关掉 pinentry，--passphrase-file 提供口令。
           # 不配 GPG_PASSPHRASE（密钥无口令）时就不加，gpg 直接签。
-          # 没有口令的密钥千万别加 --batch：gpg 会认为「需要输入但你又不给」，
-          # 直接报 "Sorry, we are in batchmode - can't get input" 并让 rpm 失败。
-          rpm_gpg_args=''
-          passfile=''
-          if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            passfile="$(mktemp)"
-            printf '%s' "$GPG_PASSPHRASE" > "$passfile"
-            chmod 600 "$passfile"
-            rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
-          fi
+          # 两种失败都踩过：
+          #   · 完全不传参数 → gpg 想开 pinentry，报 "Inappropriate ioctl for device"
+          #   · 传 --batch 但不给口令来源 → "Sorry, we are in batchmode - can't get input"
+          # 正确做法是始终 loopback + 始终给 passphrase-file，没有口令就写空文件。
+          passfile="$(mktemp)"
+          printf '%s' "${GPG_PASSPHRASE:-}" > "$passfile"
+          chmod 600 "$passfile"
+          rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
           # _gpg_name 给 rpm < 6，_openpgp_sign_id 给 rpm 6.x（6.0 起改名），两个都定义不冲突
           # 空宏会被 rpm 拒绝（error: Macro %_gpg_sign_cmd_extra_args has empty body），
           # 只有确实要传口令时才追加这个 define。
@@ -408,16 +406,14 @@ jobs:
           printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
           gpg --batch --list-secret-keys --keyid-format long "$GPG_KEY_ID"
 
-          # 没有口令的密钥千万别加 --batch：gpg 会认为「需要输入但你又不给」，
-          # 直接报 "Sorry, we are in batchmode - can't get input" 并让 rpm 失败。
-          rpm_gpg_args=''
-          passfile=''
-          if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            passfile="$(mktemp)"
-            printf '%s' "$GPG_PASSPHRASE" > "$passfile"
-            chmod 600 "$passfile"
-            rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
-          fi
+          # 两种失败都踩过：
+          #   · 完全不传参数 → gpg 想开 pinentry，报 "Inappropriate ioctl for device"
+          #   · 传 --batch 但不给口令来源 → "Sorry, we are in batchmode - can't get input"
+          # 正确做法是始终 loopback + 始终给 passphrase-file，没有口令就写空文件。
+          passfile="$(mktemp)"
+          printf '%s' "${GPG_PASSPHRASE:-}" > "$passfile"
+          chmod 600 "$passfile"
+          rpm_gpg_args="--batch --pinentry-mode loopback --passphrase-file $passfile"
           # 空宏会被 rpm 拒绝（error: Macro %_gpg_sign_cmd_extra_args has empty body），
           # 只有确实要传口令时才追加这个 define。
           extra_args=()

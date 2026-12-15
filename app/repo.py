@@ -12,6 +12,7 @@ from . import db
 from .config import settings
 from .utils import (
     excerpt,
+    to_utc_iso,
     normalize_tags,
     parse_iso,
     plain_text,
@@ -24,6 +25,15 @@ from .utils import (
 )
 
 POST_STATUSES = ("draft", "published")
+
+# 列表排序方式：值写到 settings.post_order，给后台「设置」页下拉用。
+POST_ORDERS = {
+    "published": "发布时间（新 → 旧）",
+    "updated": "最近修改",
+    "views": "阅读量",
+    "heat": "热度（阅读量按发布天数衰减）",
+}
+DEFAULT_POST_ORDER = "published"
 COMMENT_STATUSES = ("pending", "approved")
 
 
@@ -40,6 +50,33 @@ def _post_dict(row: sqlite3.Row) -> dict:
     post["reading_time"] = reading_time(post.get("content_md") or "")
     post["tag_list"] = taglist(post.get("tags") or "")
     return post
+
+
+def _order_clause(order: str | None) -> str:
+    """返回 ORDER BY 之后的排序子句（不含 ORDER BY 关键字本身）。
+
+    时间列用 julianday() 比较：历史数据里混过 +08:00 与 +00:00 的字符串，
+    直接按字符串排序会把不同时区的时间排错。julianday 能正确解析带偏移的 ISO 串。
+    """
+    mode = (order or "").strip().lower()
+    if mode not in POST_ORDERS:
+        mode = DEFAULT_POST_ORDER
+    time_key = "julianday(COALESCE(published_at, created_at))"
+    if mode == "updated":
+        return f"julianday(updated_at) DESC, id DESC"
+    if mode == "views":
+        return "views DESC, id DESC"
+    if mode == "heat":
+        # 热度 = 阅读量 / (1 + 发布天数)：老文章要持续有阅读才压得住新文章
+        return (
+            "(CAST(views AS REAL) / (1.0 + MAX(0.0, julianday('now') - "
+            f"{time_key}))) DESC, views DESC, id DESC"
+        )
+    return f"{time_key} DESC, id DESC"
+
+
+def _current_order() -> str:
+    return get_setting("post_order", DEFAULT_POST_ORDER) or DEFAULT_POST_ORDER
 
 
 def _escape_like(value: str) -> str:
@@ -122,11 +159,14 @@ def total_views() -> int:
         )
 
 
-def list_published(limit: int, offset: int = 0) -> list[dict]:
+def list_published(
+    limit: int, offset: int = 0, order: str | None = None
+) -> list[dict]:
+    """已发布文章列表；order 为空时跟随站点设置 post_order。"""
     with db.get_conn() as con:
         rows = con.execute(
             "SELECT * FROM posts WHERE status = 'published' "
-            "ORDER BY COALESCE(published_at, created_at) DESC, id DESC "
+            f"ORDER BY {_order_clause(order if order is not None else _current_order())} "
             "LIMIT ? OFFSET ?",
             (limit, offset),
         ).fetchall()
@@ -253,14 +293,28 @@ def count_posts_by_tag(tag: str) -> int:
         ).fetchone()["c"]
 
 
-def list_posts_by_tag(tag: str, limit: int, offset: int = 0) -> list[dict]:
+def list_posts_by_tag(
+    tag: str, limit: int, offset: int = 0, order: str | None = None
+) -> list[dict]:
+    time_key = "julianday(COALESCE(p.published_at, p.created_at))"
+    mode = (order if order is not None else _current_order()) or DEFAULT_POST_ORDER
+    if mode == "updated":
+        clause = "julianday(p.updated_at) DESC, p.id DESC"
+    elif mode == "views":
+        clause = "p.views DESC, p.id DESC"
+    elif mode == "heat":
+        clause = (
+            "(CAST(p.views AS REAL) / (1.0 + MAX(0.0, julianday('now') - "
+            f"{time_key}))) DESC, p.views DESC, p.id DESC"
+        )
+    else:
+        clause = f"{time_key} DESC, p.id DESC"
     with db.get_conn() as con:
         rows = con.execute(
             "SELECT p.* FROM posts p "
             "JOIN post_tags t ON t.post_id = p.id "
             "WHERE p.status = 'published' AND t.tag = ? "
-            "ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC "
-            "LIMIT ? OFFSET ?",
+            f"ORDER BY {clause} LIMIT ? OFFSET ?",
             (tag, limit, offset),
         ).fetchall()
     return [_post_dict(row) for row in rows]
@@ -439,6 +493,8 @@ def save_post(
         summary = excerpt(plain_text(content_md), 150)
     status = status if status in POST_STATUSES else "draft"
     explicit_published_at = (published_at or "").strip() or None
+    if explicit_published_at:
+        explicit_published_at = to_utc_iso(explicit_published_at) or explicit_published_at
     now = utc_now_iso()
 
     with db.get_conn() as con:
@@ -528,10 +584,12 @@ def post_counts() -> dict[str, int]:
     return {"all": total, "published": published, "drafts": total - published}
 
 
-def recent_posts(limit: int = 10) -> list[dict]:
+def recent_posts(limit: int = 10, order: str | None = "updated") -> list[dict]:
+    """后台「最近文章」：默认按修改时间，草稿与已发布都算。"""
+    clause = _order_clause(order or "updated")
     with db.get_conn() as con:
         rows = con.execute(
-            "SELECT * FROM posts ORDER BY updated_at DESC, id DESC LIMIT ?", (limit,)
+            f"SELECT * FROM posts ORDER BY {clause} LIMIT ?", (limit,)
         ).fetchall()
     return [_post_dict(row) for row in rows]
 

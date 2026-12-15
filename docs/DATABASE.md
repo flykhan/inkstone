@@ -88,6 +88,7 @@ WAL 会在同目录产生 `blog.db-wal`、`blog.db-shm`，备份时三个文件�
 | `about_md` | 关于页正文（Markdown） |
 | `site_repo_url` | 项目地址，显示在页脚与关于页；留空则不显示 |
 | `posts_per_page` | 每页文章数，1–50 |
+| `post_order` | 列表排序：`published`（默认）/ `updated` / `views` / `heat` |
 | `allow_comments` | `1` / `0`，关闭后前台不再显示评论表单 |
 
 ---
