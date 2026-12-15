@@ -1,0 +1,132 @@
+# nfpm 配置：把 dist/zhishang-blog-<version>/ 的打好的树装成 .deb / .rpm
+#
+# 用法（在仓库根目录执行，版本号与架构由环境变量注入）：
+#   PKG_VERSION=9.9.9 ARCH=amd64 nfpm package --config packaging/nfpm.yaml \
+#       --packager deb --target dist/
+#   PKG_VERSION=9.9.9 ARCH=amd64 nfpm package --config packaging/nfpm.yaml \
+#       --packager rpm --target dist/
+# 没装 nfpm 时用容器：
+#   docker run --rm -v "$PWD:/work" -w /work -e PKG_VERSION=9.9.9 -e ARCH=amd64 \
+#       goreleaser/nfpm package --config packaging/nfpm.yaml --packager deb --target /work/dist/
+#
+# 注意：
+#   * ${ARCH} / ${PKG_VERSION} 是 nfpm 的模板变量，从环境变量读；没设置会直接报错，
+#     这是故意的——版本号绝对不能悄悄变成空值。
+#   * 实测（nfpm 2.49）：它只展开顶层字段（name / arch / version …），
+#     contents[*].src 里的 ${PKG_VERSION} 是死字符串，会报
+#       Glob failed: dist/zhishang-blog-${PKG_VERSION}/app: no matching files
+#     所以下面统一走 build_dist.py 维护的软链 dist/current -> zhishang-blog-<version>：
+#     路径固定、不依赖变量展开，也不会像通配 dist/zhishang-blog-* 那样
+#     把 dist/ 里残留的旧版本树一起打进包。
+#   * 前置条件：先跑 scripts/build_dist.py（或 make dist），dist/current 才会存在。
+#   * nfpm 的 --target 目录必须已存在（dist/ 由 build_dist.py 创建）。
+#   * 命令行里如果直接写 shell，$ 会被 nfpm 先展开，所以安装脚本一律放在
+#     packaging/*.sh 里，用 scripts: 引用文件，不内联。
+
+name: zhishang-blog
+arch: ${ARCH}
+platform: linux
+version: ${PKG_VERSION}
+section: web
+priority: optional
+maintainer: flykhan
+description: |
+  「纸上」博客 — 单文件 SQLite 的自托管 Markdown 博客。
+  FastAPI + Jinja2，服务端渲染，无前端构建、无 CDN、无 JS 框架依赖。
+  支持完整 Markdown（表格 / 脚注 / 定义列表 / 提示块 / 折叠块）与 LaTeX 数学公式
+  （服务端转 MathML），内置后台管理、评论、媒体库与 RSS / JSON Feed / sitemap
+  订阅分发。依赖随包分发在 /opt/zhishang-blog/vendor，不需要联网安装。
+  .
+  安装后：编辑 /etc/zhishang-blog.env（至少改 SITE_URL），
+  然后 systemctl enable --now zhishang-blog。
+license: MIT
+homepage: https://github.com/flykhan/zhishang-blog
+
+# 运行时只需要一个 python3 解释器；依赖已经在 vendor/ 里了。
+# 注意：vendor 里的 pydantic_core / markupsafe / yaml 带编译扩展，
+# 绑定「构建时的 CPython 小版本 + CPU 架构」。目标机的 python3 小版本要和构建机
+# 一致，架构要和 ARCH 一致。交叉构建用 build_dist.py 的 --target-python /
+# --target-platform（只下 wheel，不编译），详见 docs/PACKAGING.md。
+# 依赖关系的写法 deb 与 rpm 不通用：
+#   deb 要 "python3 (>= 3.12)"，rpm 要 "python3 >= 3.12"（Debian 那种括号写法
+#   会让 rpmbuild 报 malformed relation）。nfpm 把 depends 原样喂给两个包管理器，
+#   所以用 overrides 按 packager 分别写。
+#
+# 为什么钉死 3.12 而不是 "3.10+"：vendor/ 里的 pydantic_core / markupsafe / yaml
+# 带编译扩展，wheel 名是 cpython-312-<arch>，换小版本解释器会 import 失败。
+# scripts/build_dist.py 就是按 CPython 3.12 挑 wheel 的（--python-version 3.12
+# --abi cp312），包内 BUILD_INFO 也记了这条。
+#
+# 支持矩阵：amd64 / arm64 + CPython 3.12。
+# 其它 python 小版本或架构（含发行版默认 python 不是 3.12 的系统）请改用
+#   - Docker 镜像 ghcr.io/flykhan/zhishang-blog（镜像里自带解释器），或
+#   - 源码 + venv（python3.11.5 以上，依赖自己装）。
+depends:
+  - python3 >= 3.12
+overrides:
+  deb:
+    depends:
+      - python3 (>= 3.12)
+recommends:
+  - ca-certificates
+
+contents:
+  # 顶层目录显式声明：否则 rpm 的文件清单里没有目录条目，卸载后会留下空壳
+  - dst: /opt/zhishang-blog
+    type: dir
+    file_info:
+      mode: 0755
+      owner: root
+      group: root
+  # ---- 程序本体：dist 树原样铺到 /opt/zhishang-blog ----
+  - src: dist/current/app
+    dst: /opt/zhishang-blog/app
+  - src: dist/current/vendor
+    dst: /opt/zhishang-blog/vendor
+  - src: dist/current/bin
+    dst: /opt/zhishang-blog/bin
+  - src: dist/current/VERSION
+    dst: /opt/zhishang-blog/VERSION
+  - src: dist/current/BUILD_INFO
+    dst: /opt/zhishang-blog/BUILD_INFO
+  - src: dist/current/README.md
+    dst: /opt/zhishang-blog/README.md
+  - src: dist/current/LICENSE
+    dst: /opt/zhishang-blog/LICENSE
+
+  # ---- 命令行入口：软链而不是复制，升级只换 /opt 下的文件 ----
+  - src: /opt/zhishang-blog/bin/zhishang
+    dst: /usr/bin/zhishang
+    type: symlink
+
+  # ---- systemd 单元 ----
+  - src: packaging/zhishang-blog.service
+    dst: /lib/systemd/system/zhishang-blog.service
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+
+  # ---- 配置文件：包管理器的 config 语义，升级不覆盖用户改过的内容 ----
+  - src: packaging/env.example
+    dst: /etc/zhishang-blog.env
+    type: config|noreplace
+    file_info:
+      mode: 0600
+      owner: root
+      group: root
+
+  # ---- 数据目录：所有权归服务用户，卸载时保留 ----
+  - dst: /var/lib/zhishang-blog
+    type: dir
+    file_info:
+      mode: 0750
+      owner: zhishang
+      group: zhishang
+
+# 安装脚本（路径相对仓库根；都在 packaging/ 下，见各文件开头的说明）
+scripts:
+  preinstall: packaging/preinstall.sh
+  postinstall: packaging/postinstall.sh
+  preremove: packaging/preremove.sh
+  postremove: packaging/postremove.sh

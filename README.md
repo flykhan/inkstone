@@ -17,6 +17,7 @@
 - [快速开始（Docker）](#快速开始docker)
 - [已发布镜像（Docker Hub）](#已发布镜像docker-hub)
 - [部署](#部署)
+- [安装包与发布](docs/PACKAGING.md)（tar.gz / deb / rpm / 镜像）
 - [本地开发](#本地开发)
 - [设计系统](#设计系统)
 - [环境变量](#环境变量)
@@ -114,7 +115,7 @@ status: published
 | Markdown | `markdown`（Python） |
 | 前端 | 原生 HTML / CSS / JavaScript，无构建步骤 |
 | 传输 | Starlette `GZipMiddleware` + 自定义 `StaticFiles` 缓存头 |
-| 运行时 | Python 3.12（Docker）；本地 3.9+ |
+| 运行时 | Python 3.12（镜像与安装包）；源码部署需 3.11.5+ |
 | 部署 | Docker 多阶段构建 + Docker Compose |
 
 ---
@@ -138,6 +139,8 @@ cp .env.example .env
 
 docker compose up -d --build
 ```
+
+不想碰 Docker、也不想自己配 Python 环境的话，可以直接下载 Release 里的 deb / rpm 或便携 tar.gz，安装步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
 
 启动后访问：
 
@@ -220,11 +223,13 @@ docker compose -f docker-compose.release.yml up -d
 
 不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
 
+也可以直接用发版产物：Release 里的 `.deb` / `.rpm` 与便携 `tar.gz`，或者 `ghcr.io/flykhan/zhishang-blog` 上的多架构镜像（`linux/amd64`、`linux/arm64`）。安装、升级、卸载的完整步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+
 ---
 
 ## 本地开发
 
-本地开发不依赖 Docker，只需 Python 3.9+。最省事的是：
+本地开发不依赖 Docker，需要 Python 3.11.5+（推荐 3.12）。最省事的是：
 
 ```bash
 make dev              # 建 .venv、装依赖、生成 .env、灌演示数据、启动热重载
@@ -351,6 +356,7 @@ myblog/
 │   ├── DATABASE.md          # 数据库说明（表结构、索引、备份恢复、常用 SQL）
 │   ├── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
 │   ├── MARKDOWN.md          # Markdown 与 LaTeX 数学语法手册
+│   ├── PACKAGING.md         # 安装包与发布（tar.gz / deb / rpm / 镜像）
 │   └── schema.sql           # 从真实库导出的 DDL，可手工建空库
 ├── requirements.txt         # Python 依赖
 ├── app/                     # 应用源码
@@ -369,12 +375,15 @@ myblog/
 │   └── static/              # CSS / JS / favicon / 分享图（无外部依赖）
 ├── docker/
 │   └── entrypoint.sh        # 容器入口：修正 /data 权限后降权 exec
+├── packaging/               # deb/rpm 打包：nfpm.yaml、systemd unit、env 示例、安装脚本
+├── .github/workflows/       # ci.yml（测试/巡检/构建镜像）、release.yml（打 tag 发版）
 ├── scripts/
 │   ├── dev.sh               # make dev 的入口：venv + .env + 演示数据 + 热重载
 │   ├── smoke_test.sh        # 端到端冒烟测试（bash + curl，会写入数据）
 │   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
 │   ├── seed_demo.py         # 灌演示数据
-│   └── demo_posts.py        # 演示文章与评论内容
+│   ├── demo_posts.py        # 演示文章与评论内容
+│   └── build_dist.py        # 打便携 tar.gz（deb/rpm 复用它的目录树）
 ├── Dockerfile               # 多阶段构建
 ├── docker-compose.yml       # 一键部署
 ├── .dockerignore

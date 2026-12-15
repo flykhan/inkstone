@@ -23,7 +23,12 @@ from . import auth, db, feeds, repo
 from .config import settings
 from .markdown_render import render_markdown
 from .templating import jsonld_dumps, render
-from .utils import clean_summary, comment_email_valid, parse_iso
+from .utils import (
+    clean_summary,
+    comment_email_valid,
+    parse_iso,
+    strip_leading_h1,
+)
 
 router = APIRouter()
 
@@ -264,7 +269,8 @@ def post_detail(request: Request, slug: str):
         raise HTTPException(status_code=404)
     if post["status"] == "published" and user is None:
         repo.increment_views(post["id"])
-    post["content_html"] = str(render_markdown(post["content_md"]))
+    content_md = strip_leading_h1(post["content_md"], post["title"])
+    post["content_html"] = str(render_markdown(content_md))
     site = repo.get_settings()
     og_image = _absolute_image_url(_first_content_image(post["content_md"]))
     comments = repo.list_approved_comments(post["id"])

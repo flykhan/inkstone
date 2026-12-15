@@ -1,0 +1,467 @@
+# 「纸上」博客系统 — 发布
+#
+# 触发：
+#   push tag 'v*'        （例如 v1.2.0；版本号取 tag 去掉 v 前缀）
+#   workflow_dispatch    （手动输入 version，例如 1.2.0）
+#
+# job 结构：
+#   meta           算版本号（输出 version / tag / image 给后续 job）
+#   package        amd64：便携 tar.gz + deb/rpm
+#   package-arm64  arm64：交叉 vendoring 后打 deb/rpm（外加一份 arm64 便携包）
+#   docker         多架构镜像（linux/amd64,linux/arm64）推 ghcr.io；Docker Hub 有 secret 才推
+#   release        汇总所有产物 → 生成 SHA256SUMS → 创建 GitHub Release
+#
+# 为什么 amd64 / arm64 要分两个 job：
+#   vendor/ 里的 pydantic_core / markupsafe / yaml 带编译扩展（.so），绑定 CPython 小版本
+#   + CPU 架构。nfpm 的 ARCH 只改包元数据，不会改变 .so 的架构，所以每个架构必须各自
+#   vendor 一次（build_dist.py 的 --target-platform / --target-python 只下 wheel 不编译）。
+#
+# 权限按 job 最小化：只有 docker 能写 packages，只有 release 能写 contents。
+# 必须的 secret：无——推 ghcr 用仓库自带的 GITHUB_TOKEN。
+# 可选 secret：DOCKERHUB_USERNAME / DOCKERHUB_TOKEN（两者都配才会推 Docker Hub）。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（不带 v 前缀，例如 1.2.0）'
+        required: true
+        type: string
+
+# 全局只读，写权限在具体 job 里单独授予
+permissions:
+  contents: read
+
+# 同一个 ref 的发布不要并发跑
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: '3.12'
+  NFPM_VERSION: '2.49.2'
+
+jobs:
+  meta:
+    name: 计算版本号
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      # 镜像名（全小写）：GHCR 的仓库名必须小写，github.repository 可能带大写
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - name: 解析版本号
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            # workflow_dispatch：用输入值
+            version="${INPUT_VERSION#v}"
+            tag="v${version}"
+          else
+            # tag 触发：GITHUB_REF_NAME 形如 v1.2.0
+            tag="${GITHUB_REF_NAME}"
+            version="${tag#v}"
+          fi
+          # 只接受 X.Y.Z 或 X.Y.Z-pre.1：deb/rpm 与 docker tag 都能安全吃下
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.]*)?$'; then
+            echo "::error::版本号不合法：'${version}'（期望 1.2.0 或 1.2.0-rc.1）"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "版本：${version} · 标签：${tag}"
+
+      - name: 规范化镜像名
+        id: image
+        run: |
+          set -eu
+          # 依赖 runner 自带的 GITHUB_REPOSITORY（owner/repo），转小写
+          name="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "镜像名：${name}"
+
+  # ---------------------------------------------------------------------------
+  # 打包（两个架构各一个 job，互不覆盖对方的 vendor 树）
+  # ---------------------------------------------------------------------------
+  package:
+    name: 安装包 · amd64
+    runs-on: ubuntu-latest
+    needs: meta
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - name: 检出代码（含 tag，build_dist.py 可能用 git describe 兜底）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: 安装依赖
+        run: |
+          set -eu
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      # vendor 按「目标 CPython + 目标平台」挑 wheel，不跟构建机解释器走，
+      # 所以这里显式写死，产物才是文档里承诺的 CPython 3.12 / x86_64。
+      - name: 生成便携包与 dist/current 树（CPython ${{ env.PYTHON_VERSION }} / x86_64）
+        env:
+          TARGET_PYTHON: ${{ env.PYTHON_VERSION }}
+        run: |
+          python scripts/build_dist.py --version "$VERSION" --out dist \
+            --target-platform manylinux_2_17_x86_64 \
+            --target-python "$TARGET_PYTHON"
+
+      - name: 自检 vendor 的架构与 ABI（防止包名骗人）
+        env:
+          TARGET_PYTHON: ${{ env.PYTHON_VERSION }}
+          WANT_ARCH: x86_64
+        run: |
+          set -eu
+          test -f dist/current/BUILD_INFO || {
+            echo "::error::dist/current/BUILD_INFO 不存在，build_dist.py 没跑成功？"
+            exit 1
+          }
+          so="$(find dist/current/vendor -maxdepth 3 -name '*.so' | sort | head -n 1)"
+          if [ -z "$so" ]; then
+            echo "::error::vendor 里没有编译扩展，vendoring 可能没生效"
+            exit 1
+          fi
+          abi="cpython-$(printf '%s' "$TARGET_PYTHON" | tr -d '.')"
+          echo "样例扩展：$so"
+          case "$so" in
+            *"$abi"*) ;;
+            *) echo "::error::期望 ABI ${abi}，实际 $so"; exit 1 ;;
+          esac
+          case "$so" in
+            *-"$WANT_ARCH"-linux-gnu*) ;;
+            *) echo "::error::期望架构 ${WANT_ARCH}，实际 $so"; exit 1 ;;
+          esac
+          echo "✓ ABI ${abi} / 架构 ${WANT_ARCH}"
+          echo '--- BUILD_INFO ---'
+          cat dist/current/BUILD_INFO
+
+      - name: 安装 nfpm ${NFPM_VERSION}
+        run: |
+          set -eu
+          asset="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          base="https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}"
+          curl -fsSL -o "/tmp/${asset}" "${base}/${asset}"
+          # 用官方 checksums.txt 核对，避免半包/中间人
+          curl -fsSL -o /tmp/nfpm-checksums.txt "${base}/checksums.txt"
+          ( cd /tmp && grep " ${asset}\$" nfpm-checksums.txt | sha256sum --check --strict )
+          tar -xzf "/tmp/${asset}" -C /tmp nfpm
+          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
+          nfpm --version
+
+      - name: 生成 deb 与 rpm（amd64）
+        run: |
+          set -eu
+          for packager in deb rpm; do
+            echo "· ${packager} / amd64"
+            PKG_VERSION="$VERSION" ARCH=amd64 \
+              nfpm package --config packaging/nfpm.yaml --packager "$packager" --target dist/
+          done
+          echo '--- dist ---'
+          ls -l dist/
+
+      - name: 上传 amd64 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-amd64
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          retention-days: 30
+
+  package-arm64:
+    name: 安装包 · arm64
+    runs-on: ubuntu-latest
+    needs: meta
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - name: 检出代码（含 tag）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: 安装依赖
+        run: |
+          set -eu
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: 交叉 vendoring（aarch64 wheel，不编译）
+        env:
+          TARGET_PYTHON: ${{ env.PYTHON_VERSION }}
+        run: |
+          python scripts/build_dist.py --version "$VERSION" --out dist \
+            --target-platform manylinux_2_17_aarch64 \
+            --target-python "$TARGET_PYTHON"
+
+      - name: 自检 vendor 的架构与 ABI（防止包名骗人）
+        env:
+          TARGET_PYTHON: ${{ env.PYTHON_VERSION }}
+          WANT_ARCH: aarch64
+        run: |
+          set -eu
+          test -f dist/current/BUILD_INFO || {
+            echo "::error::dist/current/BUILD_INFO 不存在，build_dist.py 没跑成功？"
+            exit 1
+          }
+          so="$(find dist/current/vendor -maxdepth 3 -name '*.so' | sort | head -n 1)"
+          if [ -z "$so" ]; then
+            echo "::error::vendor 里没有编译扩展，交叉 vendoring 可能没生效"
+            exit 1
+          fi
+          abi="cpython-$(printf '%s' "$TARGET_PYTHON" | tr -d '.')"
+          echo "样例扩展：$so"
+          case "$so" in
+            *"$abi"*) ;;
+            *) echo "::error::期望 ABI ${abi}，实际 $so"; exit 1 ;;
+          esac
+          case "$so" in
+            *-"$WANT_ARCH"-linux-gnu*) ;;
+            *) echo "::error::期望架构 ${WANT_ARCH}，实际 $so"; exit 1 ;;
+          esac
+          echo "✓ ABI ${abi} / 架构 ${WANT_ARCH}"
+          echo '--- BUILD_INFO ---'
+          cat dist/current/BUILD_INFO
+
+      - name: 安装 nfpm ${NFPM_VERSION}
+        run: |
+          set -eu
+          asset="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          base="https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}"
+          curl -fsSL -o "/tmp/${asset}" "${base}/${asset}"
+          curl -fsSL -o /tmp/nfpm-checksums.txt "${base}/checksums.txt"
+          ( cd /tmp && grep " ${asset}\$" nfpm-checksums.txt | sha256sum --check --strict )
+          tar -xzf "/tmp/${asset}" -C /tmp nfpm
+          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
+          nfpm --version
+
+      - name: 生成 deb 与 rpm（arm64）
+        run: |
+          set -eu
+          for packager in deb rpm; do
+            echo "· ${packager} / arm64"
+            PKG_VERSION="$VERSION" ARCH=arm64 \
+              nfpm package --config packaging/nfpm.yaml --packager "$packager" --target dist/
+          done
+          echo '--- dist ---'
+          ls -l dist/
+
+      - name: arm64 便携包改名（避免和 amd64 的同名文件混淆）
+        run: |
+          set -eu
+          mv "dist/zhishang-blog-${VERSION}.tar.gz" "dist/zhishang-blog-${VERSION}-arm64.tar.gz"
+          rm -f "dist/zhishang-blog-${VERSION}.tar.gz.sha256"
+          ls -l dist/
+
+      - name: 上传 arm64 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-arm64
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # 多架构镜像
+  # ---------------------------------------------------------------------------
+  docker:
+    name: 多架构镜像
+    runs-on: ubuntu-latest
+    needs: meta
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      # Docker Hub 是可选目标：没配这两个 secret 时为空字符串，下面两步的 if 为假、整段跳过。
+      # 注意：GitHub 的 if 表达式不允许直接引用 secrets 上下文，所以先落到 env 再判断。
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: QEMU（构建 arm64 用）
+        uses: docker/setup-qemu-action@v3
+
+      - name: Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送（ghcr.io，amd64 + arm64）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ needs.meta.outputs.image }}:v${{ needs.meta.outputs.version }}
+            ghcr.io/${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.version }}
+            ghcr.io/${{ needs.meta.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.title=纸上博客
+            org.opencontainers.image.description=自托管单用户 Markdown 博客系统
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+
+      # ---- 以下两步仅在配了 Docker Hub secret 时执行，没配就整体跳过 ----
+      - name: 登录 Docker Hub（可选）
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: 构建并推送（Docker Hub，可选）
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            flykhan/zhishang-blog:v${{ needs.meta.outputs.version }}
+            flykhan/zhishang-blog:${{ needs.meta.outputs.version }}
+            flykhan/zhishang-blog:latest
+
+  # ---------------------------------------------------------------------------
+  # 汇总产物 → Release
+  # ---------------------------------------------------------------------------
+  release:
+    name: 创建 GitHub Release
+    runs-on: ubuntu-latest
+    needs: [meta, package, package-arm64]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 下载两个架构的产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+
+      - name: 核对产物并生成 SHA256SUMS
+        run: |
+          set -eu
+          echo '--- 待发布文件 ---'
+          ls -l dist
+          ls dist/*.tar.gz >/dev/null
+          ls dist/*.deb >/dev/null
+          ls dist/*.rpm >/dev/null
+          cd dist
+          : > SHA256SUMS
+          for file in *.tar.gz *.deb *.rpm; do
+            [ -f "$file" ] || continue
+            sha256sum "$file" >> SHA256SUMS
+          done
+          test -s SHA256SUMS
+          echo '--- SHA256SUMS ---'
+          cat SHA256SUMS
+
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: v${{ needs.meta.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(needs.meta.outputs.version, '-') }}
+          files: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
+          body: |
+            「纸上」v${{ needs.meta.outputs.version }}
+
+            ## 三种安装方式
+
+            **一、便携包**（Linux + Python 3.12，按 CPU 架构选一份）
+
+            ```sh
+            tar xzf zhishang-blog-${{ needs.meta.outputs.version }}.tar.gz   # x86_64
+            # 树莓派/NAS 等 arm64 机器用 zhishang-blog-${{ needs.meta.outputs.version }}-arm64.tar.gz
+            cd zhishang-blog-${{ needs.meta.outputs.version }}
+            ./bin/zhishang --port 8000
+            ```
+
+            便携包自带依赖（vendor/），不需要 pip install。
+
+            **二、deb / rpm**（含 systemd 单元，amd64 与 arm64 都有）
+
+            ```sh
+            sudo dpkg -i zhishang-blog_${{ needs.meta.outputs.version }}_amd64.deb
+            # 或 sudo dnf install ./zhishang-blog-${{ needs.meta.outputs.version }}-1.x86_64.rpm
+            sudo systemctl enable --now zhishang-blog
+            ```
+
+            首次启动到 `/var/lib/zhishang-blog/initial_admin_password.txt` 取初始密码，
+            然后把 `/etc/zhishang-blog.env` 里的 `SITE_URL` 改成真实域名。
+
+            **三、Docker 镜像**（多架构：linux/amd64、linux/arm64）
+
+            ```sh
+            docker run -d --name zhishang-blog -p 127.0.0.1:8080:8000 \
+              -v blog-data:/data \
+              -e ADMIN_PASSWORD='请替换为强密码' \
+              -e SITE_URL=https://blog.example.com \
+              ghcr.io/${{ github.repository }}:v${{ needs.meta.outputs.version }}
+            ```
+
+            ## 校验
+
+            下载后可用 `sha256sum -c SHA256SUMS` 核对完整性。
+
+            详细部署说明见仓库的 DEPLOYMENT.md 与 docs/PACKAGING.md。

@@ -8,7 +8,19 @@
 |---|---|---|---|
 | ① Docker Compose 从源码构建 | 想改代码、想跟 main 分支 | Docker 24+ / Compose v2.24+ | 命名卷 `blog-data` |
 | ② `docker run` 已发布镜像 | 只想要一个能写的博客 | Docker 24+ | 命名卷或宿主目录 |
-| ③ 裸机 venv + systemd | 没有 Docker、想用系统 Python 托管 | Python 3.9+、systemd | `/data` |
+| ③ 裸机 venv + systemd | 没有 Docker、想用系统 Python 托管 | Python 3.11.5+、systemd | `/data` |
+
+### 用安装包部署
+
+不想自己装依赖、写 systemd 单元，就用发版打出来的安装包。三个入口，完整步骤（安装做了什么、升级、卸载、SELinux）在 [docs/PACKAGING.md](docs/PACKAGING.md)：
+
+| 产物 | 安装 | 数据位置 |
+|---|---|---|
+| `.deb` / `.rpm` | `sudo apt install ./zhishang-blog_<version>_amd64.deb`，或 `sudo dnf install ./zhishang-blog-<version>-1.x86_64.rpm`（ARM 机器换成 `_arm64.deb` / `.aarch64.rpm`），然后 `sudo systemctl enable --now zhishang-blog` | `/var/lib/zhishang-blog` |
+| 便携 `tar.gz` | 解到 `/opt/zhishang-blog`，建系统用户 `zhishang`，装包内 `deploy/zhishang.service` | `/var/lib/zhishang-blog` |
+| Docker 镜像 | `docker pull ghcr.io/flykhan/zhishang-blog:<version>`（`linux/amd64` + `linux/arm64`；Docker Hub 的 `flykhan/zhishang-blog` 仍是 `amd64` 单架构） | 卷 `/data` |
+
+装包方式的程序在 `/opt/zhishang-blog`、配置在 `/etc/zhishang-blog.env`、默认监听 `127.0.0.1:8000`，下文第 5 节的反向代理示例把上游换成本机 `8000` 即可。
 
 本文所有示例里的占位符，照下表替换：
 
@@ -18,6 +30,7 @@
 | `admin@example.com` | 你的邮箱（ACME 证书通知用） |
 | `127.0.0.1` | 反向代理与应用的同一台机器，一般不用改 |
 | `请替换为强密码` | 自己生成的密码，至少 16 位 |
+| `<version>` | 安装包的版本号，例如 `1.2.0`（不带 `v`） |
 | `<仓库地址>` | 你 clone 的来源，例如 GitHub 上的仓库页 |
 
 > 数据目录、`SECRET_KEY`、备份文件里都有站点全部内容，别提交进 git。
@@ -30,7 +43,7 @@
 |---|---|---|
 | Docker | 24+ | 方式①② |
 | Docker Compose | v2.24+ | 用了 `env_file.required: false`；更低版本要先手动建 `.env` |
-| Python | 3.9+ | 方式③；镜像里是 3.12 |
+| Python | 3.11.5+ | 方式③；镜像与安装包固定 3.12 |
 | 反向代理 | Caddy 2.x 或 Nginx 1.25+ | 公网访问 HTTPS 时用，示例见 `deploy/` |
 | 内存 | 512MB 起 | 单进程 uvicorn，空闲时占用不高 |
 | 磁盘 | 镜像约 200MB + 你的内容 | 镜像含 Python 3.12 与依赖；数据库与图片另算 |
@@ -541,7 +554,7 @@ docker compose up -d --force-recreate
 
 上线前逐条过一遍：
 
-1. **改掉初始管理员密码**：后台 → 设置 → 修改密码。用 `ADMIN_PASSWORD` 指定的初始密码同样会被标记 `must_change_password`，后台会一直提醒到改过为止。
+1. **改掉初始管理员密码**：后台 → 设置 → 修改密码。没设 `ADMIN_PASSWORD` 时生成的随机密码会带 `must_change_password` 标记，后台一直提醒到改过；显式设了 `ADMIN_PASSWORD` 的那份不带标记，也照样装完就改。
 2. **全站 HTTPS**：TLS 在反向代理终止，`COOKIE_SECURE=true` 与 `SITE_URL=https://…` 一起打开。三个配置错一个，要么登不上，要么链接指向 http。
 3. **`.env` 不进 git**：仓库的 `.gitignore` 已经忽略 `.env` 与 `*.db`，服务端把 `.env` 权限设成 `600`。
 4. **应用端口只绑本机**：`-p 127.0.0.1:8080:8000`，不要写成 `-p 8080:8000` 就对外开了后台。

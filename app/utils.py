@@ -118,6 +118,27 @@ def taglist(raw) -> list[str]:
     return [tag.strip() for tag in str(raw).split(",") if tag.strip()]
 
 
+_LEADING_H1_RE = re.compile(r"\A\s*#[ \t]+(?P<text>[^\n#][^\n]*)\n?")
+
+
+def strip_leading_h1(markdown_text: str, title: str = "") -> str:
+    """去掉正文开头的一级标题。
+
+    文章页自身已经有 <h1> 标题，正文再写一个 `# 标题` 会出现两个 h1，
+    对 SEO 与读屏软件都不友好。只在开头这一行与文章标题一致（或不传标题）时去掉，
+    避免误删作者真的想保留的小节标题。
+    """
+    if not markdown_text:
+        return markdown_text
+    match = _LEADING_H1_RE.match(markdown_text)
+    if not match:
+        return markdown_text
+    heading = match.group("text").strip()
+    if title and heading.casefold() != str(title).strip().casefold():
+        return markdown_text
+    return markdown_text[match.end():]
+
+
 def search_terms(query: str, limit: int = 6) -> list[str]:
     """把搜索串拆成去重后的关键词列表（空白分隔，最多 limit 个）。"""
     if not query:
