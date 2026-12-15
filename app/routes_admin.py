@@ -36,7 +36,7 @@ from .markdown_render import render_markdown
 from .templating import render_admin
 from .utils import normalize_tags, parse_iso, slugify, taglist
 
-logger = logging.getLogger("paper.import")
+logger = logging.getLogger("inkstone.import")
 
 router = APIRouter()
 

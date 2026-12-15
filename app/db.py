@@ -14,7 +14,7 @@ from .auth import hash_password
 from .config import settings
 from .utils import utc_now_iso
 
-logger = logging.getLogger("paper.db")
+logger = logging.getLogger("inkstone.db")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (

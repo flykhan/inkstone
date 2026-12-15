@@ -30,6 +30,16 @@
 
 暂无未发布变更。
 
+## [2.0.1] - 2026-12-16
+
+### Changed
+
+- 健康检查响应里的服务标识从 `paper-blog` 改为 `inkstone`，日志器名称从 `paper.*` 改为 `inkstone.*`（对外可见的位置只有 `/healthz` 的 `service` 字段；如果监控脚本按旧值匹配，需要同步）。
+
+### Fixed
+
+- 更名漏网：`app/main.py`、`app/db.py`、`app/routes_admin.py`、`app/routes_public.py` 里残留的旧英文标识。
+
 ## [2.0.0] - 2026-12-16
 
 **项目改名：纸上 → 砚边，英文标识 `zhishang-blog` → `inkstone`。** 显示名、包名、镜像名、安装路径、systemd 单元一起换，属于破坏性变更，走主版本。

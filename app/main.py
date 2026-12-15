@@ -23,7 +23,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
-logger = logging.getLogger("paper")
+logger = logging.getLogger("inkstone")
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = Path(settings.db_path).expanduser().resolve().parent / "uploads"

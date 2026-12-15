@@ -534,7 +534,7 @@ def healthz():
             con.execute("SELECT 1").fetchone()
     except Exception:  # pragma: no cover - 仅在数据库异常时触发
         return JSONResponse({"status": "error"}, status_code=503)
-    return JSONResponse({"status": "ok", "service": "paper-blog"})
+    return JSONResponse({"status": "ok", "service": "inkstone"})
 
 
 @router.get("/favicon.ico")
