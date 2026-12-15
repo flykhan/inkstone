@@ -41,7 +41,10 @@ def _per_page() -> int:
 
 
 def _pagination(page: int, total_pages: int, total_items: int, base_url: str) -> dict:
-    """base_url 指向第 1 页；第 N 页为 base_url + /page/N。"""
+    """base_url 指向第 1 页；第 N 页为 base_url + /page/N。
+
+    page_urls 供模板渲染带页码的分页器，避免在模板里重复拼接路由规则。
+    """
 
     def page_url(number: int) -> str:
         if number <= 1:
@@ -54,11 +57,34 @@ def _pagination(page: int, total_pages: int, total_items: int, base_url: str) ->
         "total_items": total_items,
         "prev_url": page_url(page - 1) if page > 1 else None,
         "next_url": page_url(page + 1) if page < total_pages else None,
+        "page_urls": {number: page_url(number) for number in range(1, total_pages + 1)},
+    }
+
+
+def _sidebar_sections(tag_limit: int = 12, recent_limit: int = 5) -> dict:
+    """首页侧栏数据：作者统计、热门标签、最近更新。"""
+    all_tags = repo.all_tags()
+    recent = repo.list_published(recent_limit, 0)
+    return {
+        "post_count": repo.count_published(),
+        "tag_count": len(all_tags),
+        "view_count": repo.total_views(),
+        "tags": all_tags[:tag_limit],
+        "recent": recent,
+        "last_updated": recent[0]["published_at"] if recent else None,
     }
 
 
 def _post_url(slug: str) -> str:
     return f"/post/{quote(slug)}"
+
+
+_LEADING_H1_RE = re.compile(r"\A\s*#[^#\n][^\n]*\n?", re.MULTILINE)
+
+
+def _strip_leading_h1(markdown_text: str) -> str:
+    """去掉 Markdown 开头的 `# 标题`（关于页的正文常常重复页面标题）。"""
+    return _LEADING_H1_RE.sub("", markdown_text or "", count=1)
 
 
 # ---------------------------------------------------------------- 分享 / SEO 辅助
@@ -194,6 +220,7 @@ def _index_page(request: Request, page: int):
         "index.html",
         posts=posts,
         featured=featured,
+        sidebar=_sidebar_sections(),
         pagination=_pagination(page, total_pages, total, "/"),
         page_title=page_title,
     )
@@ -338,6 +365,7 @@ def api_search(request: Request):
             "title": post["title"],
             "slug": post["slug"],
             "summary": clean_summary(post["summary"]),
+            "snippet": post.get("snippet") or clean_summary(post["summary"]),
             "published_at": post["published_at"] or post["created_at"],
             "reading_time": post["reading_time"],
             "tags": post["tags"] or "",
@@ -357,9 +385,12 @@ def archive(request: Request):
 
 @router.get("/about", response_class=HTMLResponse)
 def about(request: Request):
+    # 关于页已经有 <h1>关于</h1>，去掉正文开头重复的一级标题，避免出现两个 h1。
+    about_md = _strip_leading_h1(repo.get_setting("about_md", ""))
     return render(
         request,
         "about.html",
+        about_md=about_md,
         post_count=repo.count_published(),
         tag_count=len(repo.all_tags()),
         page_title="关于",
@@ -380,6 +411,13 @@ def feed():
         dt = parse_iso(post["published_at"]) or parse_iso(post["created_at"])
         pub_date = format_datetime(dt) if dt else ""
         link = f"{base}{_post_url(post['slug'])}"
+        categories = "".join(
+            f"<category>{xml_escape(tag)}</category>"
+            for tag in post.get("tag_list") or []
+        )
+        body_html = str(render_markdown(post["content_md"]))
+        # CDATA 内的 `]]>` 必须拆开，否则提前闭合。
+        cdata = body_html.replace("]]>", "]]]]><![CDATA[>")
         items.append(
             "<item>"
             f"<title>{xml_escape(post['title'])}</title>"
@@ -387,16 +425,20 @@ def feed():
             f'<guid isPermaLink="true">{xml_escape(link)}</guid>'
             f"<pubDate>{pub_date}</pubDate>"
             f"<description>{xml_escape(clean_summary(post['summary']))}</description>"
+            f"<content:encoded><![CDATA[{cdata}]]></content:encoded>"
+            f"{categories}"
             "</item>"
         )
 
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<rss version="2.0"><channel>'
+        '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" '
+        'xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
         f"<title>{xml_escape(site.get('site_title', '纸上'))}</title>"
         f"<link>{xml_escape(base)}</link>"
         f"<description>{xml_escape(site.get('site_description', ''))}</description>"
         "<language>zh-CN</language>"
+        f'<atom:link href="{xml_escape(base)}/feed.xml" rel="self" type="application/rss+xml"/>'
         f"<lastBuildDate>{format_datetime(datetime.now(timezone.utc))}</lastBuildDate>"
         + "".join(items)
         + "</channel></rss>"
@@ -410,6 +452,10 @@ def sitemap():
     urls: list[str] = []
     for path in ("/", "/archive", "/tags", "/about"):
         urls.append(f"<url><loc>{xml_escape(base + path)}</loc></url>")
+    for tag in repo.all_tags():
+        urls.append(
+            f"<url><loc>{xml_escape(base + '/tag/' + quote(tag['name']))}</loc></url>"
+        )
     for post in repo.list_published(500, 0):
         dt = parse_iso(post["updated_at"]) or parse_iso(post["created_at"])
         lastmod = (
@@ -435,6 +481,8 @@ def robots():
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /admin\n"
+        "Disallow: /search\n"
+        "Disallow: /api/\n"
         "\n"
         f"Sitemap: {settings.site_url_base}/sitemap.xml\n"
     )

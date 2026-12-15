@@ -1,5 +1,22 @@
 {% extends "admin/base.html" %}
 
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">导入</span>
+</nav>
+{% endblock %}
+
+{% block heading %}
+<h1 class="admin-heading__title">{{ page_title }}</h1>
+<p class="admin-heading__sub">把本地 Markdown 文件批量导入为文章，自动解析 YAML frontmatter。</p>
+{% endblock %}
+
+{% block actions %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/posts">文章列表</a>
+{% endblock %}
+
 {% block content %}
 {% set import_results = results|default(none) %}
 {% set import_summary = summary|default(none) %}
@@ -10,10 +27,12 @@
 {% set status_labels = {"created": "已创建", "updated": "已更新", "skipped": "已跳过", "error": "失败"} %}
 <section class="admin-card import-results" aria-live="polite" aria-labelledby="import-results-title">
   <div class="admin-card__head">
-    <h2 class="admin-card__title" id="import-results-title">导入结果</h2>
-    {% if result_summary %}
-    <span class="admin-card__hint">共处理 {{ result_summary.total }} 个文件</span>
-    {% endif %}
+    <div>
+      <h2 class="admin-card__title" id="import-results-title">导入结果</h2>
+      {% if result_summary %}
+      <p class="admin-card__sub">共处理 {{ result_summary.total }} 个文件</p>
+      {% endif %}
+    </div>
   </div>
 
   {% if result_summary %}
@@ -41,30 +60,24 @@
       {% if item.edit_url or item.view_url %}
       <div class="import-result__actions">
         {% if item.edit_url %}<a class="admin-btn admin-btn--ghost admin-btn--sm" href="{{ item.edit_url }}">编辑</a>{% endif %}
-        {% if item.view_url %}<a class="admin-btn admin-btn--ghost admin-btn--sm" href="{{ item.view_url }}" target="_blank" rel="noopener">查看 ↗</a>{% endif %}
+        {% if item.view_url %}<a class="admin-btn admin-btn--ghost admin-btn--sm" href="{{ item.view_url }}" target="_blank" rel="noopener">查看</a>{% endif %}
       </div>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty-state">
-    <span class="empty-state__icon" aria-hidden="true">⇪</span>
-    {% if result_summary %}没有可显示的结果。{% else %}还没有导入记录。选择 Markdown 文件并点击「开始导入」，这里会显示每个文件的处理结果。{% endif %}
-  </p>
+  <div class="empty-state empty-state--inline">
+    <span class="empty-state__art" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+        <path d="M12 3.5v11.5"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 17v2.5h15V17"/>
+      </svg>
+    </span>
+    <p class="empty-state__text">{% if result_summary %}没有可显示的结果。{% else %}选择 Markdown 文件并开始导入，结果会显示在这里。{% endif %}</p>
+  </div>
   {% endif %}
 </section>
 {% endmacro %}
-
-<div class="admin-page-head">
-  <div>
-    <h1 class="admin-page-title">{{ page_title }}</h1>
-    <p class="admin-page-sub">把本地 Markdown 文件批量导入为文章，自动解析 YAML frontmatter。</p>
-  </div>
-  <div class="admin-page-actions">
-    <a class="admin-btn admin-btn--ghost" href="/admin/posts">返回文章列表</a>
-  </div>
-</div>
 
 {% if import_error %}
 <div class="admin-alert admin-alert--err" role="alert">{{ import_error }}</div>
@@ -78,8 +91,10 @@
 
     <section class="admin-card">
       <div class="admin-card__head">
-        <h2 class="admin-card__title">选择文件</h2>
-        <span class="admin-card__hint">.md / .markdown / .txt · 单个 ≤ 5 MB · 最多 50 个</span>
+        <div>
+          <h2 class="admin-card__title">选择文件</h2>
+          <p class="admin-card__sub">.md / .markdown / .txt · 单个 ≤ 5 MB · 最多 50 个</p>
+        </div>
       </div>
       <div class="admin-card__body">
         <label class="import-drop" id="import-drop" for="import-files">
@@ -87,9 +102,9 @@
                  accept=".md,.markdown,.txt,text/markdown,text/plain"
                  aria-describedby="import-files-hint">
           <span class="import-drop__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
                  stroke-linecap="round" stroke-linejoin="round" focusable="false">
-              <path d="M12 15V4M7 9l5-5 5 5"/>
+              <path d="M12 15.5V4M7 9l5-5 5 5"/>
               <path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/>
             </svg>
           </span>
@@ -110,8 +125,10 @@
 
     <section class="admin-card">
       <div class="admin-card__head">
-        <h2 class="admin-card__title">导入选项</h2>
-        <span class="admin-card__hint">文件中已声明的设置优先</span>
+        <div>
+          <h2 class="admin-card__title">导入选项</h2>
+          <p class="admin-card__sub">文件中已声明的设置优先</p>
+        </div>
       </div>
       <div class="admin-card__body">
         <div class="form-grid">
@@ -154,10 +171,12 @@
   <aside class="import-aside" aria-label="导入说明">
     <section class="admin-card import-help">
       <div class="admin-card__head">
-        <h2 class="admin-card__title">frontmatter 说明</h2>
+        <div>
+          <h2 class="admin-card__title">frontmatter 说明</h2>
+          <p class="admin-card__sub">文件开头可选的 YAML 区块</p>
+        </div>
       </div>
       <div class="admin-card__body">
-        <p class="field__hint">文件开头可选的 YAML 区块：</p>
         <pre class="import-help__code"><code>{% raw %}---
 title: 文章标题
 date: 2022-10-18T15:33:14+08:00
@@ -179,7 +198,9 @@ status: published
 
     <section class="admin-card import-help">
       <div class="admin-card__head">
-        <h2 class="admin-card__title">导入限制</h2>
+        <div>
+          <h2 class="admin-card__title">导入限制</h2>
+        </div>
       </div>
       <div class="admin-card__body">
         <ul class="import-help__list">
@@ -192,6 +213,4 @@ status: published
     </section>
   </aside>
 </div>
-
-{% if not has_import_results %}{{ results_card(import_results, import_summary) }}{% endif %}
 {% endblock %}

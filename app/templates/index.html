@@ -6,70 +6,129 @@
 
 {% block content %}
   {% if pagination.page == 1 %}
-    <section class="home-hero">
-      <p class="home-hero-eyebrow">{{ site.site_subtitle }}</p>
-      <p class="home-hero-lede">{{ site.site_description }}</p>
-      <p class="home-hero-meta">
-        <span>{{ site.author_name }}</span>
-        <span class="meta-sep" aria-hidden="true">·</span>
-        <span>{{ pagination.total_items }} 篇文章</span>
-        <span class="meta-sep" aria-hidden="true">·</span>
-        <a href="/feed.xml">RSS 订阅</a>
+    <section class="masthead shell">
+      <p class="eyebrow">
+        <span class="eyebrow__line" aria-hidden="true"></span>{{ site.site_subtitle or "写字的角落" }}
       </p>
-    </section>
-
-    {% if featured %}
-      <article class="featured-post">
-        {% if featured.cover_url %}
-          <a class="featured-cover" href="/post/{{ featured.slug|urlencode }}">
-            <img src="{{ featured.cover_url }}" alt="">
-          </a>
+      <h1 class="masthead__title">{{ site.site_description }}</h1>
+      <ul class="masthead__meta">
+        <li>{{ site.author_name }}</li>
+        <li>{{ sidebar.post_count }} 篇文章</li>
+        <li>{{ sidebar.tag_count }} 个标签</li>
+        {% if sidebar.last_updated %}
+          <li>最近更新 {{ sidebar.last_updated|date("%Y-%m-%d") }}</li>
         {% endif %}
-        <div class="featured-body">
-          <p class="kicker">精选</p>
-          <h2 class="featured-title"><a href="/post/{{ featured.slug|urlencode }}">{{ featured.title }}</a></h2>
-          {% if featured.summary %}
-            <p class="featured-summary">{{ featured.summary|clean_summary }}</p>
-          {% endif %}
-          <p class="featured-meta">
-            <time datetime="{{ featured.published_at }}">{{ featured.published_at|date }}</time>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span>约 {{ featured.reading_time }} 分钟</span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <a class="featured-more" href="/post/{{ featured.slug|urlencode }}">阅读全文 →</a>
-          </p>
-        </div>
-      </article>
-      <p class="rule-title">最新文章</p>
-    {% endif %}
-
-    {% if posts %}
-      <div class="post-list">
-        {% for post in posts %}{{ card(post) }}{% endfor %}
-      </div>
-    {% elif not featured %}
-      <div class="empty">
-        <p class="empty-title">还没有文章</p>
-        <p>纸页留着空白，等待第一篇文字落下。</p>
-      </div>
-    {% endif %}
+        <li><a class="link-quiet" href="/feed.xml">RSS 订阅</a></li>
+      </ul>
+    </section>
   {% else %}
-    <header class="page-head">
-      <p class="kicker">第 {{ pagination.page }} 页</p>
-      <h1 class="page-title">继续阅读</h1>
+    <header class="page-head shell page-head--list">
+      <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Archive</p>
+      <h1 class="page-head__title">全部文章</h1>
+      <p class="page-head__sub">第 {{ pagination.page }} / {{ pagination.total_pages }} 页 · 共 {{ pagination.total_items }} 篇</p>
     </header>
-
-    {% if posts %}
-      <div class="post-list">
-        {% for post in posts %}{{ card(post) }}{% endfor %}
-      </div>
-    {% else %}
-      <div class="empty">
-        <p class="empty-title">还没有文章</p>
-        <p>纸页留着空白，等待第一篇文字落下。</p>
-      </div>
-    {% endif %}
   {% endif %}
 
-  {{ render(pagination) }}
+  <div class="shell home">
+    <div class="home__main">
+      {% if pagination.page == 1 and featured %}
+        <article class="feature">
+          <div class="feature__text">
+            <p class="kicker">精选</p>
+            <h2 class="feature__title"><a href="/post/{{ featured.slug|urlencode }}">{{ featured.title }}</a></h2>
+            {% if featured.summary %}
+              <p class="feature__summary">{{ featured.summary|clean_summary }}</p>
+            {% endif %}
+            <p class="feature__meta">
+              <time datetime="{{ featured.published_at }}">{{ featured.published_at|date }}</time>
+              <span class="dot" aria-hidden="true"></span>
+              <span>{{ featured.reading_time }} 分钟阅读</span>
+            </p>
+            <a class="feature__cta" href="/post/{{ featured.slug|urlencode }}">
+              阅读全文
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+            </a>
+          </div>
+          {% if featured.cover_url %}
+            <a class="feature__media" href="/post/{{ featured.slug|urlencode }}" tabindex="-1" aria-hidden="true">
+              <img src="{{ featured.cover_url }}" alt="">
+            </a>
+          {% endif %}
+        </article>
+      {% endif %}
+
+      <div class="section-head">
+        <h2 class="section-head__title">
+          {% if pagination.page == 1 %}最新文章{% else %}本页文章{% endif %}
+        </h2>
+        <span class="section-head__meta">{{ pagination.total_items }} 篇</span>
+      </div>
+
+      {% if posts %}
+        <div class="entry-list">
+          {% for post in posts %}{{ card(post) }}{% endfor %}
+        </div>
+      {% elif featured %}
+        <p class="feed-tail">目前只有这一篇，<a href="/archive">去归档看看</a>或订阅 <a href="/feed.xml">RSS</a>。</p>
+      {% elif pagination.page == 1 %}
+        <div class="empty">
+          <p class="empty__title">纸页还是空的</p>
+          <p>文章发布后会出现在这里。</p>
+        </div>
+      {% else %}
+        <div class="empty">
+          <p class="empty__title">没有更多了</p>
+          <p><a href="/">回到第一页</a></p>
+        </div>
+      {% endif %}
+
+      {{ render(pagination) }}
+    </div>
+
+    <aside class="home__side" aria-label="站点信息">
+      <section class="side-card side-card--author">
+        <span class="side-card__avatar" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+        <p class="side-card__name">{{ site.author_name }}</p>
+        {% if site.author_bio %}<p class="side-card__bio">{{ site.author_bio }}</p>{% endif %}
+        <dl class="side-stats">
+          <div><dt>文章</dt><dd>{{ sidebar.post_count }}</dd></div>
+          <div><dt>标签</dt><dd>{{ sidebar.tag_count }}</dd></div>
+          <div><dt>阅读</dt><dd>{{ sidebar.view_count }}</dd></div>
+        </dl>
+        <p class="side-card__links">
+          <a href="/about">关于</a>
+          <span aria-hidden="true">·</span>
+          <a href="/feed.xml">RSS</a>
+          {% if user %}<span aria-hidden="true">·</span><a href="/admin">后台</a>{% endif %}
+        </p>
+      </section>
+
+      {% if sidebar.tags %}
+        <section class="side-card">
+          <h2 class="side-card__title">标签</h2>
+          <ul class="chips chips--wrap">
+            {% for tag in sidebar.tags %}
+              <li><a class="chip" href="/tag/{{ tag.name|urlencode }}">{{ tag.name }}<span class="chip__count">{{ tag.count }}</span></a></li>
+            {% endfor %}
+          </ul>
+          <p class="side-card__more"><a href="/tags">全部标签 →</a></p>
+        </section>
+      {% endif %}
+
+      {% if sidebar.recent %}
+        <section class="side-card">
+          <h2 class="side-card__title">最近更新</h2>
+          <ol class="side-list">
+            {% for item in sidebar.recent %}
+              <li>
+                <a href="/post/{{ item.slug|urlencode }}">{{ item.title }}</a>
+                <time datetime="{{ item.published_at }}">{{ item.published_at|date("%m-%d") }}</time>
+              </li>
+            {% endfor %}
+          </ol>
+          <p class="side-card__more"><a href="/archive">全部归档 →</a></p>
+        </section>
+      {% endif %}
+    </aside>
+  </div>
 {% endblock %}

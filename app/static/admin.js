@@ -73,8 +73,9 @@
   /* ---------- 移动端导航折叠 ---------- */
   const navToggle = document.getElementById("admin-nav-toggle");
   const nav = document.getElementById("admin-nav");
+  const navClose = document.getElementById("admin-nav-close");
   const mobileQuery = window.matchMedia
-    ? window.matchMedia("(max-width: 960px)")
+    ? window.matchMedia("(max-width: 860px)")
     : null;
 
   const setNavOpen = (open) => {
@@ -89,6 +90,10 @@
     navToggle.addEventListener("click", () => {
       setNavOpen(!nav.classList.contains("is-open"));
     });
+
+    if (navClose) {
+      navClose.addEventListener("click", () => setNavOpen(false));
+    }
 
     // 点击导航项后收起面板
     nav.querySelectorAll("a").forEach((link) => {
@@ -258,6 +263,73 @@
     if (initial.trim()) requestPreview(initial);
   }
 
+  /* ---------- 编辑器：预览面板开关（窄屏） ---------- */
+  const previewToggle = document.getElementById("preview-toggle");
+  const previewPane = document.getElementById("preview-pane");
+  const previewClose = document.getElementById("preview-close");
+  const widePreviewQuery = window.matchMedia
+    ? window.matchMedia("(min-width: 1081px)")
+    : null;
+
+  const setPreviewOpen = (open) => {
+    if (!previewToggle || !previewPane) return;
+    const narrow = !(widePreviewQuery && widePreviewQuery.matches);
+    previewPane.classList.toggle("is-open", open);
+    document.body.classList.toggle("editor-preview-open", open && narrow);
+    previewToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    previewToggle.textContent = open ? "收起预览" : "预览";
+  };
+
+  if (previewToggle && previewPane) {
+    // 宽屏时预览常驻；窄屏默认收起，由按钮切换
+    const syncPreviewMode = () => {
+      setPreviewOpen(widePreviewQuery ? widePreviewQuery.matches : true);
+    };
+    previewToggle.addEventListener("click", () => {
+      const open = !previewPane.classList.contains("is-open");
+      setPreviewOpen(open);
+      if (open && previewClose && widePreviewQuery && !widePreviewQuery.matches) {
+        previewClose.focus();
+      }
+    });
+    if (previewClose) {
+      previewClose.addEventListener("click", () => {
+        setPreviewOpen(false);
+        previewToggle.focus();
+      });
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (!previewPane.classList.contains("is-open")) return;
+      if (widePreviewQuery && widePreviewQuery.matches) return;
+      setPreviewOpen(false);
+      previewToggle.focus();
+    });
+    if (widePreviewQuery) {
+      if (typeof widePreviewQuery.addEventListener === "function") {
+        widePreviewQuery.addEventListener("change", syncPreviewMode);
+      } else if (typeof widePreviewQuery.addListener === "function") {
+        widePreviewQuery.addListener(syncPreviewMode);
+      }
+    }
+    syncPreviewMode();
+  }
+
+  /* ---------- 编辑器：状态胶囊与未保存提示 ---------- */
+  const statusSelect = document.getElementById("post-status");
+  const statusPill = document.getElementById("editor-status");
+  const dirtyFlag = document.getElementById("editor-dirty");
+
+  if (statusSelect && statusPill) {
+    const syncStatus = () => {
+      const published = statusSelect.value === "published";
+      statusPill.textContent = published ? "已发布" : "草稿";
+      statusPill.classList.toggle("status-pill--published", published);
+      statusPill.classList.toggle("status-pill--draft", !published);
+    };
+    statusSelect.addEventListener("change", syncStatus);
+  }
+
   // Ctrl/⌘ + S 保存文章
   document.addEventListener("keydown", (event) => {
     if (!(event.metaKey || event.ctrlKey)) return;
@@ -275,7 +347,13 @@
   // 防止重复提交（表单校验不通过时不会触发 submit 事件）
   const postForm = document.getElementById("post-form");
   if (postForm) {
+    const markDirty = () => {
+      if (dirtyFlag) dirtyFlag.hidden = false;
+    };
+    postForm.addEventListener("input", markDirty);
+    postForm.addEventListener("change", markDirty);
     postForm.addEventListener("submit", () => {
+      if (dirtyFlag) dirtyFlag.hidden = true;
       const saveButton = document.getElementById("editor-save");
       if (saveButton) {
         saveButton.disabled = true;

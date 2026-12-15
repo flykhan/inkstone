@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS posts (
 CREATE INDEX IF NOT EXISTS idx_posts_status_published
     ON posts (status, published_at DESC);
 
+-- 标签索引：标签页 / 标签云走这张表，避免对 posts.tags 做 LIKE 全表扫描。
+CREATE TABLE IF NOT EXISTS post_tags (
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    tag     TEXT NOT NULL,
+    PRIMARY KEY (post_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_tags_tag ON post_tags (tag, post_id);
+
 CREATE TABLE IF NOT EXISTS comments (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -172,6 +181,41 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.execute(
             "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
         )
+
+    _backfill_post_tags(con)
+
+
+def _backfill_post_tags(con: sqlite3.Connection) -> None:
+    """把 posts.tags 回填进 post_tags（旧库升级或历史数据修复）。
+
+    只有在标签数量对不上时才重建，正常启动几乎没有开销。
+    """
+    rows = con.execute(
+        "SELECT p.id AS id, p.tags AS tags, "
+        "(SELECT COUNT(*) FROM post_tags t WHERE t.post_id = p.id) AS tag_count "
+        "FROM posts p"
+    ).fetchall()
+    stale = [
+        row
+        for row in rows
+        if int(row["tag_count"]) != len(_split_tags(row["tags"]))
+    ]
+    if not stale:
+        return
+    for row in stale:
+        con.execute("DELETE FROM post_tags WHERE post_id = ?", (row["id"],))
+        names = _split_tags(row["tags"])
+        if names:
+            con.executemany(
+                "INSERT OR IGNORE INTO post_tags(post_id, tag) VALUES(?, ?)",
+                [(int(row["id"]), name) for name in names],
+            )
+
+
+def _split_tags(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    return [tag.strip() for tag in str(raw).split(",") if tag.strip()]
 
 
 def _seed(con: sqlite3.Connection) -> None:

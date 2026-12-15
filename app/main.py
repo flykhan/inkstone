@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import auth, db, repo
@@ -31,6 +33,7 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
     "Content-Security-Policy": (
         "default-src 'self'; "
         "img-src 'self' data: https:; "
@@ -41,6 +44,30 @@ SECURITY_HEADERS = {
         "object-src 'none'"
     ),
 }
+
+# 静态资源缓存策略：
+#   带 ?v=<asset_version> 的 CSS/JS 可以永久缓存（版本号随进程启动变化）；
+#   上传目录里的图片允许浏览器缓存一天，便于替换同名文件。
+IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
+STATIC_CACHE = "public, max-age=86400"
+UPLOADS_CACHE = "public, max-age=86400"
+
+
+class CachedStaticFiles(StaticFiles):
+    """给静态文件补 Cache-Control，避免每次导航都重新协商 CSS/JS。"""
+
+    def __init__(self, *args, cache_control: str = STATIC_CACHE, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cache_control = cache_control
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            query = scope.get("query_string", b"").decode("latin-1")
+            versioned = "v=" in query
+            values = [IMMUTABLE_CACHE if versioned else self.cache_control]
+            response.headers.setdefault("Cache-Control", ", ".join(values))
+        return response
 
 
 def apply_security_headers(response) -> None:
@@ -57,6 +84,12 @@ async def lifespan(app: FastAPI):
         logger.warning(
             "当前管理员仍是默认密码 admin123，请登录后立刻在「设置」中修改。"
         )
+    if "localhost" in settings.site_url or "127.0.0.1" in settings.site_url:
+        logger.warning(
+            "SITE_URL 仍是本地地址（%s）：RSS、sitemap 与分享卡片会带上它，"
+            "对外部署前请改成真实域名。",
+            settings.site_url,
+        )
     logger.info("博客已就绪：数据库 %s", settings.db_path)
     yield
 
@@ -69,16 +102,26 @@ app = FastAPI(
     openapi_url=None,
 )
 
-app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+# 响应体压缩：HTML / CSS / JS / XML 都能省下 60%~80% 传输量。
+app.add_middleware(GZipMiddleware, minimum_size=800)
+
+app.mount(
+    "/static",
+    CachedStaticFiles(directory=str(BASE_DIR / "static")),
+    name="static",
+)
 app.mount(
     "/uploads",
-    StaticFiles(directory=str(UPLOADS_DIR), check_dir=False),
+    CachedStaticFiles(
+        directory=str(UPLOADS_DIR), check_dir=False, cache_control=UPLOADS_CACHE
+    ),
     name="uploads",
 )
 
 
 @app.middleware("http")
 async def attach_context(request: Request, call_next):
+    started_at = time.perf_counter()
     path = request.url.path
 
     # 1) 请求体大小限制：阻挡未认证的巨型表单（防内存 / worker DoS）。
@@ -135,6 +178,21 @@ async def attach_context(request: Request, call_next):
         )
         response.headers["Pragma"] = "no-cache"
         response.headers["Vary"] = "Cookie"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    elif response.status_code == 200 and not path.startswith("/api/"):
+        # 公共页面允许浏览器缓存，但每次使用前必须回源校验（静态资源另有长缓存策略）。
+        response.headers.setdefault("Cache-Control", "public, max-age=0, must-revalidate")
+
+    # 5) 访问日志：只记页面 / API 请求，带上耗时与状态码，便于排查慢查询。
+    if not path.startswith(("/static/", "/uploads/", "/healthz")):
+        elapsed_ms = (time.perf_counter() - started_at) * 1000
+        logger.info(
+            "%s %s -> %s %.1fms",
+            request.method,
+            path,
+            response.status_code,
+            elapsed_ms,
+        )
 
     return response
 

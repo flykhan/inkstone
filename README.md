@@ -3,7 +3,7 @@
 **纸上** 是一个自托管的单用户博客系统。服务端渲染、无前端构建、无 CDN 依赖，克隆下来一条 `docker compose up -d --build` 就能拥有一个干净、耐读、完全离线可运行的写作空间。
 
 - **形态**：FastAPI + Jinja2 服务端渲染的多页应用，SQLite 单文件存储
-- **风格**：文艺杂志 / 纸质手账感，衬线大标题、窄栏排版、赤陶色点缀
+- **风格**：纸／墨／朱。暖白纸底、墨色正文、朱砂点缀，衬线标题配无衬线正文
 - **交付**：多阶段 Docker 构建，非 root 运行，数据卷持久化，内置健康检查
 
 ---
@@ -16,6 +16,7 @@
 - [快速开始（Docker）](#快速开始docker)
 - [已发布镜像（Docker Hub）](#已发布镜像docker-hub)
 - [本地开发](#本地开发)
+- [设计系统](#设计系统)
 - [环境变量](#环境变量)
 - [目录结构](#目录结构)
 - [数据备份与恢复](#数据备份与恢复)
@@ -30,19 +31,21 @@
 
 - **Markdown 写作**：标准 Markdown 渲染，编辑页支持实时预览、字数统计、`Ctrl/Cmd+S` 保存
 - **草稿 / 发布**：草稿仅后台可见，发布后进入首页、归档、标签、RSS 与 sitemap
-- **首页编辑化**：站点 Hero 简介 + 精选大卡片（自动取正文首图作封面）
-- **标签与归档**：标签云（按文章数分档）、按年/月归档、按标签筛选
-- **站内搜索**：即时搜索（输入即出结果、关键词高亮、`/` 快捷键），并保留无 JS 的服务端搜索
+- **首页**：站点报头 + 精选大卡片（自动取正文首图作封面）+ 最新文章列表 + 侧栏（作者统计、热门标签、最近更新）
+- **标签与归档**：标签索引按文章数排序并画出权重条、按年/月归档、按标签翻页
+- **站内搜索**：多关键词（空白分隔、最多 6 个）按 AND 匹配，命中权重按标题 > 摘要 > 标签 > 正文排序，结果带正文上下文摘要；搜索页输入即出结果并高亮关键词，`/` 或 `⌘K` 打开命令面板；无 JS 时退回普通表单提交
 - **Markdown 导入**：后台上传多个 `.md`（支持 YAML frontmatter），可批量导入、保留原始日期与草稿状态
-- **RSS 与 sitemap**：自动生成 `/feed.xml`、`/sitemap.xml`、`/robots.txt`，便于订阅与搜索引擎收录
-- **文章阅读体验**：自动目录（桌面侧栏 / 移动端抽屉）、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
+- **RSS 与 sitemap**：`/feed.xml` 输出全文（`content:encoded`）、文章分类与 `atom:self` 自引用；`/sitemap.xml` 收录首页、归档、标签索引、每个标签页与文章；另生成 `/robots.txt`
+- **文章阅读体验**：桌面侧栏目录（≥1100px，滚动高亮当前小节）、阅读进度条、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
 - **关于页**：作者卡（头像首字、简介、文章/标签统计）+ 独立 Markdown 正文
-- **分享与 SEO**：Open Graph / Twitter Card / JSON-LD、自动分享图、RSS
+- **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；文章页取正文首图作分享图，没有就用 `/static/og-default.png`
 - **评论系统**：匿名评论，**默认需要后台审核**后才公开；内置蜜罐字段防垃圾评论
-- **后台管理**：登录、仪表盘、文章管理、评论审核、站点设置、修改密码
+- **后台管理**：登录、仪表盘、文章管理、评论审核、Markdown 导入、站点设置、修改密码；功能与路由未变，界面已同步重设计
 - **站点设置**：标题、副标题、描述、作者信息、页脚、关于页、每页文章数、评论开关
-- **深色模式**：跟随系统或手动切换，`localStorage` 持久化，无闪烁
-- **响应式**：360px–1440px 自适应，手机 / 平板 / 桌面均可阅读
+- **深色模式**：跟随系统或手动切换，`localStorage` 持久化，首屏内联脚本防闪烁
+- **响应式**：360px 起自适应，断点 700 / 960 / 1100px
+- **性能**：GZip 压缩（≥800 字节的响应）、带 `?v=` 的静态资源 `immutable` 长缓存、设置表进程内缓存（30 秒 TTL，写入即失效）、访问日志带耗时
+- **可访问性**：跳转正文链接、`:focus-visible` 焦点环、`aria-current`、`prefers-reduced-motion`、评论表单蜜罐
 - **无外部依赖**：不引用任何 CDN、在线字体、第三方 JS/CSS，可完全离线运行
 - **容器友好**：非 root（UID 10001）、`/data` 数据卷、`HEALTHCHECK`、优雅停机
 
@@ -91,6 +94,7 @@ status: published
 | 存储 | SQLite（Python 标准库 `sqlite3`） |
 | Markdown | `markdown`（Python） |
 | 前端 | 原生 HTML / CSS / JavaScript，无构建步骤 |
+| 传输 | Starlette `GZipMiddleware` + 自定义 `StaticFiles` 缓存头 |
 | 运行时 | Python 3.12（Docker）；本地 3.9+ |
 | 部署 | Docker 多阶段构建 + Docker Compose |
 
@@ -185,7 +189,23 @@ docker compose -f docker-compose.release.yml up -d
 
 ## 本地开发
 
-本地开发不依赖 Docker，只需 Python 3.9+：
+本地开发不依赖 Docker，只需 Python 3.9+。最省事的是：
+
+```bash
+make dev              # 建 .venv、装依赖、生成 .env、灌演示数据、启动热重载
+PORT=8099 make dev    # 换端口
+SEED_DEMO=0 make dev  # 不灌演示数据
+```
+
+`make dev` 调用 `scripts/dev.sh`：没虚拟环境就建，没 `.env` 就从 `.env.example` 复制，缺演示文章时补一遍（已有则跳过），最后用 `uvicorn --reload` 起在 `127.0.0.1:8000`。
+
+`.env.example` 里的 `DATA_DIR` / `DB_PATH` 是容器内路径（`/data`）。裸机上如果直接用了这份配置，启动会报写 `/data` 没有权限；把这两行改成 `./data` 和 `./data/blog.db`，或临时覆盖：
+
+```bash
+DB_PATH=./data/blog.db make dev
+```
+
+也可以手动来（下面这段显式 export 了本地路径，不受 `.env` 里的容器路径影响）：
 
 ```bash
 python3 -m venv .venv
@@ -204,6 +224,40 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 打开 <http://localhost:8000>。首次启动日志中会出现默认管理员密码的提示警告。
 
 > 本地 SQLite 文件位于 `./data/blog.db`（已被 `.gitignore` 忽略），删除它即可重置全站数据。
+> 应用启动时也会读取仓库根目录的 `.env`（不覆盖已存在的环境变量），所以 `cp .env.example .env` 后直接跑 `uvicorn` 就行，不必每次 export。
+
+### 演示数据
+
+`make dev` 会自动灌一次演示数据。想指定别的数据库或单独重灌，用演示脚本：往空库里灌 12 篇文章、10 条已审核评论、4 张封面图和一套站点设置。脚本按 slug 去重，重复执行只会输出「全部跳过」：
+
+```bash
+DB_PATH=/tmp/zb-demo/blog.db ADMIN_PASSWORD=admin12345 .venv/bin/python scripts/seed_demo.py
+
+# 用同一个数据库起服务
+DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
+  .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8099
+```
+
+演示内容在 `scripts/demo_posts.py`（文章正文与评论线程），灌数据逻辑在 `scripts/seed_demo.py`。脚本会删掉首次建库写入的 `hello-world` 示例文章，并把站点标题、副标题、作者信息、每页篇数改成演示值。
+
+---
+
+## 设计系统
+
+前台样式集中在 `app/static/style.css`，设计规范写在 [docs/DESIGN.md](docs/DESIGN.md)。改界面前先看那份文档，里面有：
+
+- 纸／墨／朱三组颜色 token 的浅色与深色取值、实测对比度
+- 字体栈、字号层级、间距、圆角、阴影、动效时长
+- 三个 `min-width` 断点（700 / 960 / 1100px）加一个 `max-width: 699px` 移动端覆盖下各组件的变化
+- 组件清单（类名、关键元素、修饰与状态类）与对应的模板文件
+- 状态类命名（`is-stuck` / `is-active` / `is-current` / `is-cursor` 等）和可访问性检查清单
+- 新增页面时的复用步骤与模板骨架
+
+约定三条：
+
+1. 颜色、字体、圆角、断点只从 `:root` 的 token 取值，新增颜色时浅色与深色一起加。
+2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN。
+3. 后台 `/admin` 先加载 `style.css` 再加载 `admin.css`，沿用同一套 token；后台的功能和路由没有变化，只是界面跟着重做。
 
 ---
 
@@ -256,6 +310,8 @@ docker compose up -d
 ```text
 myblog/
 ├── SPEC.md                  # 接口契约与实现规范（开发文档）
+├── docs/
+│   └── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
 ├── requirements.txt         # Python 依赖
 ├── app/                     # 应用源码
 │   ├── main.py              # FastAPI 入口（app.main:app）
@@ -265,14 +321,20 @@ myblog/
 │   ├── repo.py              # 数据访问层
 │   ├── utils.py             # 通用工具
 │   ├── markdown_render.py   # Markdown 渲染
+│   ├── templating.py        # Jinja2 环境、过滤器与渲染辅助
+│   ├── frontmatter.py       # Markdown frontmatter 解析（导入用）
 │   ├── routes_public.py     # 前台路由
 │   ├── routes_admin.py      # 后台路由
 │   ├── templates/           # Jinja2 模板
-│   └── static/              # CSS / JS / favicon（无外部依赖）
+│   └── static/              # CSS / JS / favicon / 分享图（无外部依赖）
 ├── docker/
 │   └── entrypoint.sh        # 容器入口：修正 /data 权限后降权 exec
 ├── scripts/
-│   └── smoke_test.sh        # 端到端冒烟测试（bash + curl）
+│   ├── dev.sh               # make dev 的入口：venv + .env + 演示数据 + 热重载
+│   ├── smoke_test.sh        # 端到端冒烟测试（bash + curl，会写入数据）
+│   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
+│   ├── seed_demo.py         # 灌演示数据
+│   └── demo_posts.py        # 演示文章与评论内容
 ├── Dockerfile               # 多阶段构建
 ├── docker-compose.yml       # 一键部署
 ├── .dockerignore
@@ -421,6 +483,7 @@ TRUST_PROXY=true
 ```bash
 make help      # 查看所有目标
 make init      # 从 .env.example 生成 .env
+make dev       # 本地开发：venv + 演示数据 + 热重载（不需要 Docker）
 make build     # 构建镜像
 make up        # 后台启动（首次自动构建）
 make down      # 停止并移除容器（保留数据卷）
@@ -429,6 +492,8 @@ make logs      # 跟踪日志
 make ps        # 查看状态
 make shell     # 进入容器 shell
 make smoke     # 执行冒烟测试
+make verify    # 全站巡检（只读）
+make test      # smoke 的别名
 make clean     # 停止并删除容器、数据卷与镜像（危险：删除所有数据）
 ```
 
@@ -473,6 +538,25 @@ BASE_URL=http://localhost:8080 ADMIN_USER=admin ADMIN_PASS=你的密码 ./script
 docker compose up -d --build
 make smoke
 ```
+
+### 全站巡检（只读）
+
+`scripts/verify_site.py` 用 Python 标准库检查一个正在运行的实例，不写数据：
+
+```bash
+make verify                                   # 默认检查 http://localhost:8080
+make verify BASE_URL=http://127.0.0.1:8099
+
+.venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099
+
+# 机器可读输出（JSON 走 stdout，人类可读输出走 stderr）
+.venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099 --json > report.json
+
+# 带登录 Cookie 时顺带检查 /admin 页面
+.venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099 --cookie "blog_session=..."
+```
+
+检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`）。有失败项时退出码为 `1`。
 
 ---
 

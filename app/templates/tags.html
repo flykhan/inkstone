@@ -4,27 +4,35 @@
 {% block meta_description %}「{{ site.site_title }}」的全部文章标签，按文章数量排列。{% endblock %}
 
 {% block content %}
-  <header class="page-head">
-    <p class="kicker">标签索引</p>
-    <h1 class="page-title">全部标签</h1>
-    {% if tags %}
-      <p class="page-sub">按文章数量排列，点击标签查看相关文章。</p>
-    {% endif %}
-  </header>
+  <div class="shell page-shell">
+    <header class="page-head">
+      <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Tags</p>
+      <h1 class="page-head__title">全部标签</h1>
+      <p class="page-head__sub">
+        {% if tags %}共 {{ tags|length }} 个标签，按文章数量排列。{% endif %}
+      </p>
+    </header>
 
-  {% if tags %}
-    <div class="tag-cloud">
-      {% for tag in tags %}
-        <a class="tag-cloud-item{% if tag.count >= 5 %} tag-cloud-item--lg{% elif tag.count >= 3 %} tag-cloud-item--md{% else %} tag-cloud-item--sm{% endif %}" href="/tag/{{ tag.name|urlencode }}">
-          <span class="tag-name">{{ tag.name }}</span>
-          <span class="tag-count" aria-label="{{ tag.count }} 篇文章">{{ tag.count }}</span>
-        </a>
-      {% endfor %}
-    </div>
-  {% else %}
-    <div class="empty">
-      <p class="empty-title">还没有标签</p>
-      <p><a href="/">回到首页</a></p>
-    </div>
-  {% endif %}
+    {% if tags %}
+      {% set max_count = tags[0].count %}
+      <ul class="tag-index">
+        {% for tag in tags %}
+          <li class="tag-index__row">
+            <a class="tag-index__link" href="/tag/{{ tag.name|urlencode }}">
+              <span class="tag-index__name">#{{ tag.name }}</span>
+              <span class="tag-index__bar" aria-hidden="true">
+                <span class="tag-index__bar-fill" style="--w: {{ (tag.count / max_count * 100)|round(1) }}%"></span>
+              </span>
+              <span class="tag-index__count">{{ tag.count }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty">
+        <p class="empty__title">还没有标签</p>
+        <p><a href="/">回到首页</a></p>
+      </div>
+    {% endif %}
+  </div>
 {% endblock %}

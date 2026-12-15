@@ -12,6 +12,35 @@ DEFAULT_DB_PATH = "./data/blog.db"
 DEFAULT_SITE_URL = "http://localhost:8080"
 
 
+def load_dotenv(path: str = ".env") -> None:
+    """本地开发用：启动时读取仓库根目录的 .env（不覆盖已存在的环境变量）。
+
+    容器里由 docker compose 的 env_file 负责，这里只是让 `make dev` 也能读到同一份配置。
+    支持 KEY=VALUE、# 注释、成对的引号；不处理变量展开。
+    """
+    env_path = Path(path)
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#") or "=" not in text:
+            continue
+        key, _, value = text.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+load_dotenv()
+
+
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
     if raw is None or not raw.strip():

@@ -4,27 +4,36 @@
 {% block meta_description %}{{ site.author_bio or site.site_description }}{% endblock %}
 
 {% block content %}
-  <header class="page-head">
-    <p class="kicker">关于</p>
-    <h1 class="page-title">关于「{{ site.site_title }}」</h1>
-  </header>
+  <div class="shell page-shell">
+    <header class="page-head">
+      <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>About</p>
+      <h1 class="page-head__title">关于</h1>
+    </header>
 
-  <section class="about-profile" aria-label="作者信息">
-    <span class="about-avatar" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
-    <div class="about-profile-body">
-      <p class="about-name">{{ site.author_name }}</p>
-      <p class="about-bio">{{ site.author_bio }}</p>
-      <p class="about-stats">
-        <span>{{ post_count }} 篇文章</span> · <span>{{ tag_count }} 个标签</span> · <a href="/feed.xml">RSS</a>
-      </p>
+   <div class="about-page">
+
+    <section class="about" aria-label="作者信息">
+      <div class="about__profile">
+        <span class="avatar avatar--xl" aria-hidden="true">{{ site.author_name[0] if site.author_name else "纸" }}</span>
+        <div>
+          <p class="about__name">{{ site.author_name }}</p>
+          <p class="about__bio">{{ site.author_bio or site.site_description }}</p>
+        </div>
+      </div>
+      <dl class="about__stats">
+        <div><dt>文章</dt><dd>{{ post_count }}</dd></div>
+        <div><dt>标签</dt><dd>{{ tag_count }}</dd></div>
+        <div><dt>订阅</dt><dd><a href="/feed.xml">RSS</a></dd></div>
+      </dl>
+    </section>
+
+    <div class="prose about__body">
+      {% if about_md %}
+        {{ about_md|md }}
+      {% else %}
+        <p>这里还没有写下关于页的内容。</p>
+      {% endif %}
     </div>
-  </section>
-
-  <section class="about-body prose" aria-label="关于本站">
-    {% if site.about_md %}
-      {{ site.about_md|md }}
-    {% else %}
-      <p>这里还没有写下关于页的内容。</p>
-    {% endif %}
-  </section>
+   </div>
+  </div>
 {% endblock %}

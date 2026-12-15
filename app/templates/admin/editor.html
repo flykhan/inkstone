@@ -1,19 +1,37 @@
 {% extends "admin/base.html" %}
 
-{% block content %}
-<div class="admin-page-head">
-  <div>
-    <h1 class="admin-page-title">{% if post %}编辑文章{% else %}写文章{% endif %}</h1>
-    <p class="admin-page-sub">{% if post %}正在编辑「{{ post.title }}」{% else %}记录新的想法，写完可以存为草稿或直接发布。{% endif %}</p>
-  </div>
-  <div class="admin-page-actions">
-    {% if post and post.status == 'published' %}
-    <a class="admin-btn admin-btn--ghost" href="/post/{{ post.slug }}" target="_blank" rel="noopener">查看文章 ↗</a>
-    {% endif %}
-    <a class="admin-btn admin-btn--ghost" href="/admin/posts">返回列表</a>
-  </div>
-</div>
+{% block crumbs %}
+<nav class="admin-crumbs" aria-label="面包屑">
+  <a href="/admin">后台</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <a href="/admin/posts">文章</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  <span aria-current="page">{% if post %}编辑{% else %}新建{% endif %}</span>
+</nav>
+{% endblock %}
 
+{% block heading %}
+<h1 class="admin-heading__title">{% if post %}编辑文章{% else %}写文章{% endif %}</h1>
+<p class="admin-heading__sub">{% if post %}正在编辑「{{ post.title }}」{% else %}记录新的想法，先存草稿，想好了再发布。{% endif %}</p>
+{% endblock %}
+
+{% block actions %}
+<span class="editor-state" id="editor-state">
+  <span class="status-pill status-pill--{% if post and post.status == 'published' %}published{% else %}draft{% endif %}" id="editor-status">
+    {% if post and post.status == 'published' %}已发布{% elif post %}草稿{% else %}新文章{% endif %}
+  </span>
+  <span class="editor-dirty" id="editor-dirty" hidden>未保存</span>
+</span>
+{% if post and post.status == 'published' %}
+<a class="admin-btn admin-btn--ghost admin-btn--sm editor-view-link" href="/post/{{ post.slug }}" target="_blank" rel="noopener">查看</a>
+{% endif %}
+<button type="button" class="admin-btn admin-btn--ghost admin-btn--sm editor-preview-toggle"
+        id="preview-toggle" aria-controls="preview-pane" aria-expanded="false">预览</button>
+<a class="admin-btn admin-btn--ghost admin-btn--sm editor-cancel" href="/admin/posts">取消</a>
+<button type="submit" class="admin-btn admin-btn--sm" id="editor-save" form="post-form">保存文章</button>
+{% endblock %}
+
+{% block content %}
 {% if error %}
 <div class="admin-alert admin-alert--err" role="alert">{{ error }}</div>
 {% endif %}
@@ -22,22 +40,35 @@
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <input type="hidden" name="id" value="{% if post %}{{ post.id }}{% endif %}">
 
-  <div class="editor-layout">
-    <div class="editor-fields">
+  <div class="editor-workspace">
+    <div class="editor-canvas">
+      <section class="admin-card editor-title-card">
+        <label class="field__label" for="post-title">标题</label>
+        <input class="input input--headline" id="post-title" name="title" type="text" required
+               maxlength="200" autocomplete="off" placeholder="给文章起一个标题"
+               value="{% if post %}{{ post.title }}{% endif %}">
+      </section>
+
+      <section class="admin-card editor-body-card">
+        <div class="admin-card__head">
+          <h2 class="admin-card__title">正文 <span class="admin-card__meta">Markdown</span></h2>
+          <span class="editor-wordcount" data-word-count>0 字</span>
+        </div>
+        <div class="editor-body-card__body">
+          <label class="sr-only" for="content-md">Markdown 正文</label>
+          <textarea class="input input--mono editor-textarea" id="content-md" name="content_md" rows="20"
+                    spellcheck="false" placeholder="# 标题&#10;&#10;从这里开始写作……">{{ post.content_md if post else '' }}</textarea>
+          <p class="editor-keys"><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> 保存 · <kbd>Tab</kbd> 缩进</p>
+        </div>
+      </section>
+
       <section class="admin-card">
         <div class="admin-card__head">
-          <h2 class="admin-card__title">基本信息</h2>
-          <span class="admin-card__hint">标题与元信息</span>
+          <h2 class="admin-card__title">发布设置</h2>
+          <p class="admin-card__sub">影响文章地址与展示</p>
         </div>
         <div class="admin-card__body">
           <div class="form-grid">
-            <div class="field field--full">
-              <label class="field__label" for="post-title">标题</label>
-              <input class="input input--title" id="post-title" name="title" type="text" required
-                     maxlength="200" autocomplete="off" placeholder="给文章起个标题"
-                     value="{% if post %}{{ post.title }}{% endif %}">
-            </div>
-
             <div class="field">
               <label class="field__label" for="post-slug">Slug（URL 路径）</label>
               <input class="input" id="post-slug" name="slug" type="text" maxlength="120"
@@ -60,7 +91,7 @@
               <input class="input" id="post-tags" name="tags" type="text" maxlength="200"
                      autocomplete="off" placeholder="用逗号分隔，例如：技术,FastAPI,随笔"
                      value="{% if post %}{{ post.tags }}{% endif %}">
-              <p class="field__hint">用英文或中文逗号分隔，保存时会自动去重。</p>
+              <p class="field__hint">用英文或中文逗号分隔，保存时自动去重。</p>
             </div>
 
             <div class="field field--full">
@@ -72,54 +103,43 @@
           </div>
         </div>
       </section>
-
-      <section class="admin-card editor-content-card">
-        <div class="admin-card__head">
-          <h2 class="admin-card__title">正文</h2>
-          <span class="field__hint field__hint--inline" data-word-count>0 字</span>
-        </div>
-        <div class="admin-card__body">
-          <div class="field field--full">
-            <label class="field__label" for="content-md">Markdown</label>
-            <textarea class="input input--mono editor-textarea" id="content-md" name="content_md" rows="20"
-                      spellcheck="false" placeholder="# 标题&#10;&#10;从这里开始写作……">{{ post.content_md if post else '' }}</textarea>
-            <p class="field__hint">支持常用 Markdown 语法；<kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> 快速保存。</p>
-          </div>
-        </div>
-      </section>
     </div>
 
-    <aside class="editor-preview" aria-label="文章实时预览">
-      <section class="admin-card editor-preview__card">
-        <div class="admin-card__head editor-preview__head">
+    <aside class="editor-aside" id="preview-pane" aria-label="文章实时预览">
+      <section class="admin-card editor-preview-card">
+        <div class="admin-card__head">
           <h2 class="admin-card__title">预览</h2>
-          <span class="editor-preview__state" id="preview-state">实时更新</span>
+          <span class="editor-preview-head">
+            <span class="editor-preview-state" id="preview-state">实时更新</span>
+            <button type="button" class="admin-icon-btn editor-preview-close" id="preview-close"
+                    aria-label="关闭预览">
+              <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6L6 18"/>
+              </svg>
+            </button>
+          </span>
         </div>
         <div class="editor-preview__error" id="preview-error" role="alert" hidden></div>
         <div class="editor-preview__body preview-prose" id="preview">
           {% if post and post.content_md %}{{ post.content_md|md }}{% else %}<p class="editor-preview__empty">开始输入 Markdown，这里会实时渲染预览。</p>{% endif %}
         </div>
       </section>
+      <noscript>
+        <p class="editor-noscript">未启用 JavaScript：预览不可用，保存不受影响。</p>
+      </noscript>
     </aside>
   </div>
 </form>
 
-<div class="editor-actionbar">
-  <div class="editor-actionbar__info">
-    <span data-word-count>0 字</span>
-    <span class="editor-actionbar__sep" aria-hidden="true">·</span>
-    <span>{% if post and post.status == 'published' %}已发布{% elif post %}草稿{% else %}新文章{% endif %}</span>
-  </div>
-  <div class="editor-actionbar__actions">
-    {% if post %}
-    <form class="inline-form" action="/admin/posts/{{ post.id }}/delete" method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <button type="submit" class="admin-btn admin-btn--danger admin-btn--sm"
-              data-confirm="确定删除文章「{{ post.title }}」？删除后不可恢复，文章下的评论也会一并删除。">删除文章</button>
-    </form>
-    {% endif %}
-    <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/posts">取消</a>
-    <button type="submit" class="admin-btn" id="editor-save" form="post-form">保存文章</button>
-  </div>
+<div class="editor-foot">
+  <p class="editor-foot__hint">正文支持常用 Markdown；摘要留空会自动生成。</p>
+  {% if post %}
+  <form class="inline-form" action="/admin/posts/{{ post.id }}/delete" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button type="submit" class="admin-btn admin-btn--danger admin-btn--sm"
+            data-confirm="确定删除文章「{{ post.title }}」？删除后不可恢复，文章下的评论也会一并删除。">删除文章</button>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}
