@@ -26,7 +26,9 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
-## [Unreleased]
+## [2.8.0] - 2026-12-16
+
+一波来自线上审计的修复：打印、无障碍、SEO 与 HTTP 语义。审计报告里 36 条（1 条 P0、18 条 P1）主要落在这一版。
 
 ### Changed
 
@@ -39,6 +41,24 @@
 - 标题层级归一化：文章正文里用 `#` 写小节的时代结束了。渲染层现在把正文 h1 降级成 h2、把 h5/h6 压到 h4、并逐级收敛掉跳级（h2 后直接写 h4 这类），保证一页只有一个 `<h1>`（模板的文章标题）。此前 `da-pei-nginx-cloudflare-…` 一篇有 5 个 `<h1>`，该页目录直接空掉；`virtualbox-…` 从 h1 跳到 h5，屏幕阅读器和 axe 的 `heading-order` 都会报。
 - 目录收到 h2–h4：`app/static/app.js` 的目录选择器与 `toc` 扩展的 `toc_depth` 一起放到 h4，标题缩进按 `.toc__item--h2/h3/h4` 分级。此前 h4 小节既没有目录条目也没有锚点，全站漏了 39 个 h4。
 - 嵌套锚点扁平化：`md_in_html` 原样放行内联 HTML，`[<a>X</a>](同 URL)` 这类写法会产出 `<a href="…"><a href="…">X</a></a>`，外层锚点变成 0 宽、可聚焦、内容为空的链接，标题可访问名重复成「X X」。渲染后统一拆掉外层 `<a>` 标签、保留外层文字和内层链接，属性里带 `>` 也不会误判。
+
+- 打印有了独立的配色空间：`@media print` 里把 14 个正文 token 与 11 个代码高亮 token 整组重钉到 `var(--print-*)`，并且连 `[data-theme="dark"]` 一起覆盖——此前后台在深色主题下打印，正文是 `#ece6da` 印白纸，对比度 1.24:1，等于打出一张白卷。现在两个主题印出来是同一套墨色（正文 21:1、行内代码 9.73:1、代码语言角标 11.49:1）。
+- 打印时隐藏的「返回顶部」按钮彻底退出可达树：`.to-top` 加 `visibility:hidden`（参与过渡，淡出动画不受影响），`app.js` 里同步把 `tabIndex` 切成 `-1`。此前它 `opacity:0` 但仍可 Tab 聚焦，axe 每页报 `aria-hidden-focus`。
+- 只有真正横向溢出的代码块才挂 `role="region"` + `tabindex="0"` + `aria-label="代码块，可横向滚动"`，窗口 resize 后重算。此前长 `pre` 不能键盘滚动（axe `scrollable-region-focusable`），而给所有 pre 加 tabindex 又会让短的也进 Tab 序列。
+- 命令面板的无障碍结构：结果列表的 `role="listbox"` 只在实际有结果时才挂、空态连 `role` 一起撤；`li` 改 `role="presentation"`（纯排版包裹层）；关闭（含 Esc）统一在 `dialog` 的 `close` 事件里收尾——清 `is-open`、摘列表语义、把焦点还给触发按钮。此前 axe 报 `aria-required-children` / `aria-required-parent` / `listitem`，Esc 关闭后焦点还会掉到 body。
+- 页头 `.brand` 与后台 `.admin-brand` 去掉写死的 `aria-label`，名字改由可见文字提供：可见文字随断点变（窄屏隐藏副标题），写死标签必然与之不符，axe 每页报 `label-content-name-mismatch`。
+- 代码语言角标的 `opacity:0.9` 换成 `color:var(--muted)`：浅色 4.00:1、深色 4.29:1 都没到 4.5:1，`check_tokens.py` 里补了 `--muted` 对 `--code-bg` 的断言防止再被调淡。
+- `scripts/check_tokens.py` 从 34 对扩到 47 对：新增打印配色 11 对，并断言 14 个正文 token、11 个语法 token 在 `@media print` 里都重钉到了 `var(--print-*)`（漏一个就失败，删掉 `--accent` 的映射实测会 `exit=1`）。
+
+### Fixed
+
+- 不存在的标签页返回 404：`/tag/<不存在>` 与 `/tag/<不存在>/feed.xml` 此前都返回 200 的空页面/空订阅源——订阅器会把零条目当合法源，读者端显示「无更新」。现在两者都走 404 handler，canonical 也不再指向站点根。
+- 每页的 `<meta name="description">` 不再共用站点描述：新增 `meta_description(text, length=155)` 统一洗文本与限长，meta/og/twitter 三处同源，文案里的数字从库里取（归档「共 14 篇」、标签页「共 10 个标签」）。`/page/N`、`/archive`、`/tags`、`/about`、`/search`、标签页、404 现在各有各的描述。
+- 非文章页的 `og:title` 不再恒为站名：`base.html` 的 `og_title` 改为可覆盖 block，默认取页面标题。
+- canonical 与 `og:url` 做百分号编码：`/tag/技术` 不再输出裸中文，也不出现 `%25` 二次编码，两个入口（编码/未编码路径）得到同一个值。
+- 全站支持 `HEAD`：新增纯 ASGI 的 `HeadAsGetMiddleware`（照 GET 派发、丢掉响应体、`Content-Length` 与 GET 保持一致），此前所有 `@router.get` 对 HEAD 返回 405，链接检查器和监控探针都会误判。
+- 尾斜杠 307 不再跳回 `http://`：`Dockerfile`、`docker-compose.yml`、`deploy/inkstone.service`、`packaging/inkstone.service` 统一加上 `--proxy-headers` 与 `--forwarded-allow-ips`（容器用 `*`，systemd 用 `127.0.0.1`）。顺带说明：`TRUST_PROXY` 管不到 scheme，两个开关要一起开。
+- `/search` 补 `X-Robots-Tag: noindex, follow`：`robots.txt` 里的 `Disallow` 只防抓取、防不住已经收录的页面被展示。
 
 ## [2.7.0] - 2026-12-16
 

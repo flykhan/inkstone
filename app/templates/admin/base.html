@@ -39,7 +39,9 @@
 
     <aside class="admin-sidebar" id="admin-nav" aria-label="后台侧边栏">
       <div class="admin-sidebar__top">
-        <a class="admin-brand" href="/admin" aria-label="{{ site_name }} · 管理后台首页">
+        {#- 不写 aria-label：可见文字是「站点名 + 管理后台」，写死标签会和它对不上
+            （axe label-content-name-mismatch），名字交给可见文字。 -#}
+        <a class="admin-brand" href="/admin">
           <span class="admin-brand__mark" aria-hidden="true">纸</span>
           <span class="admin-brand__text">
             <span class="admin-brand__name">{{ site_name }}</span>

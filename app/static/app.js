@@ -856,7 +856,12 @@
         });
     };
 
+    // 原生 <dialog> 的 Esc 走浏览器自己的关闭路径，不经过 closeCmdk：
+    // 焦点、is-open、列表语义都留不下来，所以统一在 close 事件里收尾。
+    var cmdkReturnFocus = null;
+
     var openCmdk = function (prefill) {
+      cmdkReturnFocus = document.activeElement;
       if (typeof cmdk.showModal === "function" && !cmdk.open) {
         cmdk.showModal();
       }
@@ -879,6 +884,15 @@
       }
       cmdk.classList.remove("is-open");
     };
+
+    cmdk.addEventListener("close", function () {
+      cmdk.classList.remove("is-open");
+      cmdkSetListRole(false);
+      if (cmdkReturnFocus && typeof cmdkReturnFocus.focus === "function") {
+        cmdkReturnFocus.focus();
+      }
+      cmdkReturnFocus = null;
+    });
 
     if (cmdkOpenButton) {
       cmdkOpenButton.addEventListener("click", function () {
