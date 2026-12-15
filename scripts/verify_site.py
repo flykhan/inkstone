@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""「纸上」博客全站巡检脚本（零第三方依赖，仅用标准库）。
+"""「砚边」博客全站巡检脚本（零第三方依赖，仅用标准库）。
 
 设计目标：在本地验收设计改版——页面能否打开、HTML 结构是否合规、
 SEO/元信息是否齐全、RSS 与 sitemap 是否合法、HTTP 缓存与安全头是否到位。
@@ -47,7 +47,7 @@ MAX_LINK_CHECKS = 80
 # 站内资源允许的状态码（3xx 未跟随、405 用于只支持 GET 的资源）。
 ALLOWED_LINK_STATUS = (200, 301, 302, 304, 405)
 
-USER_AGENT = "zhishang-verify-site/1.0 (+stdlib urllib)"
+USER_AGENT = "inkstone-verify-site/1.0 (+stdlib urllib)"
 
 SECTION_REACH = "1. 页面可达性"
 SECTION_HTML = "2. HTML 结构"
@@ -1177,7 +1177,7 @@ def verify_markdown(ctx: Context) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="verify_site.py",
-        description="「纸上」博客全站巡检：可达性、HTML 结构、SEO、RSS/Sitemap、HTTP 头、Markdown/数学渲染。",
+        description="「砚边」博客全站巡检：可达性、HTML 结构、SEO、RSS/Sitemap、HTTP 头、Markdown/数学渲染。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例：\n"

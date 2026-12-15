@@ -1,4 +1,4 @@
-# 「纸上」博客 — Caddy 反向代理示例（自动申请证书）
+# 「砚边」博客 — Caddy 反向代理示例（自动申请证书）
 #
 # 用法：
 #   1. 把 blog.example.com 换成自己的域名，admin@example.com 换成自己的邮箱；
@@ -38,7 +38,7 @@ blog.example.com {
 	# app/static 打在镜像里，要直出得先把它和 uploads 拷到宿主机；
 	# 直出会绕过应用设的 Cache-Control（带 ?v= 的 immutable 长缓存就没了），一般不必开。
 	# handle /uploads/* {
-	# 	root * /srv/zhishang
+	# 	root * /srv/inkstone
 	# 	file_server
 	# 	header Cache-Control "public, max-age=86400"
 	# }

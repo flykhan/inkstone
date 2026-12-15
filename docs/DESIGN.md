@@ -1,4 +1,4 @@
-# 「纸上」前台设计系统
+# 「砚边」前台设计系统
 
 本文是前台界面（`app/templates/*.html` + `app/static/style.css` + `app/static/app.js`）的维护规范。
 所有 token 名称、类名、断点、状态类都取自当前代码，改样式前先在这里确认归属。

@@ -1,4 +1,4 @@
-# 「纸上」博客系统 — Makefile
+# 「砚边」博客系统 — Makefile
 #
 # 常用命令：
 #   make dev      本地开发（venv + 演示数据 + 热重载）
@@ -16,7 +16,7 @@ SHELL := /bin/sh
 
 COMPOSE ?= docker compose
 SERVICE ?= blog
-IMAGE   ?= zhishang-blog:latest
+IMAGE   ?= inkstone:latest
 BASE_URL ?= http://localhost:8080
 
 # 打包相关：版本号默认取 git describe（去掉 v 前缀），架构默认取本机
@@ -56,7 +56,7 @@ CHECK_ARCH = so=$$(ls $(DIST)/current/vendor/pydantic_core/_pydantic_core*.so 2>
 
 help: ## 显示帮助
 	@printf '%s\n' \
-	  '「纸上」博客系统' \
+	  '「砚边」博客系统' \
 	  '' \
 	  '用法: make <目标>' \
 	  '' \
@@ -73,7 +73,7 @@ help: ## 显示帮助
 	  '  md       Markdown/数学渲染断言（scripts/check_markdown.py）' \
 	  '  test     smoke 的别名' \
 	  '  shell    进入运行中的容器 shell' \
-	  '  dist     打便携包 dist/zhishang-blog-<version>.tar.gz（含 vendor，CPython 3.12）' \
+	  '  dist     打便携包 dist/inkstone-<version>.tar.gz（含 vendor，CPython 3.12）' \
 	  '  dist-deb 打 .deb（依赖本机 nfpm：PKG_VERSION/ARCH 已自动注入）' \
 	  '  dist-rpm 打 .rpm（同上）' \
 	  '  clean    停止并删除容器、网络、数据卷与镜像（危险：会删除所有数据）' \

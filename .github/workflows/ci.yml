@@ -1,4 +1,4 @@
-# 「纸上」博客系统 — 持续集成
+# 「砚边」博客系统 — 持续集成
 #
 # 触发：push 到 main、pull_request 到 main、手动 workflow_dispatch。
 #

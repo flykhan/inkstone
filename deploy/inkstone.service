@@ -1,17 +1,17 @@
 [Unit]
-# 「纸上」博客 — 裸机 systemd 单元示例
+# 「砚边」博客 — 裸机 systemd 单元示例
 #
 # 用法：
-#   sudo cp deploy/zhishang.service /etc/systemd/system/
+#   sudo cp deploy/inkstone.service /etc/systemd/system/
 #   sudo systemctl daemon-reload
-#   sudo systemctl enable --now zhishang
+#   sudo systemctl enable --now inkstone
 #
 # 路径约定（按自己的实际位置改）：
-#   代码与虚拟环境  /opt/zhishang-blog（.venv 在本目录下）
-#   环境变量        /etc/zhishang-blog.env（600 root:root，systemd 以 root 读入后再降权）
+#   代码与虚拟环境  /opt/inkstone（.venv 在本目录下）
+#   环境变量        /etc/inkstone.env（600 root:root，systemd 以 root 读入后再降权）
 #   数据目录        /data（DB_PATH=/data/blog.db，uploads 与 .secret_key 同目录）
-Description=zhishang blog (uvicorn)
-Documentation=file:/opt/zhishang-blog/DEPLOYMENT.md
+Description=inkstone blog (uvicorn)
+Documentation=file:/opt/inkstone/DEPLOYMENT.md
 After=network-online.target
 Wants=network-online.target
 
@@ -19,11 +19,11 @@ Wants=network-online.target
 Type=exec
 User=blog
 Group=blog
-WorkingDirectory=/opt/zhishang-blog
-EnvironmentFile=/etc/zhishang-blog.env
+WorkingDirectory=/opt/inkstone
+EnvironmentFile=/etc/inkstone.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/zhishang-blog/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+ExecStart=/opt/inkstone/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Restart=always
 RestartSec=3

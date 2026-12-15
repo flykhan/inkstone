@@ -1,4 +1,4 @@
--- 「纸上」博客系统 · SQLite 结构导出
+-- 「砚边」博客系统 · SQLite 结构导出
 -- 用法：sqlite3 data/blog.db < docs/schema.sql
 -- 说明：应用启动时会自动建表（app/db.py 的 SCHEMA），本文件仅为阅读与手工初始化参考。
 

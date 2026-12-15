@@ -95,7 +95,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="纸上",
+    title="砚边",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,

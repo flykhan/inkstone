@@ -1,6 +1,6 @@
 # 数据库说明（SQLite）
 
-纸上只用 SQLite 一个文件，没有 ORM、没有迁移框架。本文说明表结构、写入路径、备份与常见操作。
+砚边只用 SQLite 一个文件，没有 ORM、没有迁移框架。本文说明表结构、写入路径、备份与常见操作。
 完整 DDL 见 [`schema.sql`](./schema.sql)，源码在 [`app/db.py`](../app/db.py)。
 
 ---

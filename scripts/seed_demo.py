@@ -24,18 +24,18 @@ from demo_posts import COMMENT_THREADS, POSTS  # noqa: E402
 
 # 站点设置：设计验收用的站点标题、副标题与作者信息。
 SITE_SETTINGS: dict[str, str] = {
-    "site_title": "纸上",
+    "site_title": "砚边",
     "site_subtitle": "写字的地方",
     "site_description": "记录读过的书、写过的代码，和一些没地方放的生活碎片。",
     "author_name": "flykhan",
     "author_bio": "白天写代码，晚上写字。偶尔跑步，读得比写得多。",
-    "footer_text": "© {year} 纸上 · 慢一点写，慢慢看",
+    "footer_text": "© {year} 砚边 · 慢一点写，慢慢看",
     "posts_per_page": "6",
     "allow_comments": "1",
     "about_md": (
         "# 关于\n"
         "\n"
-        "你好，我是 flykhan，这个站叫「纸上」。\n"
+        "你好，我是 flykhan，这个站叫「砚边」。\n"
         "\n"
         "## 这里放什么\n"
         "\n"

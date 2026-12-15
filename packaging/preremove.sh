@@ -13,6 +13,6 @@ case "${1:-}" in
 esac
 
 # 服务没在跑时 systemctl stop 会返回非零，别让它中断卸载
-systemctl stop zhishang-blog.service >/dev/null 2>&1 || true
+systemctl stop inkstone.service >/dev/null 2>&1 || true
 
 exit 0

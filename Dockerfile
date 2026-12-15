@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# 「纸上」博客系统 — 多阶段构建
+# 「砚边」博客系统 — 多阶段构建
 #   builder: 只负责安装 Python 依赖，安装到 /install 前缀
 #   runtime: python:3.12-slim，仅拷贝安装产物与 app/，无编译工具残留
 #
-# 构建: docker build -t zhishang-blog .
-# 运行: docker run -d -p 8080:8000 -v blog-data:/data --name blog zhishang-blog
+# 构建: docker build -t inkstone .
+# 运行: docker run -d -p 8080:8000 -v blog-data:/data --name blog inkstone
 
 # ---------- Stage 1: builder ----------
 FROM python:3.12-slim AS builder
@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # ---------- Stage 2: runtime ----------
 FROM python:3.12-slim AS runtime
 
-LABEL org.opencontainers.image.title="纸上博客" \
+LABEL org.opencontainers.image.title="砚边博客" \
       org.opencontainers.image.description="自托管单用户 Markdown 博客系统" \
       org.opencontainers.image.licenses="MIT"
 

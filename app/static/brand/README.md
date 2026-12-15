@@ -50,7 +50,7 @@ OG 图不是手绘位图，而是 `og-source.html` 排好版后由 headless chro
 
 ## 自查清单
 
-- `favicon.svg`：`<title>纸上</title>` + `role="img"`，无外部引用，16px 可辨。
+- `favicon.svg`：`<title>砚边</title>` + `role="img"`，无外部引用，16px 可辨。
 - `apple-touch-icon.png`：180×180、RGB 无 alpha、四角满色（圆角交给 iOS）。
 - `og-default.png`：正好 1200×630，< 300 KB；600px 缩略下主标题仍清楚。
 - 三个文件 HTTP 200，`Content-Type` 分别为 `image/svg+xml` / `image/png`。

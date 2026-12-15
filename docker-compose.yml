@@ -1,4 +1,4 @@
-# 「纸上」博客系统 — Docker Compose 部署配置
+# 「砚边」博客系统 — Docker Compose 部署配置
 #
 # 使用：
 #   cp .env.example .env      # 按需修改（可选，不做也能直接启动）
@@ -14,8 +14,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: zhishang-blog:latest
-    container_name: zhishang-blog
+    image: inkstone:latest
+    container_name: inkstone
     # 服务名 blog，容器内固定监听 8000；默认只绑定本机，公网访问走反向代理
     ports:
       - "127.0.0.1:${BLOG_PORT:-8080}:8000"

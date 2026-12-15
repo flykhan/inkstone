@@ -1,11 +1,11 @@
-# 「纸上」博客系统 — 接口契约与实现规范 (SPEC)
+# 「砚边」博客系统 — 接口契约与实现规范 (SPEC)
 
 > **契约文件。改动接口、表结构或设计 token 前，先与维护者确认，并同步更新本文件。**
 > 本文件描述当前实现的契约。2026 年设计改造带来的数据、接口与运行时变更集中在 §14；前台视觉规范见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 1. 项目概述
 
-一个自托管单用户博客系统，项目名 **「纸上」**，位于 `/root/dsh_workspace/myblog`。
+一个自托管单用户博客系统，项目名 **「砚边」**，位于 `/root/dsh_workspace/myblog`。
 
 - **形态**：服务端渲染的多页应用（无需 Node 构建、无 CDN 依赖、可完全离线运行）
 - **技术栈**：Python 3.12 (Docker) / 3.9+ (本地) + FastAPI + Jinja2 + SQLite（标准库 sqlite3）
@@ -333,7 +333,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 ## 9. 后台模板必备结构
 
-- `admin/base.html`：`<html data-theme>`、`/static/style.css` + `/static/admin.css`、自己的防闪烁内联脚本、顶栏（品牌「纸上」+ 导航：仪表盘/文章/写文章/评论（带待审数量徽标）/设置 + 主题切换 `#admin-theme-toggle` + 退出登录 POST 表单带 `csrf_token`）、`{% block content %}`、`/static/admin.js`。
+- `admin/base.html`：`<html data-theme>`、`/static/style.css` + `/static/admin.css`、自己的防闪烁内联脚本、顶栏（品牌「砚边」+ 导航：仪表盘/文章/写文章/评论（带待审数量徽标）/设置 + 主题切换 `#admin-theme-toggle` + 退出登录 POST 表单带 `csrf_token`）、`{% block content %}`、`/static/admin.js`。
 - `login.html`：独立居中登录卡片（不继承 base，自带 HTML 骨架，引用 style.css + admin.css），用户名/密码/`csrf_token`，显示 `error`，返回首页链接。
 - `dashboard.html`：4–5 张统计卡片（文章/草稿/浏览/待审评论）、最近文章表格（标题/状态/时间/操作：编辑、查看、发布切换、删除）、最近评论列表（通过/删除按钮）。
 - `posts.html`：状态筛选 tabs（全部/已发布/草稿，带计数）、表格（标题/状态/浏览/更新时间/操作）、分页、新建按钮。

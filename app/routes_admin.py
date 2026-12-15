@@ -455,10 +455,10 @@ async def save_settings(request: Request):
     per_page = max(1, min(50, per_page))
 
     values = {
-        "site_title": _field(form, "site_title", 80) or "纸上",
+        "site_title": _field(form, "site_title", 80) or "砚边",
         "site_subtitle": _field(form, "site_subtitle", 120),
         "site_description": _field(form, "site_description", 300),
-        "author_name": _field(form, "author_name", 80) or "纸上",
+        "author_name": _field(form, "author_name", 80) or "砚边",
         "author_bio": _field(form, "author_bio", 300),
         "footer_text": _field(form, "footer_text", 200),
         "site_repo_url": _field(form, "site_repo_url", 200),
@@ -1128,7 +1128,7 @@ def _export_post_markdown(post: dict) -> str:
 def _export_readme(posts: list[dict], generated_at: str) -> str:
     published = sum(1 for post in posts if post.get("status") == "published")
     return (
-        "纸上 · 文章导出包\n"
+        "砚边 · 文章导出包\n"
         "=================\n\n"
         f"生成时间：{generated_at}\n"
         f"导出文章：{len(posts)} 篇（其中已发布 {published} 篇，草稿 "
@@ -1200,7 +1200,7 @@ async def export_markdown(request: Request):
             archive.writestr(filename, _export_post_markdown(post))
     buffer.seek(0)
 
-    filename = f"zhishang-posts-{now.strftime('%Y%m%d')}.zip"
+    filename = f"inkstone-posts-{now.strftime('%Y%m%d')}.zip"
     headers = {
         "Content-Disposition": f'attachment; filename="{filename}"',
         "Cache-Control": "no-store",
@@ -1231,7 +1231,7 @@ async def backup_database(request: Request):
     if not source_file.is_file():
         raise HTTPException(status_code=404)
 
-    handle, temp_name = tempfile.mkstemp(prefix="zhishang-backup-", suffix=".db")
+    handle, temp_name = tempfile.mkstemp(prefix="inkstone-backup-", suffix=".db")
     os.close(handle)
     temp_path = Path(temp_name)
     try:
@@ -1258,7 +1258,7 @@ async def backup_database(request: Request):
         raise
 
     stamp = datetime.now(settings.timezone).strftime("%Y%m%d-%H%M%S")
-    filename = f"zhishang-backup-{stamp}.db"
+    filename = f"inkstone-backup-{stamp}.db"
     headers = {
         "Content-Disposition": f'attachment; filename="{filename}"',
         "Cache-Control": "no-store",

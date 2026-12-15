@@ -75,12 +75,12 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 DEFAULT_SETTINGS = {
-    "site_title": "纸上",
+    "site_title": "砚边",
     "site_subtitle": "写字的地方",
     "site_description": "一个安静的角落，记录阅读、代码与生活。",
-    "author_name": "纸上",
+    "author_name": "砚边",
     "author_bio": "写字的人。",
-    "footer_text": "© {year} 纸上 · 用 FastAPI 与 SQLite 手工打造",
+    "footer_text": "© {year} 砚边 · 用 FastAPI 与 SQLite 手工打造",
     "about_md": (
         "# 关于\n\n"
         "这里是一个安静的角落，用来存放一些值得留下来的文字。\n\n"
@@ -90,7 +90,7 @@ DEFAULT_SETTINGS = {
         "- 评论先进入待审队列，由站长决定是否公开\n\n"
         "> 保持好奇，保持记录。\n"
     ),
-    "site_repo_url": "https://github.com/flykhan/zhishang-blog",
+    "site_repo_url": "https://github.com/flykhan/inkstone",
     "posts_per_page": "8",
     "allow_comments": "1" if settings.allow_comments else "0",
 }
@@ -98,7 +98,7 @@ DEFAULT_SETTINGS = {
 WELCOME_MD = """\
 # 你好，世界
 
-欢迎来到 **纸上**——一个用 FastAPI + SQLite 手工搭起来的安静博客。
+欢迎来到 **砚边**——一个用 FastAPI + SQLite 手工搭起来的安静博客。
 
 ## 你能在这里做什么
 
@@ -122,11 +122,11 @@ def hello(name: str) -> str:
 2. 在「设置」里改掉站点标题、副标题和页脚
 3. 写第一篇文章，然后把这篇示例删掉
 
-— 纸上
+— 砚边
 """
 
 WELCOME_SUMMARY = (
-    "欢迎来到纸上——一个用 FastAPI + SQLite 手工搭起来的安静博客。"
+    "欢迎来到砚边——一个用 FastAPI + SQLite 手工搭起来的安静博客。"
     "这里是一个起点，也是一份写作与排版能力的示例。"
 )
 

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""构建「纸上」博客的可分发便携包（tar.gz）。
+"""构建「砚边」博客的可分发便携包（tar.gz）。
 
 产出（都在 --out 目录下）：
-    zhishang-blog-<version>/                    解包后的目录树（deb/rpm 打包直接引用这一份）
-    zhishang-blog-<version>.tar.gz              便携包，顶层目录就是 zhishang-blog-<version>/
-    zhishang-blog-<version>.tar.gz.sha256       校验和（sha256sum 格式）
-    current -> zhishang-blog-<version>          软链，packaging/nfpm.yaml 按它取文件
+    inkstone-<version>/                    解包后的目录树（deb/rpm 打包直接引用这一份）
+    inkstone-<version>.tar.gz              便携包，顶层目录就是 inkstone-<version>/
+    inkstone-<version>.tar.gz.sha256       校验和（sha256sum 格式）
+    current -> inkstone-<version>          软链，packaging/nfpm.yaml 按它取文件
 
-目录树布局（deb/rpm 里 /opt/zhishang-blog 用的也是这一份）：
+目录树布局（deb/rpm 里 /opt/inkstone 用的也是这一份）：
     app/                   应用代码（不含 __pycache__、*.pyc）
     vendor/                pip install --target 装出来的依赖
-    bin/zhishang           启动脚本（#!/bin/sh，按自身位置推导目录）
+    bin/inkstone           启动脚本（#!/bin/sh，按自身位置推导目录）
     VERSION
     BUILD_INFO             构建时的 python / 架构 / 时间，排障用
     README.md  LICENSE
-    deploy/zhishang.service  样例 systemd unit
+    deploy/inkstone.service  样例 systemd unit
 
 只依赖标准库，下载依赖交给 pip（用当前解释器 sys.executable -m pip），
 但 wheel 是按固定目标环境挑的：CPython 3.12 + manylinux_2_17_<arch>。
@@ -74,9 +74,9 @@ COPY_IGNORE = shutil.ignore_patterns(
     "data",
 )
 
-# bin/zhishang —— 便携包与 /opt/zhishang-blog 共用的入口。
+# bin/inkstone —— 便携包与 /opt/inkstone 共用的入口。
 # 关键点：
-#   1. ${0} 可能是 /usr/bin/zhishang 这样的软链（deb/rpm 就是这么放的），所以先解软链；
+#   1. ${0} 可能是 /usr/bin/inkstone 这样的软链（deb/rpm 就是这么放的），所以先解软链；
 #   2. 只按自身位置推导 ROOT，不依赖当前工作目录，也不依赖是否被 cd 过；
 #   3. PYTHONPATH 同时包含 vendor/ 与 ROOT，这样 `app` 包与第三方依赖都能 import；
 #   4. 默认参数在前、用户参数在后：后面重复的 --host/--port 会覆盖默认值；
@@ -85,13 +85,13 @@ COPY_IGNORE = shutil.ignore_patterns(
 # @@REQUIRED_PY@@ 与 @@REQUIRED_PY_TUPLE@@ 由 build_dist.py 按 TARGET_PYTHON 替换。
 LAUNCHER_TEMPLATE = """#!/bin/sh
 #
-# 「纸上」博客启动脚本（由 scripts/build_dist.py 生成，请勿手改）
+# 「砚边」博客启动脚本（由 scripts/build_dist.py 生成，请勿手改）
 #
 # 用法：
-#   ./bin/zhishang                       # 默认 127.0.0.1:8000
-#   ./bin/zhishang --port 8121           # 覆盖端口
-#   HOST=0.0.0.0 PORT=8080 ./bin/zhishang
-#   PYTHON=/usr/bin/python3.12 ./bin/zhishang   # 指定解释器
+#   ./bin/inkstone                       # 默认 127.0.0.1:8000
+#   ./bin/inkstone --port 8121           # 覆盖端口
+#   HOST=0.0.0.0 PORT=8080 ./bin/inkstone
+#   PYTHON=/usr/bin/python3.12 ./bin/inkstone   # 指定解释器
 #
 # 说明：依赖已经在同级 vendor/ 里，不需要 pip install、不需要 venv。
 # 本包内的编译扩展按 CPython @@REQUIRED_PY@@ 构建，换小版本会 import 失败；
@@ -99,7 +99,7 @@ LAUNCHER_TEMPLATE = """#!/bin/sh
 
 set -eu
 
-# 解析自身路径（跟随软链，兼容 /usr/bin/zhishang -> /opt/zhishang-blog/bin/zhishang）
+# 解析自身路径（跟随软链，兼容 /usr/bin/inkstone -> /opt/inkstone/bin/inkstone）
 self=$0
 while [ -L "$self" ]; do
     dir=$(cd -P "$(dirname "$self")" && pwd)
@@ -117,13 +117,13 @@ if [ "${ZHISHANG_SKIP_PYTHON_CHECK:-0}" != "1" ] && \\
    ! "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == @@REQUIRED_PY_TUPLE@@ else 1)' 2>/dev/null; then
     current=$("$PYTHON" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo "无法执行")
     cat >&2 <<EOF
-zhishang: 需要 Python @@REQUIRED_PY@@，当前解释器 $PYTHON 是 $current。
+inkstone: 需要 Python @@REQUIRED_PY@@，当前解释器 $PYTHON 是 $current。
 本包 vendor/ 里的依赖（pydantic_core / markupsafe / yaml）是按 CPython @@REQUIRED_PY@@ 编译的，
 换小版本解释器会在 import 时失败，所以先在这里停下。
 
 可选方案：
-  1. 装一个 python@@REQUIRED_PY@@ 再启动：PYTHON=/usr/bin/python@@REQUIRED_PY@@ ./bin/zhishang
-  2. 用 Docker 镜像：docker run -d -p 8080:8000 -v zhishang-data:/data ghcr.io/flykhan/zhishang-blog:latest
+  1. 装一个 python@@REQUIRED_PY@@ 再启动：PYTHON=/usr/bin/python@@REQUIRED_PY@@ ./bin/inkstone
+  2. 用 Docker 镜像：docker run -d -p 8080:8000 -v inkstone-data:/data ghcr.io/flykhan/inkstone:latest
   3. 从源码用 venv 部署（任意 Python 3.11.5+ 都可以）
 EOF
     exit 1
@@ -279,7 +279,7 @@ def write_build_info(
     dist_infos = sorted(p.name for p in vendor_dir.glob("*.dist-info"))
     binaries = sorted(p.relative_to(vendor_dir).as_posix() for p in vendor_dir.rglob("*.so"))
     lines = [
-        "# 「纸上」博客安装包构建信息（由 scripts/build_dist.py 生成）",
+        "# 「砚边」博客安装包构建信息（由 scripts/build_dist.py 生成）",
         "",
         f"版本: {version}",
         f"构建时间: {time.strftime('%Y-%m-%dT%H:%M:%S%z')}",
@@ -311,10 +311,10 @@ def copy_app_tree(target: Path) -> int:
 
 
 def write_launcher(staging: Path, required_python: str) -> None:
-    """生成 bin/zhishang 并给可执行位。"""
+    """生成 bin/inkstone 并给可执行位。"""
     bin_dir = staging / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    launcher = bin_dir / "zhishang"
+    launcher = bin_dir / "inkstone"
     launcher.write_text(launcher_text(required_python), encoding="utf-8")
     launcher.chmod(0o755)
 
@@ -322,22 +322,22 @@ def write_launcher(staging: Path, required_python: str) -> None:
 def write_sample_unit(staging: Path) -> str:
     """放一份样例 systemd unit 到 deploy/。
 
-    优先用 packaging/zhishang-blog.service（deb/rpm 装的就是它，路径是 /opt/zhishang-blog），
+    优先用 packaging/inkstone.service（deb/rpm 装的就是它，路径是 /opt/inkstone），
     仓库里没有就用 deploy/ 下原有的裸机示例。返回实际用的来源文件名，便于汇报。
     """
     deploy_dir = staging / "deploy"
     deploy_dir.mkdir(parents=True, exist_ok=True)
-    packaged = REPO_ROOT / "packaging" / "zhishang-blog.service"
-    legacy = REPO_ROOT / "deploy" / "zhishang.service"
+    packaged = REPO_ROOT / "packaging" / "inkstone.service"
+    legacy = REPO_ROOT / "deploy" / "inkstone.service"
     source = packaged if packaged.is_file() else legacy
     if not source.is_file():
         return "（缺失）"
-    shutil.copy2(source, deploy_dir / "zhishang.service")
+    shutil.copy2(source, deploy_dir / "inkstone.service")
     return source.relative_to(REPO_ROOT).as_posix()
 
 
 def make_tarball(staging: Path, out_dir: Path, version: str) -> Path:
-    """把 staging 打成 tar.gz，顶层目录为 zhishang-blog-<version>。
+    """把 staging 打成 tar.gz，顶层目录为 inkstone-<version>。
 
     统一把 uid/gid 归零、顺序排序，让同一份源码在两次构建里产出尽量一致的内容
     （mtime 保留源文件时间；想完全可复现可设 SOURCE_DATE_EPOCH）。
@@ -389,11 +389,11 @@ def dir_size(path: Path) -> int:
 
 
 def update_current_link(out_dir: Path, staging: Path) -> Path:
-    """维护 <out>/current -> zhishang-blog-<version> 的相对软链。
+    """维护 <out>/current -> inkstone-<version> 的相对软链。
 
     为什么需要它：nfpm 只对顶层字段（arch/version）做环境变量展开，
     contents[*].src 里的 ${PKG_VERSION} 是死字符串；改用通配
-    dist/zhishang-blog-* 的话，dist/ 里留下多个版本树就会把旧文件一起打进包，
+    dist/inkstone-* 的话，dist/ 里留下多个版本树就会把旧文件一起打进包，
     单文件条目还得改写 dst。固定名字的软链两个问题都解决：路径稳定，且永远
     只指向刚打出来的这份树。
     """
@@ -406,7 +406,7 @@ def update_current_link(out_dir: Path, staging: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="构建「纸上」博客便携包（tar.gz + 解包目录树，供 deb/rpm 复用）",
+        description="构建「砚边」博客便携包（tar.gz + 解包目录树，供 deb/rpm 复用）",
         epilog="示例：.venv/bin/python scripts/build_dist.py --version 9.9.9 --out /tmp/dist-test",
     )
     parser.add_argument(
@@ -462,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
 
     raw_version = args.version if args.version is not None else git_version()
     version = clean_version(raw_version)
-    staging_name = f"zhishang-blog-{version}"
+    staging_name = f"inkstone-{version}"
 
     out_dir = Path(args.out).expanduser()
     if not out_dir.is_absolute():
@@ -484,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     # 但旧树混在里面容易让人误以为包里是旧的
     stale = sorted(
         p.name
-        for p in out_dir.glob("zhishang-blog-*")
+        for p in out_dir.glob("inkstone-*")
         if p.is_dir() and p.name != staging_name
     )
     if stale:
@@ -546,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
     # 4. 启动脚本与样例 unit
     write_launcher(staging, args.target_python)
     unit_source = write_sample_unit(staging)
-    log(f"生成 bin/zhishang，样例 unit 取自 {unit_source}")
+    log(f"生成 bin/inkstone，样例 unit 取自 {unit_source}")
 
     # 5. 打包
     log("生成 tar.gz（gzip -9）")
@@ -585,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"耗时          {elapsed:.1f}s", flush=True)
     print("-" * 68, flush=True)
     print("解包后启动：", flush=True)
-    print(f"  tar -xzf {archive.name} && cd {staging_name} && ./bin/zhishang --port 8000", flush=True)
+    print(f"  tar -xzf {archive.name} && cd {staging_name} && ./bin/inkstone --port 8000", flush=True)
     print(f"校验完整性：sha256sum -c {checksum_file.name}", flush=True)
     print(f"构建信息：{staging_name}/BUILD_INFO", flush=True)
     print("=" * 68, flush=True)

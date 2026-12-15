@@ -1,0 +1,51 @@
+# 「砚边」博客 — systemd 单元（deb / rpm 安装后的默认单元）
+#
+# 路径约定：
+#   代码与依赖            /opt/inkstone（app/ + vendor/ + bin/inkstone）
+#   入口脚本              /usr/bin/inkstone（软链到 /opt/inkstone/bin/inkstone）
+#   环境变量              /etc/inkstone.env（root:root 0600，systemd 以 root 读入后再降权）
+#   数据目录              /var/lib/inkstone（DB、uploads、.secret_key、初始密码文件）
+#
+# 手工安装便携包时也可以直接用这份：
+#   sudo tar -xzf inkstone-<version>.tar.gz -C /opt/
+#   sudo cp /opt/inkstone/deploy/inkstone.service /etc/systemd/system/inkstone.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now inkstone
+[Unit]
+Description=inkstone blog (uvicorn)
+Documentation=https://github.com/flykhan/inkstone
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=inkstone
+Group=inkstone
+WorkingDirectory=/opt/inkstone
+# 缺省值放在 Environment 里，/etc/inkstone.env 里的同名变量会覆盖它们
+Environment=DB_PATH=/var/lib/inkstone/blog.db
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# 前导减号：文件不存在时 systemd 不算启动失败
+EnvironmentFile=-/etc/inkstone.env
+ExecStart=/usr/bin/inkstone --host 127.0.0.1 --port 8000
+
+Restart=on-failure
+RestartSec=3
+# uvicorn 收到 SIGTERM 会等在途请求结束；超时再 SIGKILL
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# 加固：除数据目录外整个文件系统只读
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+ReadWritePaths=/var/lib/inkstone
+
+[Install]
+WantedBy=multi-user.target

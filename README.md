@@ -1,6 +1,6 @@
-# 「纸上」— 自托管 Markdown 博客系统
+# 「砚边」— 自托管 Markdown 博客系统
 
-**纸上** 是一个自托管的单用户博客系统。服务端渲染、无前端构建、无 CDN 依赖，克隆下来一条 `docker compose up -d --build` 就能拥有一个干净、耐读、完全离线可运行的写作空间。
+**砚边** 是一个自托管的单用户博客系统。服务端渲染、无前端构建、无 CDN 依赖，克隆下来一条 `docker compose up -d --build` 就能拥有一个干净、耐读、完全离线可运行的写作空间。
 
 - **形态**：FastAPI + Jinja2 服务端渲染的多页应用，SQLite 单文件存储
 - **风格**：纸／墨／朱。暖白纸底、墨色正文、朱砂点缀，衬线标题配无衬线正文
@@ -184,7 +184,7 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 
 ## 已发布镜像（Docker Hub）
 
-镜像：`flykhan/zhishang-blog`（linux/amd64），manifest digest：
+镜像：`flykhan/inkstone`（linux/amd64），manifest digest：
 
 ```
 sha256:c57c695ed489b06f90f11d8f9af741dc4393331b9749781342536b5ed634fc77
@@ -199,7 +199,7 @@ sha256:c57c695ed489b06f90f11d8f9af741dc4393331b9749781342536b5ed634fc77
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/zhishang-blog:1.1.1
+docker pull flykhan/inkstone:1.1.1
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
@@ -211,19 +211,19 @@ docker compose -f docker-compose.release.yml up -d
 
 ## 部署
 
-完整步骤在 [DEPLOYMENT.md](DEPLOYMENT.md)：环境变量逐项说明、Caddy / Nginx 反向代理、数据备份与恢复、升级、运维检查、常见问题。反向代理与 systemd 示例文件在 [deploy/](deploy/)（`Caddyfile`、`nginx.conf`、`zhishang.service`）。
+完整步骤在 [DEPLOYMENT.md](DEPLOYMENT.md)：环境变量逐项说明、Caddy / Nginx 反向代理、数据备份与恢复、升级、运维检查、常见问题。反向代理与 systemd 示例文件在 [deploy/](deploy/)（`Caddyfile`、`nginx.conf`、`inkstone.service`）。
 
 三条路径，挑一条：
 
 | 路径 | 命令 |
 |---|---|
 | 从源码构建 | `cp .env.example .env` → 改 `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
-| 用已发布镜像 | `docker run -d --name zhishang-blog -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/zhishang-blog:1.1.1` |
-| 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/zhishang.service](deploy/zhishang.service) |
+| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:1.1.1` |
+| 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/inkstone.service](deploy/inkstone.service) |
 
 不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
 
-也可以直接用发版产物：Release 里的 `.deb` / `.rpm` 与便携 `tar.gz`，或者 `ghcr.io/flykhan/zhishang-blog` 上的多架构镜像（`linux/amd64`、`linux/arm64`）。安装、升级、卸载的完整步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+也可以直接用发版产物：Release 里的 `.deb` / `.rpm` 与便携 `tar.gz`，或者 `ghcr.io/flykhan/inkstone` 上的多架构镜像（`linux/amd64`、`linux/arm64`）。安装、升级、卸载的完整步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
 
 ---
 
@@ -351,7 +351,7 @@ docker compose up -d
 myblog/
 ├── SPEC.md                  # 接口契约与实现规范（开发文档）
 ├── DEPLOYMENT.md            # 部署指南（三种方式、环境变量、反代、备份、排错）
-├── deploy/                  # Caddyfile / nginx.conf / zhishang.service 示例
+├── deploy/                  # Caddyfile / nginx.conf / inkstone.service 示例
 ├── docs/
 │   ├── DATABASE.md          # 数据库说明（表结构、索引、备份恢复、常用 SQL）
 │   ├── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）

@@ -28,7 +28,7 @@ TAG_FEED_LIMIT = 200
 
 JSON_FEED_VERSION = "https://jsonfeed.org/version/1.1"
 DEFAULT_LANGUAGE = "zh-CN"
-DEFAULT_TITLE = "纸上"
+DEFAULT_TITLE = "砚边"
 
 # 站点图标：base.html 里用同一组文件，feed 与 manifest 里也指它们。
 ICON_PATH = "/static/apple-touch-icon.png"

@@ -1,6 +1,6 @@
 # 部署指南
 
-「纸上」是 FastAPI + SQLite 的单用户博客。一个进程跑 uvicorn，一个可写的 `/data` 目录放数据库与图片，外面套一层反向代理或者先直接访问 8080。
+「砚边」是 FastAPI + SQLite 的单用户博客。一个进程跑 uvicorn，一个可写的 `/data` 目录放数据库与图片，外面套一层反向代理或者先直接访问 8080。
 
 三种部署方式各有一份可直接复制的命令：
 
@@ -16,11 +16,11 @@
 
 | 产物 | 安装 | 数据位置 |
 |---|---|---|
-| `.deb` / `.rpm` | `sudo apt install ./zhishang-blog_<version>_amd64.deb`，或 `sudo dnf install ./zhishang-blog-<version>-1.x86_64.rpm`（ARM 机器换成 `_arm64.deb` / `.aarch64.rpm`），然后 `sudo systemctl enable --now zhishang-blog`；目标机的 `python3` 必须是 3.12 | `/var/lib/zhishang-blog` |
-| 便携 `tar.gz` | 解到 `/opt/zhishang-blog`，建系统用户 `zhishang`，装包内 `deploy/zhishang.service` | `/var/lib/zhishang-blog` |
-| Docker 镜像 | `docker pull ghcr.io/flykhan/zhishang-blog:<version>`（`linux/amd64` + `linux/arm64`；Docker Hub 的 `flykhan/zhishang-blog` 仍是 `amd64` 单架构） | 卷 `/data` |
+| `.deb` / `.rpm` | `sudo apt install ./inkstone_<version>_amd64.deb`，或 `sudo dnf install ./inkstone-<version>-1.x86_64.rpm`（ARM 机器换成 `_arm64.deb` / `.aarch64.rpm`），然后 `sudo systemctl enable --now inkstone`；目标机的 `python3` 必须是 3.12 | `/var/lib/inkstone` |
+| 便携 `tar.gz` | 解到 `/opt/inkstone`，建系统用户 `inkstone`，装包内 `deploy/inkstone.service` | `/var/lib/inkstone` |
+| Docker 镜像 | `docker pull ghcr.io/flykhan/inkstone:<version>`（`linux/amd64` + `linux/arm64`；Docker Hub 的 `flykhan/inkstone` 仍是 `amd64` 单架构） | 卷 `/data` |
 
-装包方式的程序在 `/opt/zhishang-blog`、配置在 `/etc/zhishang-blog.env`、默认监听 `127.0.0.1:8000`，下文第 5 节的反向代理示例把上游换成本机 `8000` 即可。
+装包方式的程序在 `/opt/inkstone`、配置在 `/etc/inkstone.env`、默认监听 `127.0.0.1:8000`，下文第 5 节的反向代理示例把上游换成本机 `8000` 即可。
 
 本文所有示例里的占位符，照下表替换：
 
@@ -56,8 +56,8 @@
 ## 1. 方式一：Docker Compose 从源码构建
 
 ```bash
-git clone <仓库地址> zhishang-blog
-cd zhishang-blog
+git clone <仓库地址> inkstone
+cd inkstone
 
 cp .env.example .env
 ```
@@ -98,13 +98,13 @@ docker compose exec blog cat /data/initial_admin_password.txt
 
 ## 2. 方式二：`docker run` 用已发布镜像
 
-镜像在 Docker Hub：`flykhan/zhishang-blog`，当前标签 `1.1.1`（另有 `latest`、`1.1`、`1.0.0`）。
+镜像在 Docker Hub：`flykhan/inkstone`，当前标签 `1.1.1`（另有 `latest`、`1.1`、`1.0.0`）。
 
 ```bash
 docker volume create blog-data
 
 docker run -d \
-  --name zhishang-blog \
+  --name inkstone \
   --restart unless-stopped \
   -p 127.0.0.1:8080:8000 \
   -v blog-data:/data \
@@ -114,38 +114,38 @@ docker run -d \
   -e ADMIN_PASSWORD='请替换为强密码' \
   -e COOKIE_SECURE=true \
   -e TRUST_PROXY=true \
-  flykhan/zhishang-blog:1.1.1
+  flykhan/inkstone:1.1.1
 
 curl -s http://127.0.0.1:8080/healthz
-docker logs zhishang-blog | grep 初始密码   # 没给 ADMIN_PASSWORD 时看这里
+docker logs inkstone | grep 初始密码   # 没给 ADMIN_PASSWORD 时看这里
 ```
 
 想把数据放在宿主机的普通目录（备份、rsync 更方便），把 `-v blog-data:/data` 换成绑定挂载：
 
 ```bash
-sudo mkdir -p /srv/zhishang/data
-sudo chown 10001:10001 /srv/zhishang/data      # 容器内以 uid 10001 运行
+sudo mkdir -p /srv/inkstone/data
+sudo chown 10001:10001 /srv/inkstone/data      # 容器内以 uid 10001 运行
 
-docker run -d --name zhishang-blog --restart unless-stopped \
+docker run -d --name inkstone --restart unless-stopped \
   -p 127.0.0.1:8080:8000 \
-  -v /srv/zhishang/data:/data \
+  -v /srv/inkstone/data:/data \
   -e SITE_URL=https://blog.example.com \
   -e ADMIN_PASSWORD='请替换为强密码' \
-  flykhan/zhishang-blog:1.1.1
+  flykhan/inkstone:1.1.1
 ```
 
 Fedora / RHEL / CentOS 上绑定挂载要带 SELinux 标签（见第 9 节 Q3），把上面那行换成：
 
 ```text
--v /srv/zhishang/data:/data:z
+-v /srv/inkstone/data:/data:z
 ```
 
 常用操作：
 
 ```bash
-docker restart zhishang-blog
-docker logs -f --tail=200 zhishang-blog
-docker stop zhishang-blog && docker rm zhishang-blog   # 数据在卷里，不丢
+docker restart inkstone
+docker logs -f --tail=200 inkstone
+docker stop inkstone && docker rm inkstone   # 数据在卷里，不丢
 ```
 
 镜像不含站点数据与密钥，首次启动自动建库。升级时把镜像标签换成新版本，重跑同一条 `docker run`（先 `docker rm -f` 旧容器，卷不动）。
@@ -154,24 +154,24 @@ docker stop zhishang-blog && docker rm zhishang-blog   # 数据在卷里，不�
 
 ## 3. 方式三：裸机 venv + systemd
 
-下面假设：应用装在 `/opt/zhishang-blog`，专用系统用户 `blog`，数据在 `/data`，只监听 `127.0.0.1:8000`。
+下面假设：应用装在 `/opt/inkstone`，专用系统用户 `blog`，数据在 `/data`，只监听 `127.0.0.1:8000`。
 
 ```bash
 # 1) 用户与目录
-sudo useradd --system --home-dir /opt/zhishang-blog --shell /usr/sbin/nologin blog
+sudo useradd --system --home-dir /opt/inkstone --shell /usr/sbin/nologin blog
 sudo install -d -o blog -g blog -m 750 /data
-sudo install -d -o blog -g blog -m 755 /opt/zhishang-blog
+sudo install -d -o blog -g blog -m 755 /opt/inkstone
 
 # 2) 代码与虚拟环境
-sudo -u blog git clone <仓库地址> /opt/zhishang-blog
-sudo -u blog python3 -m venv /opt/zhishang-blog/.venv
-sudo -u blog /opt/zhishang-blog/.venv/bin/pip install -r /opt/zhishang-blog/requirements.txt
+sudo -u blog git clone <仓库地址> /opt/inkstone
+sudo -u blog python3 -m venv /opt/inkstone/.venv
+sudo -u blog /opt/inkstone/.venv/bin/pip install -r /opt/inkstone/requirements.txt
 ```
 
 环境变量单独放一个文件，systemd 以 root 读入后再降权到 `blog`：
 
 ```bash
-sudo tee /etc/zhishang-blog.env >/dev/null <<'EOF'
+sudo tee /etc/inkstone.env >/dev/null <<'EOF'
 DATA_DIR=/data
 DB_PATH=/data/blog.db
 SITE_URL=https://blog.example.com
@@ -181,31 +181,31 @@ ADMIN_USERNAME=admin
 COOKIE_SECURE=true
 TRUST_PROXY=true
 EOF
-sudo chown root:blog /etc/zhishang-blog.env
-sudo chmod 640 /etc/zhishang-blog.env
+sudo chown root:blog /etc/inkstone.env
+sudo chmod 640 /etc/inkstone.env
 ```
 
 `DB_PATH` 必须写绝对路径。默认值 `./data/blog.db` 会落在代码目录里，而下面的单元文件把代码目录设成只读，启动会直接失败。
 
-仓库根目录如果留着 `.env`（本地开发带过来的那种），应用启动时会读它，但不会覆盖已经存在的环境变量，所以 `/etc/zhishang-blog.env` 里的值优先。
+仓库根目录如果留着 `.env`（本地开发带过来的那种），应用启动时会读它，但不会覆盖已经存在的环境变量，所以 `/etc/inkstone.env` 里的值优先。
 
 装单元文件并启动：
 
 ```bash
-sudo cp /opt/zhishang-blog/deploy/zhishang.service /etc/systemd/system/
+sudo cp /opt/inkstone/deploy/inkstone.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now zhishang
-systemctl status zhishang --no-pager
+sudo systemctl enable --now inkstone
+systemctl status inkstone --no-pager
 curl -s http://127.0.0.1:8000/healthz
 ```
 
-看日志用 `journalctl -u zhishang -f`，单元文件里的加固项在 `deploy/zhishang.service` 注释里逐条写了。仓库放在 `/home/...` 下时，把 `ProtectHome=yes` 改成 `no`，否则服务读不到代码。
+看日志用 `journalctl -u inkstone -f`，单元文件里的加固项在 `deploy/inkstone.service` 注释里逐条写了。仓库放在 `/home/...` 下时，把 `ProtectHome=yes` 改成 `no`，否则服务读不到代码。
 
 手动跑一次（排错用，前台输出；`640 root:blog` 才能让 `blog` 读到自己那份配置）：
 
 ```bash
-sudo -u blog bash -c 'set -a; . /etc/zhishang-blog.env; set +a; \
-  exec /opt/zhishang-blog/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000'
+sudo -u blog bash -c 'set -a; . /etc/inkstone.env; set +a; \
+  exec /opt/inkstone/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000'
 ```
 
 裸机与 Docker 只有一处差别容易忽略：图片上传目录跟着数据库走。`/data/blog.db` 对应的上传目录是 `/data/uploads/`，反向代理要直出图片时指向这里。
@@ -269,7 +269,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 | 静态资源直出 | 默认不做 | `app/static` 打在镜像里；直出会绕过应用设的 `?v=` immutable 缓存头 |
 | HSTS | 代理层补 | 应用不发 `Strict-Transport-Security`，只发 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` |
 
-启用反代后，`.env`（或 `/etc/zhishang-blog.env`）跟着改三行，然后重建容器：
+启用反代后，`.env`（或 `/etc/inkstone.env`）跟着改三行，然后重建容器：
 
 ```dotenv
 SITE_URL=https://blog.example.com
@@ -289,7 +289,7 @@ curl -s https://blog.example.com/healthz
 Nginx 一套的完整步骤：
 
 ```bash
-sudo cp deploy/nginx.conf /etc/nginx/conf.d/zhishang.conf   # 先替换域名和证书路径
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/inkstone.conf   # 先替换域名和证书路径
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -325,11 +325,11 @@ curl -sI https://blog.example.com/static/style.css?v=1 | grep -i cache-control
 
 **① 导出全部文章为 Markdown（内容层面）**
 
-登录后台 → 「工具」页的「导出全部文章」卡片 → 「下载 Markdown ZIP」，得到 `zhishang-posts-YYYYMMDD.zip`：每篇文章一个 `.md`，带 title / date / tags / slug / summary / status 的 YAML frontmatter，正文是原始 Markdown，包内附一份 README.txt。这批文件可以直接在「导入」页导回来，也能拿去 Hexo / Hugo。
+登录后台 → 「工具」页的「导出全部文章」卡片 → 「下载 Markdown ZIP」，得到 `inkstone-posts-YYYYMMDD.zip`：每篇文章一个 `.md`，带 title / date / tags / slug / summary / status 的 YAML frontmatter，正文是原始 Markdown，包内附一份 README.txt。这批文件可以直接在「导入」页导回来，也能拿去 Hexo / Hugo。
 
 **② 下载数据库（整站状态，含评论、设置、密码哈希）**
 
-同一页的「数据库备份」卡片 → 「下载数据库备份」，得到 `zhishang-backup-YYYYMMDD-HHMMSS.db`。服务端用 `sqlite3` 的 backup API 生成一致性副本，出包前跑一次 `PRAGMA integrity_check`，校验不过就不会给你一个坏文件。
+同一页的「数据库备份」卡片 → 「下载数据库备份」，得到 `inkstone-backup-YYYYMMDD-HHMMSS.db`。服务端用 `sqlite3` 的 backup API 生成一致性副本，出包前跑一次 `PRAGMA integrity_check`，校验不过就不会给你一个坏文件。
 
 同样的操作在没有后台会话时可以做（命名卷部署）：
 
@@ -343,7 +343,7 @@ docker compose exec -T blog rm -f /data/bak.db
 镜像里没有 `sqlite3` 命令行，所以走 Python 标准库；宿主机装了 `sqlite3` 且用绑定目录挂载时可以直接：
 
 ```bash
-sqlite3 /srv/zhishang/data/blog.db ".backup '/srv/zhishang-backup/blog-$(date +%F-%H%M).db'"
+sqlite3 /srv/inkstone/data/blog.db ".backup '/srv/inkstone-backup/blog-$(date +%F-%H%M).db'"
 ```
 
 **③ 整卷 / 整个目录打包（迁移或冷备）**
@@ -356,7 +356,7 @@ docker compose start blog
 
 写宿主机目录的方式（`-v "$PWD":/backup`）在 Fedora / RHEL 上要给挂载加 `:z`，否则容器里写不进去；上面用 stdout 重定向就没有这个问题。
 
-绑定目录部署可以直接 `tar czf blog-data-$(date +%F).tar.gz -C /srv/zhishang data`，不停服也能打包，但拿到的 `blog.db` 需要配合 WAL 一起看，恢复前先跑一次完整性检查。
+绑定目录部署可以直接 `tar czf blog-data-$(date +%F).tar.gz -C /srv/inkstone data`，不停服也能打包，但拿到的 `blog.db` 需要配合 WAL 一起看，恢复前先跑一次完整性检查。
 
 ### 恢复
 
@@ -392,13 +392,13 @@ curl -s http://127.0.0.1:8080/healthz
 git pull && docker compose up -d --build
 
 # 方式二：已发布镜像
-docker pull flykhan/zhishang-blog:1.1.1
-docker rm -f zhishang-blog && docker run …   # 用第 2 节的原命令重跑，卷保持不变
+docker pull flykhan/inkstone:1.1.1
+docker rm -f inkstone && docker run …   # 用第 2 节的原命令重跑，卷保持不变
 
 # 方式三：裸机
-sudo -u blog git -C /opt/zhishang-blog pull
-sudo -u blog /opt/zhishang-blog/.venv/bin/pip install -r /opt/zhishang-blog/requirements.txt
-sudo systemctl restart zhishang
+sudo -u blog git -C /opt/inkstone pull
+sudo -u blog /opt/inkstone/.venv/bin/pip install -r /opt/inkstone/requirements.txt
+sudo systemctl restart inkstone
 ```
 
 数据兼容性：启动时会做三件事，都不需要人工迁移。
@@ -421,7 +421,7 @@ sudo systemctl restart zhishang
 curl -s http://127.0.0.1:8080/healthz
 # {"status":"ok","service":"paper-blog"}
 
-docker inspect --format '{{.State.Health.Status}}' zhishang-blog   # healthy
+docker inspect --format '{{.State.Health.Status}}' inkstone   # healthy
 ```
 
 `/healthz` 会真的对数据库执行一次 `SELECT 1`，数据库打不开时返回 503 和 `{"status":"error"}`。它只注册了 GET，`curl -I`（HEAD）会拿到 405，用 `curl -s` 就行。镜像自带 `HEALTHCHECK`（30s 一次、超时 5s、连续 3 次失败标记 unhealthy、启动宽限 10s），compose 的 `docker compose ps` 直接显示结果。
@@ -440,7 +440,7 @@ docker inspect --format '{{.State.Health.Status}}' zhishang-blog   # healthy
 
 ```bash
 docker compose logs blog | awk '$NF ~ /ms$/ {t=$NF; sub("ms","",t); if (t+0 > 300) print}'
-journalctl -u zhishang -o cat | awk '$NF ~ /ms$/ {t=$NF; sub("ms","",t); if (t+0 > 300) print}'
+journalctl -u inkstone -o cat | awk '$NF ~ /ms$/ {t=$NF; sub("ms","",t); if (t+0 > 300) print}'
 ```
 
 `->` 后面是状态码，末列是耗时。404 集中在某个前缀上，多半是反代把它转成了 `/` 或者静态资源路径写错。
@@ -470,7 +470,7 @@ ss -lntp | grep 8080
 一种是宿主目录属主不对。容器内以 uid/gid 10001 运行，绑定挂载的目录如果是 root 或你自己的账号建的，写不进去。入口脚本以 root 起，第一件事就是 `chown -R 10001:10001 /data`，所以大多数情况它自己修好了；修不好的是 `--user` 启动、只读挂载、rootless Docker。
 
 ```bash
-sudo chown -R 10001:10001 /srv/zhishang/data
+sudo chown -R 10001:10001 /srv/inkstone/data
 docker compose restart blog
 ```
 
@@ -492,12 +492,12 @@ ERROR:    Application startup failed. Exiting.
 `ls -l` 看不出问题，因为挡路的是 SELinux 标签。同一目录加上 `:z` 重新跑，容器起来就是 `healthy`，`/data` 里的文件属主变成 10001。
 
 ```text
-# docker run：把 -v /srv/zhishang/data:/data 换成
--v /srv/zhishang/data:/data:z
+# docker run：把 -v /srv/inkstone/data:/data 换成
+-v /srv/inkstone/data:/data:z
 
 # compose：
 volumes:
-  - /srv/zhishang/data:/data:z
+  - /srv/inkstone/data:/data:z
 ```
 
 `:z` 给目录打共享标签，`:Z` 是独占标签（同一个目录只给一个容器用时更严）。`sudo journalctl -t audit | grep denied` 里有 `avc: denied` 就能确认是这个原因。
@@ -542,7 +542,7 @@ SQLite 是单写者模型，应用为此做了三件事：WAL 模式、每个连
 docker compose up -d --force-recreate
 ```
 
-裸机改完 `/etc/zhishang-blog.env` 要 `sudo systemctl restart zhishang`。
+裸机改完 `/etc/inkstone.env` 要 `sudo systemctl restart inkstone`。
 
 ### Q9. 忘记管理员密码
 
@@ -564,7 +564,7 @@ docker compose up -d --force-recreate
 8. **升级前先备份**：Schema 变更不删数据，但回滚需要一份可用备份。
 9. **别在公网暴露 `/data`**：反向代理只转发 `/`，不要把文件服务器指到数据目录。
 10. **评论保持审核**：默认待审后公开，垃圾评论不会直接出现在前台。
-11. **装包前验签名**：rpm 先 `sudo rpm --import zhishang-signing-key.asc` 再 `rpm -Kv`，deb 与 tar.gz 用 `gpg --verify SHA256SUMS.asc SHA256SUMS` 加 `sha256sum -c`，镜像用 `cosign verify`。默认发布不带 GPG 签名（没配 `GPG_KEY_ID` 就不签），命令和常见报错见 [docs/SIGNING.md](docs/SIGNING.md)。
+11. **装包前验签名**：rpm 先 `sudo rpm --import inkstone-signing-key.asc` 再 `rpm -Kv`，deb 与 tar.gz 用 `gpg --verify SHA256SUMS.asc SHA256SUMS` 加 `sha256sum -c`，镜像用 `cosign verify`。默认发布不带 GPG 签名（没配 `GPG_KEY_ID` 就不签），命令和常见报错见 [docs/SIGNING.md](docs/SIGNING.md)。
 
 ---
 
@@ -578,8 +578,8 @@ docker compose up -d --force-recreate
 | Nginx 配置 | `docker run --rm nginx:alpine nginx -t`（临时替换证书路径） | `syntax is ok` |
 | Compose 文件 | `docker compose config -q`（无 `.env` 与 `--env-file .env.example` 各一次） | 通过 |
 | Compose release 文件 | `docker compose -f docker-compose.release.yml --env-file .env.example config -q` | 通过 |
-| systemd 单元 | `systemd-analyze verify deploy/zhishang.service` | 只报 `/opt/zhishang-blog/.venv/bin/uvicorn` 不存在（本机没装到该路径），语法无错 |
-| 已发布镜像 | `docker pull flykhan/zhishang-blog:1.1.1` | digest `sha256:c57c695e…fc77`，与 README 记录一致；`linux/amd64`，约 209MB |
+| systemd 单元 | `systemd-analyze verify deploy/inkstone.service` | 只报 `/opt/inkstone/.venv/bin/uvicorn` 不存在（本机没装到该路径），语法无错 |
+| 已发布镜像 | `docker pull flykhan/inkstone:1.1.1` | digest `sha256:c57c695e…fc77`，与 README 记录一致；`linux/amd64`，约 209MB |
 | `docker run` 起容器 | 带命名卷 + `-e ADMIN_PASSWORD` + `-p 127.0.0.1:18080:8000` | `/healthz` 返回 `{"status":"ok","service":"paper-blog"}`，healthcheck `healthy`，主进程 uid 10001 |
 | 绑定挂载与 SELinux | 同一目录分别用 `-v dir:/data` 与 `-v dir:/data:z` | 前者 `Exited (3)` + `PermissionError: '/data/uploads'`，后者 `healthy` |
 | 随机初始密码 | 不带 `ADMIN_PASSWORD` 启动 | 日志出现「已生成随机初始密码」，`/data/initial_admin_password.txt` 权限 `600` |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 「纸上」博客系统 — 端到端冒烟测试
+# 「砚边」博客系统 — 端到端冒烟测试
 #
 # 依赖：bash + curl（不依赖 jq / python），适用于宿主机或 CI。
 #
@@ -39,7 +39,7 @@ FAIL=0
 POST_ID=""
 POST_DELETED=0
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zhishang-smoke.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/inkstone-smoke.XXXXXX")"
 JAR="$TMP_DIR/cookies.txt"
 
 cleanup() {
@@ -153,7 +153,7 @@ case "${1:-}" in
     ;;
 esac
 
-printf '「纸上」博客冒烟测试\n'
+printf '「砚边」博客冒烟测试\n'
 printf '  BASE_URL   : %s\n' "$BASE_URL"
 printf '  管理员     : %s\n' "$ADMIN_USER"
 printf '  测试文章   : %s（/%s）\n' "$TITLE" "$SLUG"

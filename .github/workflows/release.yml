@@ -1,4 +1,4 @@
-# 「纸上」博客系统 — 发布
+# 「砚边」博客系统 — 发布
 #
 # 触发：
 #   push tag 'v*'        （例如 v1.2.0；版本号取 tag 去掉 v 前缀）
@@ -379,8 +379,8 @@ jobs:
       - name: arm64 便携包改名（避免和 amd64 的同名文件混淆）
         run: |
           set -eu
-          mv "dist/zhishang-blog-${VERSION}.tar.gz" "dist/zhishang-blog-${VERSION}-arm64.tar.gz"
-          rm -f "dist/zhishang-blog-${VERSION}.tar.gz.sha256"
+          mv "dist/inkstone-${VERSION}.tar.gz" "dist/inkstone-${VERSION}-arm64.tar.gz"
+          rm -f "dist/inkstone-${VERSION}.tar.gz.sha256"
           ls -l dist/
 
       # 与 amd64 那段相同，只是产物架构不同（ARM 的 rpm 在 x86 上签名没问题，签名只碰 header）
@@ -511,7 +511,7 @@ jobs:
             ghcr.io/${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.version }}
             ghcr.io/${{ needs.meta.outputs.image }}:latest
           labels: |
-            org.opencontainers.image.title=纸上博客
+            org.opencontainers.image.title=砚边博客
             org.opencontainers.image.description=自托管单用户 Markdown 博客系统
             org.opencontainers.image.version=${{ needs.meta.outputs.version }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -553,9 +553,9 @@ jobs:
           push: true
           provenance: true
           tags: |
-            flykhan/zhishang-blog:v${{ needs.meta.outputs.version }}
-            flykhan/zhishang-blog:${{ needs.meta.outputs.version }}
-            flykhan/zhishang-blog:latest
+            flykhan/inkstone:v${{ needs.meta.outputs.version }}
+            flykhan/inkstone:${{ needs.meta.outputs.version }}
+            flykhan/inkstone:latest
 
       - name: 用 cosign 签名 Docker Hub 镜像（可选）
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
@@ -567,7 +567,7 @@ jobs:
             echo "::error::拿不到 build-push-action 的 digest，无法签名"
             exit 1
           fi
-          image="index.docker.io/flykhan/zhishang-blog@${DIGEST}"
+          image="index.docker.io/flykhan/inkstone@${DIGEST}"
           echo "签名 ${image}"
           cosign sign --yes "$image"
 
@@ -655,14 +655,14 @@ jobs:
             gpg_args+=(--pinentry-mode loopback --passphrase-file "$passfile")
           fi
           gpg "${gpg_args[@]}" --armor --detach-sign SHA256SUMS
-          gpg --batch --armor --export "$GPG_KEY_ID" > zhishang-signing-key.asc
+          gpg --batch --armor --export "$GPG_KEY_ID" > inkstone-signing-key.asc
           [ -z "$passfile" ] || rm -f "$passfile"
 
-          ls -l SHA256SUMS SHA256SUMS.asc zhishang-signing-key.asc
+          ls -l SHA256SUMS SHA256SUMS.asc inkstone-signing-key.asc
 
           # 自证：拿刚导出的公钥在空 keyring 里验一遍，别把一个签废的文件发出去
           vhome="$(mktemp -d)"
-          GNUPGHOME="$vhome" gpg --batch --import zhishang-signing-key.asc
+          GNUPGHOME="$vhome" gpg --batch --import inkstone-signing-key.asc
           GNUPGHOME="$vhome" gpg --batch --verify SHA256SUMS.asc SHA256SUMS
 
       - name: 创建 Release
@@ -678,22 +678,22 @@ jobs:
             dist/*.rpm
             dist/SHA256SUMS
             dist/SHA256SUMS.asc
-            dist/zhishang-signing-key.asc
+            dist/inkstone-signing-key.asc
           # 没配签名密钥时上面两个 .asc 不存在；默认就是 false（只告警不失败），
           # 但这里写死，免得哪天改了默认值把「没有 secret 也能发版」这条给坑了。
           fail_on_unmatched_files: false
           body: |
-            「纸上」v${{ needs.meta.outputs.version }}
+            「砚边」v${{ needs.meta.outputs.version }}
 
             ## 三种安装方式
 
             **一、便携包**（Linux + Python 3.12，按 CPU 架构选一份）
 
             ```sh
-            tar xzf zhishang-blog-${{ needs.meta.outputs.version }}.tar.gz   # x86_64
-            # 树莓派/NAS 等 arm64 机器用 zhishang-blog-${{ needs.meta.outputs.version }}-arm64.tar.gz
-            cd zhishang-blog-${{ needs.meta.outputs.version }}
-            ./bin/zhishang --port 8000
+            tar xzf inkstone-${{ needs.meta.outputs.version }}.tar.gz   # x86_64
+            # 树莓派/NAS 等 arm64 机器用 inkstone-${{ needs.meta.outputs.version }}-arm64.tar.gz
+            cd inkstone-${{ needs.meta.outputs.version }}
+            ./bin/inkstone --port 8000
             ```
 
             便携包自带依赖（vendor/），不需要 pip install。
@@ -701,18 +701,18 @@ jobs:
             **二、deb / rpm**（含 systemd 单元，amd64 与 arm64 都有）
 
             ```sh
-            sudo dpkg -i zhishang-blog_${{ needs.meta.outputs.version }}_amd64.deb
-            # 或 sudo dnf install ./zhishang-blog-${{ needs.meta.outputs.version }}-1.x86_64.rpm
-            sudo systemctl enable --now zhishang-blog
+            sudo dpkg -i inkstone_${{ needs.meta.outputs.version }}_amd64.deb
+            # 或 sudo dnf install ./inkstone-${{ needs.meta.outputs.version }}-1.x86_64.rpm
+            sudo systemctl enable --now inkstone
             ```
 
-            首次启动到 `/var/lib/zhishang-blog/initial_admin_password.txt` 取初始密码，
-            然后把 `/etc/zhishang-blog.env` 里的 `SITE_URL` 改成真实域名。
+            首次启动到 `/var/lib/inkstone/initial_admin_password.txt` 取初始密码，
+            然后把 `/etc/inkstone.env` 里的 `SITE_URL` 改成真实域名。
 
             **三、Docker 镜像**（多架构：linux/amd64、linux/arm64）
 
             ```sh
-            docker run -d --name zhishang-blog -p 127.0.0.1:8080:8000 \
+            docker run -d --name inkstone -p 127.0.0.1:8080:8000 \
               -v blog-data:/data \
               -e ADMIN_PASSWORD='请替换为强密码' \
               -e SITE_URL=https://blog.example.com \
@@ -723,21 +723,21 @@ jobs:
 
             下载后可用 `sha256sum -c SHA256SUMS` 核对完整性。
 
-            本次发布如果附带 `SHA256SUMS.asc` 与 `zhishang-signing-key.asc`（维护者配了签名密钥），
+            本次发布如果附带 `SHA256SUMS.asc` 与 `inkstone-signing-key.asc`（维护者配了签名密钥），
             再验一层签名；没有这两个文件说明该次发布未启用 GPG 签名，属正常情况：
 
             ```sh
-            gpg --import zhishang-signing-key.asc
+            gpg --import inkstone-signing-key.asc
             gpg --verify SHA256SUMS.asc SHA256SUMS
             ```
 
-            rpm 包本身带 OpenPGP 签名，导入公钥后 `rpm -Kv zhishang-blog-*.rpm` 应显示
+            rpm 包本身带 OpenPGP 签名，导入公钥后 `rpm -Kv inkstone-*.rpm` 应显示
             `Signature ... : OK`。deb 的签名在 apt 仓库层，单包下载时以 SHA256SUMS + 签名为准。
 
             所有附件都用 GitHub 来源证明签过，可核对「它确实由本仓库的发布流水线构建」：
 
             ```sh
-            gh attestation verify zhishang-blog_${{ needs.meta.outputs.version }}_amd64.deb \
+            gh attestation verify inkstone_${{ needs.meta.outputs.version }}_amd64.deb \
               -R ${{ github.repository }}
             ```
 

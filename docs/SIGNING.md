@@ -19,7 +19,7 @@
 | `<KEYID>` | GPG 的长 key id（16 位）或 40 位指纹 |
 | `<digest>` | 镜像 digest，形如 `sha256:8f3c…` |
 
-仓库路径按 `flykhan/zhishang-blog` 写。fork 或者改名之后，第 3、4 节里的路径要换成你自己的，否则正则匹配不上。
+仓库路径按 `flykhan/inkstone` 写。fork 或者改名之后，第 3、4 节里的路径要换成你自己的，否则正则匹配不上。
 
 ---
 
@@ -37,12 +37,12 @@ env:
 这三个 secret 一个都没配时：
 
 - rpm 出包后不签名，`rpm -Kv` 只有摘要行，没有 `signature` 行；
-- Release 附件只有 `zhishang-blog-*`、`SHA256SUMS`，没有 `SHA256SUMS.asc`，也没有公钥；
+- Release 附件只有 `inkstone-*`、`SHA256SUMS`，没有 `SHA256SUMS.asc`，也没有公钥；
 - 构建照样成功，流水线不会因为缺 secret 变红。
 
 镜像和来源证明不受这个开关影响，一直是有的。
 
-所以「下载下来发现没有 `.asc`」不是漏发，是这次发布本来就没开 GPG。想确认某次发布到底签没签，看 Release 附件里有没有 `zhishang-signing-key.asc` 和 `SHA256SUMS.asc` 这两个文件。
+所以「下载下来发现没有 `.asc`」不是漏发，是这次发布本来就没开 GPG。想确认某次发布到底签没签，看 Release 附件里有没有 `inkstone-signing-key.asc` 和 `SHA256SUMS.asc` 这两个文件。
 
 ---
 
@@ -53,7 +53,7 @@ env:
 拿一把只做签名的 key，跟个人日常那把分开，泄露时好处理：
 
 ```bash
-gpg --quick-generate-key "纸上发布 <release@example.com>" rsa4096 sign 5y
+gpg --quick-generate-key "砚边发布 <release@example.com>" rsa4096 sign 5y
 ```
 
 `sign` 表示用途只有签名（不带 encrypt），`5y` 是 5 年有效期。中间会问口令，可以留空；留空的话后面不用配 `GPG_PASSPHRASE`。
@@ -61,7 +61,7 @@ gpg --quick-generate-key "纸上发布 <release@example.com>" rsa4096 sign 5y
 发行版老一点的 rpm 能不能验 ed25519，我没实测，所以默认给的是 `rsa4096`（RHEL 8 时代的 rpm 4.14 属于这一类）。目标机都在 rpm 4.15 以上（Fedora 32+、EL9+、openSUSE 15.3+）时可以换成 ed25519：
 
 ```bash
-gpg --quick-generate-key "纸上发布 <release@example.com>" ed25519 sign 5y
+gpg --quick-generate-key "砚边发布 <release@example.com>" ed25519 sign 5y
 ```
 
 取 key id：
@@ -101,7 +101,7 @@ gh secret set GPG_PASSPHRASE --body "<口令>"
 ### 1.3 公钥跟着 Release 走
 
 ```bash
-gpg --armor --export <KEYID> > zhishang-signing-key.asc
+gpg --armor --export <KEYID> > inkstone-signing-key.asc
 ```
 
 配了 `GPG_KEY_ID` 时 `release.yml` 自己会导出一份同名文件挂到 Release，手工发版也照这个名字传，别改名，第 2 节的命令都按这个名字写。
@@ -164,7 +164,7 @@ gpg --keyserver keys.openpgp.org --send-keys <KEYID>
 
 同时要做的：撤掉三个 secret、在 Release 说明里写清「从哪个版本到哪个版本之间用这把 key 签的，泄露时间窗是什么」，然后把新 key 的公钥和那次发布的 `SHA256SUMS.asc` 一起发出去。
 
-旧公钥留多久：已经在用户机器上的 `rpm --import` 不会自己消失，所以旧公钥没有「收回」这回事。保守做法是上一个主版本的所有 Release 附件保持原样不动（不然老版本就没法校验了），新版本一律用新 key 签，`zhishang-signing-key.asc` 改成新公钥。想同时保留两把，就发 `zhishang-signing-key.asc` 与 `zhishang-signing-key-old.asc` 两个文件，`rpm --import` 能一起吃，但一股脑塞进一个 `.asc` 里用户就分不清哪把是哪把了。
+旧公钥留多久：已经在用户机器上的 `rpm --import` 不会自己消失，所以旧公钥没有「收回」这回事。保守做法是上一个主版本的所有 Release 附件保持原样不动（不然老版本就没法校验了），新版本一律用新 key 签，`inkstone-signing-key.asc` 改成新公钥。想同时保留两把，就发 `inkstone-signing-key.asc` 与 `inkstone-signing-key-old.asc` 两个文件，`rpm --import` 能一起吃，但一股脑塞进一个 `.asc` 里用户就分不清哪把是哪把了。
 
 密钥到期（5 年）不是灾难，到期前续期即可，key id 不变：
 
@@ -178,19 +178,19 @@ gpg --quick-set-expire <指纹> 5y
 
 ## 2. 用户：校验下载的包
 
-先把两个文件下下来：`zhishang-signing-key.asc` 和 `SHA256SUMS.asc`。少任何一个，说明这次发布没开 GPG，只能走第 4 节的来源证明加 `SHA256SUMS`。
+先把两个文件下下来：`inkstone-signing-key.asc` 和 `SHA256SUMS.asc`。少任何一个，说明这次发布没开 GPG，只能走第 4 节的来源证明加 `SHA256SUMS`。
 
 ### 2.1 rpm
 
 ```bash
-sudo rpm --import zhishang-signing-key.asc
-rpm -Kv zhishang-blog-<version>-1.x86_64.rpm
+sudo rpm --import inkstone-signing-key.asc
+rpm -Kv inkstone-<version>-1.x86_64.rpm
 ```
 
 期望输出（`x86_64` 与 `aarch64` 名字不同，其他一样）：
 
 ```text
-zhishang-blog-1.2.0-1.x86_64.rpm:
+inkstone-1.2.0-1.x86_64.rpm:
     Header OpenPGP V4 RSA/SHA512 signature, 密钥 ID <KEYID 小写>, key fingerprint: <指纹>: OK
     Header SHA256 摘要: OK
     Payload SHA256 摘要: OK
@@ -202,8 +202,8 @@ zhishang-blog-1.2.0-1.x86_64.rpm:
 
 ```bash
 mkdir -p /tmp/rpm-verify
-rpmkeys --dbpath /tmp/rpm-verify --import zhishang-signing-key.asc
-rpm --dbpath /tmp/rpm-verify -Kv zhishang-blog-<version>-1.x86_64.rpm
+rpmkeys --dbpath /tmp/rpm-verify --import inkstone-signing-key.asc
+rpm --dbpath /tmp/rpm-verify -Kv inkstone-<version>-1.x86_64.rpm
 ```
 
 签名这一关谁来做，取决于你怎么装。`dnf` / `zypper` 一定校验，签名不对或者公钥没导入直接拒装。`rpm -i` 看 `%_pkgverify_level` 这个宏：
@@ -224,40 +224,40 @@ rpm --eval '%_pkgverify_level'
 
 ```bash
 sudo apt-get install -y reprepro gnupg
-mkdir -p /srv/zhishang-repo/conf
+mkdir -p /srv/inkstone-repo/conf
 
-sudo tee /srv/zhishang-repo/conf/distributions >/dev/null <<'EOF'
-Origin: zhishang
-Label: zhishang
+sudo tee /srv/inkstone-repo/conf/distributions >/dev/null <<'EOF'
+Origin: inkstone
+Label: inkstone
 Suite: stable
 Codename: stable
 Architectures: amd64 arm64
 Components: main
-Description: 纸上博客安装包
+Description: 砚边博客安装包
 SignWith: <KEYID>
 EOF
 
-reprepro -b /srv/zhishang-repo includedeb stable \
-  zhishang-blog_<version>_amd64.deb
-reprepro -b /srv/zhishang-repo includedeb stable \
-  zhishang-blog_<version>_arm64.deb
-ls /srv/zhishang-repo/dists/stable
+reprepro -b /srv/inkstone-repo includedeb stable \
+  inkstone_<version>_amd64.deb
+reprepro -b /srv/inkstone-repo includedeb stable \
+  inkstone_<version>_arm64.deb
+ls /srv/inkstone-repo/dists/stable
 ```
 
 `dists/stable` 里应该出现 `InRelease`、`Release`、`Release.gpg`、`main/`。`includedeb` 结束时会自动导出索引；换了签名 key、或者改了 `conf/distributions` 之后，需要强制重导一次，否则 `dists/` 里还是旧签名：
 
 ```bash
-reprepro -b /srv/zhishang-repo --export=force export stable
+reprepro -b /srv/inkstone-repo --export=force export stable
 ```
 
-把这些文件挂到 HTTP 上（`/srv/zhishang-repo` 整个目录就是源根），客户端这样信任它：
+把这些文件挂到 HTTP 上（`/srv/inkstone-repo` 整个目录就是源根），客户端这样信任它：
 
 ```bash
-curl -fsSL https://repo.example.com/zhishang-signing-key.asc \
-  | sudo gpg --dearmor -o /usr/share/keyrings/zhishang-archive-keyring.gpg
+curl -fsSL https://repo.example.com/inkstone-signing-key.asc \
+  | sudo gpg --dearmor -o /usr/share/keyrings/inkstone-archive-keyring.gpg
 
-echo "deb [signed-by=/usr/share/keyrings/zhishang-archive-keyring.gpg] https://repo.example.com/ stable main" \
-  | sudo tee /etc/apt/sources.list.d/zhishang.list
+echo "deb [signed-by=/usr/share/keyrings/inkstone-archive-keyring.gpg] https://repo.example.com/ stable main" \
+  | sudo tee /etc/apt/sources.list.d/inkstone.list
 
 sudo apt-get update
 ```
@@ -281,7 +281,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 第一条的两个参数顺序不能反：第一个是签名，第二个是被签的文件。期望：
 
 ```text
-gpg: 完好的签名，来自于 “纸上发布 <release@example.com>” [未知]
+gpg: 完好的签名，来自于 “砚边发布 <release@example.com>” [未知]
 ```
 
 `[未知]` 是正常的：这把 key 是刚导入的，本地没有它的信任路径。签名本身校验通过，退出码 0。要是想消掉后面那句「此密钥未被受信任签名认证」的警告，把 key 设成本地绝对信任：
@@ -294,7 +294,7 @@ gpg --edit-key <KEYID> trust
 第二条必须在 `SHA256SUMS` 所在的目录里跑，文件里写的是相对文件名。`--ignore-missing` 是给「只下了一个包」的情况用的，不带的话 `sha256sum` 会对没下载的文件报 `没有那个文件或目录` 然后整体失败：
 
 ```text
-zhishang-blog-1.2.0-1.x86_64.rpm: 成功
+inkstone-1.2.0-1.x86_64.rpm: 成功
 ```
 
 ### 2.4 便携包
@@ -304,10 +304,10 @@ zhishang-blog-1.2.0-1.x86_64.rpm: 成功
 ```bash
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
-tar xzf zhishang-blog-<version>.tar.gz
+tar xzf inkstone-<version>.tar.gz
 ```
 
-ARM 那份文件名是 `zhishang-blog-<version>-arm64.tar.gz`，在 `SHA256SUMS` 里能直接 `grep arm64` 找到。解包之后 `BUILD_INFO` 里写着这份包的目标解释器与架构，跟 `uname -m` 对一下能提前发现下错架构。
+ARM 那份文件名是 `inkstone-<version>-arm64.tar.gz`，在 `SHA256SUMS` 里能直接 `grep arm64` 找到。解包之后 `BUILD_INFO` 里写着这份包的目标解释器与架构，跟 `uname -m` 对一下能提前发现下错架构。
 
 ---
 
@@ -326,8 +326,8 @@ sudo install -m 0755 cosign /usr/local/bin/cosign
 校验：
 
 ```bash
-cosign verify ghcr.io/flykhan/zhishang-blog:v<version> \
-  --certificate-identity-regexp 'https://github.com/flykhan/zhishang-blog/.github/workflows/release.yml@.*' \
+cosign verify ghcr.io/flykhan/inkstone:v<version> \
+  --certificate-identity-regexp 'https://github.com/flykhan/inkstone/.github/workflows/release.yml@.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -341,10 +341,10 @@ cosign verify ghcr.io/flykhan/zhishang-blog:v<version> \
 按 digest 验比按 tag 验严格，tag 可以被重新指向，digest 不会：
 
 ```bash
-docker buildx imagetools inspect ghcr.io/flykhan/zhishang-blog:v<version> \
+docker buildx imagetools inspect ghcr.io/flykhan/inkstone:v<version> \
   --format '{{.Manifest.Digest}}'
-cosign verify ghcr.io/flykhan/zhishang-blog@<digest> \
-  --certificate-identity-regexp 'https://github.com/flykhan/zhishang-blog/.github/workflows/release.yml@.*' \
+cosign verify ghcr.io/flykhan/inkstone@<digest> \
+  --certificate-identity-regexp 'https://github.com/flykhan/inkstone/.github/workflows/release.yml@.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -354,7 +354,7 @@ cosign verify ghcr.io/flykhan/zhishang-blog@<digest> \
 
 所以镜像这条不需要维护 GPG 公钥，也不需要维护者保管签名私钥，你手上什么都不用预先导入。代价是验证依赖 sigstore 的公共实例（Fulcio、Rekor）能访问；完全离线的机器得先把镜像和签名一起搬过去（`cosign save` / `cosign load`），具体做法见第 6 节 Q5，那条我没有在离线机器上实测。
 
-Docker Hub 上的 `flykhan/zhishang-blog` 只在维护者配了 `DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN` 两个 secret 时才有新版本推上去，推的时候同样签，验法一样，把镜像名换掉即可。历史上手工发布的 `1.1.1` 没走这套流程，对它 `cosign verify` 大概率报找不到签名（`no signatures found`）。
+Docker Hub 上的 `flykhan/inkstone` 只在维护者配了 `DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN` 两个 secret 时才有新版本推上去，推的时候同样签，验法一样，把镜像名换掉即可。历史上手工发布的 `1.1.1` 没走这套流程，对它 `cosign verify` 大概率报找不到签名（`no signatures found`）。
 
 ---
 
@@ -363,14 +363,14 @@ Docker Hub 上的 `flykhan/zhishang-blog` 只在维护者配了 `DOCKERHUB_USERN
 attestation 由 `actions/attest-build-provenance` 在 release job 里生成，覆盖 `dist/*.tar.gz`、`*.deb`、`*.rpm`：
 
 ```bash
-gh attestation verify zhishang-blog_<version>_amd64.deb -R flykhan/zhishang-blog
+gh attestation verify inkstone_<version>_amd64.deb -R flykhan/inkstone
 ```
 
 要卡住「必须由发布 workflow、由这个 tag 构建」，把条件也写进去：
 
 ```bash
-gh attestation verify zhishang-blog-<version>.tar.gz -R flykhan/zhishang-blog \
-  --signer-workflow flykhan/zhishang-blog/.github/workflows/release.yml \
+gh attestation verify inkstone-<version>.tar.gz -R flykhan/inkstone \
+  --signer-workflow flykhan/inkstone/.github/workflows/release.yml \
   --source-ref refs/tags/v<version>
 ```
 
@@ -379,7 +379,7 @@ gh attestation verify zhishang-blog-<version>.tar.gz -R flykhan/zhishang-blog \
 镜像也能这样验，把文件换成 OCI 引用：
 
 ```bash
-gh attestation verify oci://ghcr.io/flykhan/zhishang-blog:v<version> -R flykhan/zhishang-blog
+gh attestation verify oci://ghcr.io/flykhan/inkstone:v<version> -R flykhan/inkstone
 ```
 
 这条要求仓库是 public（或 GitHub Enterprise Cloud）。私有仓库上 `attest-build-provenance` 那三步会报错，`release.yml` 的注释里写明了要删掉它们；GPG 与 cosign 不受影响。
@@ -413,7 +413,7 @@ cosign 只管镜像，管不到 tar.gz；attestation 覆盖安装包，镜像那
 公钥没导入，或者导入的不是同一把。英文环境是 `Can't check signature: No public key`。
 
 ```bash
-gpg --import zhishang-signing-key.asc
+gpg --import inkstone-signing-key.asc
 gpg --list-keys --keyid-format long      # 确认里面有你导入的 KEYID
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
@@ -439,11 +439,11 @@ Payload SHA256 摘要: BAD (...)
 
 ```bash
 rpm -qa gpg-pubkey*                       # 已经导入过哪些 key
-sudo rpm --import zhishang-signing-key.asc
+sudo rpm --import inkstone-signing-key.asc
 rpm -qa gpg-pubkey*                      # 包名后缀是 KEYID 最后 8 位的小写
 ```
 
-已经导入过旧 key 又遇到 `NOKEY`，是发布方换了 key 而你没换公钥。把新的 `zhishang-signing-key.asc` 再导入一次即可，导入不会覆盖旧的。
+已经导入过旧 key 又遇到 `NOKEY`，是发布方换了 key 而你没换公钥。把新的 `inkstone-signing-key.asc` 再导入一次即可，导入不会覆盖旧的。
 
 ### Q4. `cosign` 报 `certificate identity mismatch` / `none of the expected identities matched`
 
@@ -452,7 +452,7 @@ rpm -qa gpg-pubkey*                      # 包名后缀是 KEYID 最后 8 位的
 先看签名里到底写了什么：
 
 ```bash
-cosign verify ghcr.io/flykhan/zhishang-blog:v<version> \
+cosign verify ghcr.io/flykhan/inkstone:v<version> \
   --certificate-identity-regexp '.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   | jq -r '.[0].optional.SubjectAlternativeName'
@@ -466,15 +466,15 @@ cosign verify ghcr.io/flykhan/zhishang-blog:v<version> \
 
 ```bash
 # rpm：把公钥文件带进去，本地导入
-sudo rpm --import zhishang-signing-key.asc
+sudo rpm --import inkstone-signing-key.asc
 
 # apt：把公钥做成 keyring 文件，signed-by 指到本地绝对路径
-gpg --dearmor < zhishang-signing-key.asc | sudo tee /usr/share/keyrings/zhishang-archive-keyring.gpg >/dev/null
-# /etc/apt/sources.list.d/zhishang.list 里写 file:/或内网 http 地址，signed-by 指上面这个文件
+gpg --dearmor < inkstone-signing-key.asc | sudo tee /usr/share/keyrings/inkstone-archive-keyring.gpg >/dev/null
+# /etc/apt/sources.list.d/inkstone.list 里写 file:/或内网 http 地址，signed-by 指上面这个文件
 
 # gpg：不碰默认钥匙环，单独一个文件
-gpg --no-default-keyring --keyring ./zhishang.gpg --import zhishang-signing-key.asc
-gpg --no-default-keyring --keyring ./zhishang.gpg --verify SHA256SUMS.asc SHA256SUMS
+gpg --no-default-keyring --keyring ./inkstone.gpg --import inkstone-signing-key.asc
+gpg --no-default-keyring --keyring ./inkstone.gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
 镜像和 attestation 这两条在纯离线环境里需要提前搬数据：`cosign save` / `cosign load` 搬镜像和签名，`gh attestation download` 搬 bundle，再用 `gh attestation verify <file> --bundle <bundle.jsonl>` 验。这两条没在本机离线环境跑过，第 7 节列在未验证里。
@@ -497,9 +497,9 @@ gpg --no-default-keyring --keyring ./zhishang.gpg --verify SHA256SUMS.asc SHA256
 | rpm 默认校验级别 | `rpm --eval '%_pkgverify_level'` | 本机 Fedora 44 是 `digest`（只查摘要，不查签名） |
 | 改坏一个字节 | 翻转 payload 区一个 bit 后再 `rpm -Kv` | `signature …: OK` 但 `Payload SHA256 摘要: BAD (Expected 8826… != 1c5d…)`，退出码 1 |
 | 签校验和 | `gpg --armor --detach-sign dist/SHA256SUMS` | 生成 `SHA256SUMS.asc` |
-| 验校验和 | `gpg --verify SHA256SUMS.asc SHA256SUMS` | `完好的签名，来自于 “纸上发布 <release@example.com>” [绝对]` |
+| 验校验和 | `gpg --verify SHA256SUMS.asc SHA256SUMS` | `完好的签名，来自于 “砚边发布 <release@example.com>” [绝对]` |
 | 缺公钥时验 | 空钥匙环下同一条命令 | `无法检查签名：缺少公钥`，退出码 2 |
-| 只下了一个包 | `sha256sum -c SHA256SUMS --ignore-missing` | `zhishang-blog-9.9.9-1.x86_64.rpm: 成功`，退出码 0 |
+| 只下了一个包 | `sha256sum -c SHA256SUMS --ignore-missing` | `inkstone-9.9.9-1.x86_64.rpm: 成功`，退出码 0 |
 | reprepro 建源 | 容器内 `reprepro includedeb stable …` + `--export=force export stable` | `dists/stable` 里出现 `InRelease`、`Release`、`Release.gpg`、`main/binary-amd64/{Packages,Packages.gz}` |
 | InRelease 验签 | `gpg --no-default-keyring --keyring … --verify dists/stable/InRelease` | `Good signature from "… <release@example.com>" [ultimate]` |
 | apt 信任 | `deb [signed-by=…] file:/repo stable main` 后 `apt-get update` | `Get:1 file:/repo stable InRelease [2499 B]`，无 `Err:` |
