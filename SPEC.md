@@ -114,7 +114,7 @@ settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)
 | `page_title` | str | 传入 `<title>` |
 | `site_url` | str | `settings.site_url_base`，RSS / sitemap / canonical 的绝对链接前缀 |
 | `asset_version` | str | 进程启动时间戳，拼在 `/static/style.css?v=` 与 `/static/app.js?v=` 后面 |
-| `site_jsonld` | str | 站点级 WebSite JSON-LD（`</` 已转义为 `<\/`，模板用 `\|safe` 输出） |
+| `site_jsonld` | str | 站点级 WebSite JSON-LD，含 `potentialAction.SearchAction`（`</` 已转义为 `<\/`，模板用 `\|safe` 输出） |
 
 Jinja 过滤器（后端已注册，模板直接用）：
 
@@ -177,7 +177,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `related_posts`: list[dict]，最多 3 篇；按共享标签数降序、再按发布时间降序，不足时用最新文章补足
 - `og_image`: str，分享卡绝对地址（含 `?v=` 指纹）；卡片不可用时退回正文首图或 `/static/og-default.png`（绝对地址）
 - `og_image_is_card`: bool，`og_image` 是否为本站生成的卡片（模板据此输出 `og:image:type/width/height/alt`）
-- `article_jsonld`: str，Article 结构化数据 JSON
+- `article_jsonld`: str，BlogPosting 结构化数据 JSON（含 publisher、author.url）
 - `page_title`: 文章标题
 
 **tags.html**：`tags`: list[`{name:str, count:int}`]（按数量降序、名称升序）
