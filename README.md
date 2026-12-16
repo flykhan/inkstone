@@ -19,6 +19,7 @@
 - [部署](#部署)
 - [安装包与发布](docs/PACKAGING.md)（tar.gz / deb / rpm / 镜像）
 - [更新日志](CHANGELOG.md)（各版本改动与升级注意事项）
+- [待办清单](docs/BACKLOG.md)（已知未做的事：待拍板 / 未排期 / 刻意不做）
 - [本地开发](#本地开发)
 - [设计系统](#设计系统)
 - [环境变量](#环境变量)
@@ -374,6 +375,7 @@ myblog/
 ├── DEPLOYMENT.md            # 部署指南（三种方式、环境变量、反代、备份、排错）
 ├── deploy/                  # Caddyfile / nginx.conf / inkstone.service 示例
 ├── docs/
+│   ├── BACKLOG.md           # 待办清单（待拍板 / 未排期 / 刻意不做 / 运维遗留）
 │   ├── DATABASE.md          # 数据库说明（表结构、索引、备份恢复、常用 SQL）
 │   ├── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
 │   ├── MARKDOWN.md          # Markdown 与 LaTeX 数学语法手册
