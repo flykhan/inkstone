@@ -19,14 +19,21 @@
 from __future__ import annotations
 
 import html
+import logging
+import os
 import re
+import struct
 import unicodedata
+from functools import lru_cache
 from html.parser import HTMLParser
+from pathlib import Path
 
 import markdown
 from markupsafe import Markup
 
 from .markdown_math import render_math
+
+logger = logging.getLogger("inkstone.markdown")
 
 def _slugify(value, separator: str = "-") -> str:
     """标题锚点 slug：保留中文，其余转成连字符。"""
@@ -94,6 +101,9 @@ EXTENSION_CONFIGS = {
 _IMG_TAG_RE = re.compile(r"""<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>""", re.IGNORECASE)
 _LOADING_ATTR_RE = re.compile(r"\s+loading\s*=", re.IGNORECASE)
 _DECODING_ATTR_RE = re.compile(r"\s+decoding\s*=", re.IGNORECASE)
+_SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_WIDTH_ATTR_RE = re.compile(r"\swidth\s*=", re.IGNORECASE)
+_HEIGHT_ATTR_RE = re.compile(r"\sheight\s*=", re.IGNORECASE)
 
 # arithmatex 的 generic 输出：行内 \( … \)，块级 \[ … \]。
 _MATH_INLINE_RE = re.compile(r'<span class="arithmatex">\\\((.+?)\\\)</span>', re.S)
@@ -265,10 +275,232 @@ def _extract_display_math(text: str) -> tuple[str, list[str]]:
     return _unmask_code(text), blocks
 
 
+# 只读图片的文件头，不把整张图读进内存；JPEG 的 SOF 偶尔排在大段 EXIF 之后，
+# 256 KiB 足够覆盖常见相机导出的文件，超出就当「读不到」处理（不加属性）。
+IMAGE_HEADER_BYTES = 256 * 1024
+
+# 站内图片：正文 <img> 有了真实的 width/height，浏览器在图片下载完成前就能
+# 按比例占位，图片一多也不会把正文推得跳来跳去（CLS）。
+# 这里只认两种站内前缀；外链、data:、协议相对地址都没有本地文件可读，静默跳过。
+_SITE_IMAGE_PREFIXES = ("/uploads/", "/static/")
+
+
+def _uploads_root() -> Path:
+    """上传目录：与 app/main.py 的 UPLOADS_DIR、app/routes_admin.py 的 _uploads_dir()
+    同一条规则（`<数据库所在目录>/uploads` → `/uploads`）。
+
+    `DATA_DIR` 可以显式覆盖（部署脚本与 check_markdown.py 的临时目录用它）。
+    config 延迟导入：只渲染一次 Markdown 的小脚本不该顺手在仓库里建 .secret_key。
+    """
+    configured = os.environ.get("DATA_DIR", "").strip()
+    if configured:
+        return Path(configured).expanduser().resolve() / "uploads"
+    from .config import settings  # noqa: PLC0415 —— 见 docstring 的延迟导入理由
+
+    return Path(settings.db_path).expanduser().resolve().parent / "uploads"
+
+
+def _site_image_root(prefix: str) -> Path | None:
+    """站内图片前缀 → 本地根目录；不认识的前缀返回 None。"""
+    if prefix == "/uploads/":
+        return _uploads_root()
+    if prefix == "/static/":
+        # 与 app/main.py 的 app.mount("/static", directory=str(BASE_DIR / "static")) 一致。
+        return Path(__file__).resolve().parent / "static"
+    return None
+
+
+def _png_size(data: bytes) -> tuple[int, int] | None:
+    """PNG：8 字节签名 + 第一个块必须是 IHDR，宽高是大端 uint32。"""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return (width, height) if width and height else None
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int] | None:
+    """JPEG：从 SOI 开始扫标记段，第一个 SOF（C0–CF，去掉 C4/C8/CC）带真实尺寸。
+
+    SOF 段结构：长度(2) 精度(1) 高(2) 宽(2)；其余段按长度跳过。
+    """
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        return None
+    pos = 2
+    total = len(data)
+    while pos + 4 <= total:
+        if data[pos] != 0xFF:
+            return None
+        while pos < total and data[pos] == 0xFF:  # 标记前可以有任意个填充 0xFF
+            pos += 1
+        if pos >= total:
+            return None
+        marker = data[pos]
+        pos += 1
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            continue  # 无长度的独立标记
+        if marker in (0xD9, 0xDA) or pos + 2 > total:
+            return None  # 到了 EOI / 扫描数据，说明这张图没有 SOF
+        length = struct.unpack(">H", data[pos:pos + 2])[0]
+        if length < 2:
+            return None
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            if pos + 7 > total:
+                return None
+            height = struct.unpack(">H", data[pos + 3:pos + 5])[0]
+            width = struct.unpack(">H", data[pos + 5:pos + 7])[0]
+            return (width, height) if width and height else None
+        pos += length
+    return None
+
+
+def _webp_size(data: bytes) -> tuple[int, int] | None:
+    """WebP：RIFF 容器里第一个块是 VP8 / VP8L / VP8X 三种之一。"""
+    if len(data) < 20 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return None
+    kind = data[12:16]
+    if kind == b"VP8 ":
+        if len(data) < 30 or data[23:26] != b"\x9d\x01\x2a":  # 关键帧起始码
+            return None
+        width, height = struct.unpack("<HH", data[26:30])
+        width &= 0x3FFF
+        height &= 0x3FFF
+    elif kind == b"VP8L":
+        if len(data) < 25 or data[20] != 0x2F:  # 无损格式签名
+            return None
+        bits = int.from_bytes(data[21:25], "little")
+        width = (bits & 0x3FFF) + 1
+        height = ((bits >> 14) & 0x3FFF) + 1
+    elif kind == b"VP8X":
+        if len(data) < 30:
+            return None
+        # 扩展格式的宽高是 24 位小端「画布尺寸 - 1」
+        width = int.from_bytes(data[24:27], "little") + 1
+        height = int.from_bytes(data[27:30], "little") + 1
+    else:
+        return None
+    return (width, height) if width and height else None
+
+
+def _gif_size(data: bytes) -> tuple[int, int] | None:
+    """GIF：逻辑屏幕描述符紧跟 6 字节签名，宽高是小端 uint16。"""
+    if len(data) < 10 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return None
+    width, height = struct.unpack("<HH", data[6:10])
+    return (width, height) if width and height else None
+
+
+# 站内的封面图、图标都是 SVG，浏览器只有拿到宽高（或 viewBox 的比例）才能在
+# 加载前占好位置；这里只读根 <svg> 标签，不解析整份 XML（不引 lxml/defusedxml）。
+_SVG_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_SVG_ROOT_RE = re.compile(r"<svg\b([^>]*)>", re.IGNORECASE | re.DOTALL)
+_SVG_ATTR_RE = re.compile(r"""([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+# 只认 px 与无单位的长度；`100%`、`2em` 之类没法换算成像素，交给 viewBox。
+_SVG_LENGTH_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$", re.IGNORECASE)
+
+
+def _svg_length(value: str) -> int | None:
+    match = _SVG_LENGTH_RE.match(value or "")
+    if not match:
+        return None
+    pixels = round(float(match.group(1)))
+    return pixels if pixels > 0 else None
+
+
+def _svg_size(data: bytes) -> tuple[int, int] | None:
+    """SVG：优先取根 <svg> 的 width/height 属性，没有就退回 viewBox 的宽高。"""
+    head = _SVG_COMMENT_RE.sub("", data[:4096].decode("utf-8", "replace"))
+    match = _SVG_ROOT_RE.search(head)
+    if not match:
+        return None
+    attrs = {
+        item.group(1).lower(): html.unescape(item.group(2) or item.group(3) or "").strip()
+        for item in _SVG_ATTR_RE.finditer(match.group(1))
+    }
+    width = _svg_length(attrs.get("width", ""))
+    height = _svg_length(attrs.get("height", ""))
+    if width and height:
+        return (width, height)
+    view = re.split(r"[,\s]+", attrs.get("viewbox", "").strip())
+    if len(view) == 4:
+        try:
+            view_width, view_height = float(view[2]), float(view[3])
+        except ValueError:
+            return None
+        if view_width > 0 and view_height > 0:
+            return (round(view_width), round(view_height))
+    return None
+
+
+def measure_image_size(data: bytes) -> tuple[int, int] | None:
+    """按文件头识别常见位图格式的像素尺寸；不认识或数据不完整时返回 None。
+
+    只做字节解析（不引入 Pillow：它在本项目是可选依赖，渲染主路径不能依赖它）。
+    """
+    for reader in (_png_size, _jpeg_size, _webp_size, _gif_size, _svg_size):
+        size = reader(data)
+        if size:
+            return size
+    return None
+
+
+@lru_cache(maxsize=512)
+def _cached_image_size(path_text: str, _mtime_ns: int, _size: int) -> tuple[int, int] | None:
+    """按「路径 + 修改时间 + 大小」缓存尺寸，同名替换文件会自动失效。"""
+    try:
+        with open(path_text, "rb") as handle:
+            data = handle.read(IMAGE_HEADER_BYTES)
+    except OSError:
+        return None
+    return measure_image_size(data)
+
+
+def _site_image_size(src: str) -> tuple[int, int] | None:
+    """站内图片 → 像素尺寸；外链/越界/缺失/不支持格式一律 None（缺失类会记 warning）。"""
+    source = html.unescape(src or "").strip()
+    for prefix in _SITE_IMAGE_PREFIXES:
+        if not source.startswith(prefix):
+            continue
+        # 查询串/锚点不参与文件查找（`/uploads/a.png?raw=1` 仍然指向同一个文件）。
+        tail = source.split("?", 1)[0].split("#", 1)[0][len(prefix):]
+        if not tail or "\\" in tail or "\x00" in tail:
+            logger.warning("站内图片路径不合法，跳过 width/height：%s", src)
+            return None
+        parts = Path(tail).parts
+        # 路径穿越：`..` 会跑出根目录，`~` 可能被别的层展开成用户主目录，
+        # 以 / 开头的绝对路径更不该出现在站内相对路径里。
+        if Path(tail).is_absolute() or any(
+            part in {"..", "."} or part.startswith("~") for part in parts
+        ):
+            logger.warning("站内图片路径越界，跳过 width/height：%s", src)
+            return None
+        root = _site_image_root(prefix)
+        if root is None:
+            return None
+        candidate = (root / tail).resolve()
+        if not candidate.is_relative_to(root.resolve()):
+            logger.warning("站内图片路径越界，跳过 width/height：%s", src)
+            return None
+        try:
+            stat = candidate.stat()
+        except OSError:
+            logger.warning("站内图片不存在，跳过 width/height：%s", src)
+            return None
+        if not candidate.is_file():
+            logger.warning("站内图片不是普通文件，跳过 width/height：%s", src)
+            return None
+        size = _cached_image_size(str(candidate), stat.st_mtime_ns, stat.st_size)
+        if size is None:
+            logger.warning("站内图片格式不受支持或文件头损坏，跳过 width/height：%s", src)
+        return size
+    return None
+
+
 def _add_lazy_images(html_text: str) -> str:
-    """给渲染后的 <img> 补充 loading="lazy" / decoding="async"。
+    """给渲染后的 <img> 补 loading="lazy" / decoding="async"，站内图再补 width/height。
 
     已存在的同名属性（大小写不敏感）不会重复添加；`<img>` 与 `<img />` 均可处理。
+    站内图（`/uploads/`、`/static/`）读文件头拿真实像素尺寸，把宽高写进标签，
+    图片加载前后占位一致，正文不会先塌再弹（CLS）。
     """
     if "<img" not in html_text.lower():
         return html_text
@@ -280,6 +512,17 @@ def _add_lazy_images(html_text: str) -> str:
             additions.append('loading="lazy"')
         if not _DECODING_ATTR_RE.search(tag):
             additions.append('decoding="async"')
+        found = _SRC_ATTR_RE.search(tag)
+        source = ""
+        if found:
+            source = found.group(1) if found.group(1) is not None else found.group(2)
+        size = _site_image_size(source) if source else None
+        if size:
+            width, height = size
+            if not _WIDTH_ATTR_RE.search(tag):
+                additions.append(f'width="{width}"')
+            if not _HEIGHT_ATTR_RE.search(tag):
+                additions.append(f'height="{height}"')
         if not additions:
             return tag
         if tag.endswith("/>"):
@@ -309,26 +552,75 @@ def _fix_tasklist_a11y(html_text: str) -> str:
     return _TASKLIST_INPUT_RE.sub(_repl, html_text)
 
 
-_TABLE_RE = re.compile(r"<table>.*?</table>", re.DOTALL)
+_TABLE_RE = re.compile(
+    r"<table\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>.*?</table>", re.S | re.I
+)
+_TBODY_RE = re.compile(r"<tbody\b", re.I)
+_TH_TAG_RE = re.compile(r"<th\b((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>", re.I)
+_SCOPE_ATTR_RE = re.compile(r"\bscope\s*=", re.I)
+_CELL_START_RE = re.compile(r"<(?:th|td)\b", re.I)
+# 上一趟自己写出来的 wrapper 结尾；用它判断表格是否已经包过（幂等）。
+_TABLE_WRAPPER_TAIL_RE = re.compile(
+    r'<div class="table-scroll" role="region" aria-label="表格 \d+" tabindex="0">$'
+)
+
+
+def _add_table_scopes(table_html: str) -> str:
+    """给 <th> 补 scope：屏幕阅读器才知道这个格子是哪一列 / 哪一行的表头。
+
+    判据刻意保持简单（python-markdown 生成的表格里只有 <thead>，行标题只可能
+    来自作者手写的 HTML 表格）：
+
+    - `<tbody>` 里某一行最前面的单元格如果是 `<th>`，它是这一行的行标题 → `scope="row"`；
+    - 其余 `<th>`（`<thead>` 里的、行中间的）都是列标题 → `scope="col"`。
+
+    已经有 scope 的（作者手写）原样保留，所以对同一段 HTML 再跑一次不会有变化。
+    """
+    body = _TBODY_RE.search(table_html)
+    body_start = body.start() if body else len(table_html)
+
+    def _repl(match: re.Match) -> str:
+        attrs = match.group(1) or ""
+        if _SCOPE_ATTR_RE.search(attrs):
+            return match.group(0)
+        row_open = table_html.rfind("<tr", 0, match.start())
+        in_body = row_open != -1 and row_open > body_start
+        row_open_end = table_html.find(">", row_open) + 1 if row_open != -1 else 0
+        first_cell = not _CELL_START_RE.search(table_html[row_open_end:match.start()])
+        scope = "row" if (in_body and first_cell) else "col"
+        return f'<th scope="{scope}"{attrs}>'
+
+    return _TH_TAG_RE.sub(_repl, table_html)
 
 
 def _wrap_tables(html_text: str) -> str:
-    """把 <table> 包进可聚焦的横向滚动容器。
+    """把 <table> 包进可聚焦的横向滚动容器，并给表格一个页内唯一的可访问名称。
 
     直接给 <table> 设 display:block 也能横向滚动，但那样表格对屏幕阅读器
     就退化成一块纯文本：行、列、表头的对应关系全丢了。改成外层 div 负责滚动，
     表格保持 display:table；容器补 role="region" 与 tabindex="0"，
     键盘用户聚焦后可以用方向键左右滚动。
 
-    每次渲染只调用一次（render_markdown 内部），不做重复包裹判断。
+    容器名按页内出现顺序编号（`表格 1`、`表格 2`……）：一页多表时两个 region
+    同名，屏幕阅读器的「区域」列表里根本分不清哪个是哪个。
+
+    幂等：已经包过 wrapper 的表格不再叠第二层（判断依据是前文紧邻本次自己
+    产出的 wrapper 开头标签）；<th> 的 scope 同样只补一次。
     """
-    if "<table" not in html_text:
+    if "<table" not in html_text.lower():
         return html_text
 
+    counter = 0
+
     def _repl(match: re.Match) -> str:
+        nonlocal counter
+        counter += 1
+        table_html = _add_table_scopes(match.group(0))
+        if _TABLE_WRAPPER_TAIL_RE.search(html_text[: match.start()]):
+            return table_html
         return (
-            '<div class="table-scroll" role="region" aria-label="表格" tabindex="0">'
-            f"{match.group(0)}</div>"
+            '<div class="table-scroll" role="region" '
+            f'aria-label="表格 {counter}" tabindex="0">{table_html}</div>'
         )
 
     return _TABLE_RE.sub(_repl, html_text)
