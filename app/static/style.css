@@ -2813,47 +2813,41 @@ body.lightbox-open {
   font-size: var(--fs-sm);
 }
 
-.footer__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+/* 页脚只有一行收尾：版权、页脚文案、订阅与仓库。
+   页头已经常驻主导航，这里再列一遍纯粹是噪声，所以没有 .footer__nav。 */
+.footer__line {
+  text-align: center;
 }
 
-.footer__title {
-  margin-bottom: 0.3rem;
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.footer__desc {
+.footer__meta {
   margin: 0;
-  max-width: 34em;
-  font-size: var(--fs-sm);
-  line-height: 1.7;
-}
-
-.footer__nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 1.1rem;
-  font-size: var(--fs-sm);
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.45rem;
+  font-size: var(--fs-xs);
+  line-height: 1.9;
 }
 
-.footer__nav a {
+.footer__meta a {
   color: var(--ink-2);
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-underline-offset: 0.2em;
 }
 
-.footer__nav a:hover {
+.footer__meta a:hover {
   color: var(--accent);
+}
+
+.footer__sep {
+  color: var(--line-2);
 }
 
 .footer__repo {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .footer__repo svg {
@@ -2863,20 +2857,6 @@ body.lightbox-open {
 
 .footer__repo:hover svg {
   opacity: 1;
-}
-
-.footer__meta {
-  font-size: var(--fs-xs);
-  line-height: 1.8;
-}
-
-.footer__meta p {
-  margin: 0;
-}
-
-.footer__built {
-  color: var(--muted);
-  opacity: 0.8;
 }
 
 .progress-bar {
@@ -3134,11 +3114,6 @@ mark.hl {
     align-items: start;
   }
 
-  .footer__grid {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
-    gap: 2rem;
-  }
-
   .about {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: center;
@@ -3346,11 +3321,6 @@ mark.hl {
   .pager__page {
     min-width: 40px;
     height: 40px;
-  }
-
-  .footer__nav a {
-    display: inline-block;
-    padding-block: 0.35rem;
   }
 
   /* 固定背景 + backdrop-filter 在低端机上是掉帧主因，移动端降级。 */

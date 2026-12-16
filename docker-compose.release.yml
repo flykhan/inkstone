@@ -17,7 +17,7 @@ services:
   blog:
     # 默认值跟着 CHANGELOG 顶部版本走（scripts/check_version.py 会校验，CI 里跑）。
     # 想装别的版本不用改文件：INKSTONE_VERSION=2.6.0 docker compose ... up -d
-    image: flykhan/inkstone:${INKSTONE_VERSION:-2.9.1}
+    image: flykhan/inkstone:${INKSTONE_VERSION:-2.10.0}
     container_name: inkstone
     # 容器内固定监听 8000；默认只绑定本机，公网访问走反向代理
     ports:

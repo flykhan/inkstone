@@ -120,29 +120,25 @@
   </main>
 
   <footer class="site-footer">
-    <div class="shell footer__grid">
-      <div class="footer__brand">
-        <p class="footer__title">{{ site.site_title }}</p>
-        <p class="footer__desc">{{ site.site_description }}</p>
-      </div>
-      <nav class="footer__nav" aria-label="页脚导航">
-        <a href="/">首页</a>
-        <a href="/archive">归档</a>
-        <a href="/tags">标签</a>
-        <a href="/about">关于</a>
+    {#- 页脚只做收尾，不再重复页头的导航与站名：滚到底的人要找的是订阅和仓库。
+        页脚文案（后台「页脚文字」）本身就是整行版权，所以别再拼一次 © 与站名。 -#}
+    <div class="shell footer__line">
+      <p class="footer__meta">
+        {% if site.footer_text %}
+          <span>{{ site.footer_text|footer }}</span>
+        {% else %}
+          <span>© {{ now_year }} {{ site.site_title }}</span>
+        {% endif %}
+        <span class="footer__sep" aria-hidden="true">·</span>
         <a href="/feed.xml">RSS</a>
         {% if site.site_repo_url %}
+          <span class="footer__sep" aria-hidden="true">·</span>
           <a class="footer__repo" href="{{ site.site_repo_url }}" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.51 2.87 8.34 6.84 9.69.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.36 9.36 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"></path></svg>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.51 2.87 8.34 6.84 9.69.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.36 9.36 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"></path></svg>
             GitHub
           </a>
         {% endif %}
-        {% if user %}<a href="/admin">后台</a>{% endif %}
-      </nav>
-      <div class="footer__meta">
-        <p>{{ site.footer_text|footer }}</p>
-        <p class="footer__built">FastAPI × SQLite</p>
-      </div>
+      </p>
     </div>
   </footer>
 

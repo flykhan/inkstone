@@ -222,7 +222,7 @@
 | 空状态 | `.empty` | `__title` | — | 各列表页 |
 | 空提示 | `.empty-note` | — | — | post.html 评论区 |
 | 404 | `.notfound` | `__code` `__title` `__text` `__actions` | — | 404.html |
-| 页脚 | `.site-footer` | `.footer__grid` `.footer__brand` `__title` `__desc` `__nav` `__meta` `__built` | — | base.html |
+| 页脚 | `.site-footer` | `.footer__line` `.footer__meta` `.footer__sep` `.footer__repo`（只有一行：版权文案 · RSS · GitHub，不重复页头导航） | — | base.html |
 | 返回顶部 | `.to-top` | — | `.is-visible`（滚动 > 560px） | base.html + app.js ③ |
 | 阅读进度 | `.progress-bar` | — | 仅 `.page--article` 生效，`transform: scaleX()` | base.html + app.js ③ |
 | 命令面板 | `.cmdk` | `__panel` `__field` `__input` `__esc` `__hint` `__results` `__item` `__item-title` `__item-meta` `__item-snippet` `__empty` `__foot` | `.is-cursor`（键盘高亮） | base.html + app.js ⑨ |
