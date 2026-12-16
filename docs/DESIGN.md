@@ -369,6 +369,7 @@
 - 中文标题不做词级避头尾：`text-wrap: pretty` 只优化末行长度，两行标题仍可能在词中断行（如「并/发」）。
 - 分页器把全部页码算进 `pagination.page_urls`，文章量上千时应改成窗口式生成。
 - `/api/search` 一次最多返回 20 条，完整搜索页最多 50 条，不做分页。
+- HTML 页面用弱 ETag（body 的 sha256 前 16 位，gzip 与 identity 共用同一个值）：`max-age=0, must-revalidate` 下第二次导航只回 304、不传正文；但浏览器仍会每次回源校验，且 304 只省带宽不省渲染。后台 `no-store` 页面与 RSS / sitemap 不加校验器。
 
 ---
 

@@ -21,7 +21,7 @@ SEO/元信息是否齐全、RSS 与 sitemap 是否合法、HTTP 缓存与安全�
   2. HTML 结构
   3. SEO / 元信息
   4. RSS / Sitemap
-  5. HTTP 头
+  5. HTTP 头（含 ETag 条件请求）
   6. Markdown / 数学渲染
 """
 
@@ -180,10 +180,17 @@ class Site:
             return path
         return self.base + (path if path.startswith("/") else "/" + path)
 
-    def fetch(self, path: str, method: str = "GET") -> Response:
-        """发起请求；3xx 不跟随，4xx/5xx 用 HTTPError 捕获后原样返回。"""
+    def fetch(
+        self, path: str, method: str = "GET", headers: dict[str, str] | None = None
+    ) -> Response:
+        """发起请求；3xx 不跟随，4xx/5xx 用 HTTPError 捕获后原样返回。
+
+        ``headers`` 用于条件请求（If-None-Match），其余场景沿用默认请求头。
+        """
         url = self.resolve(path)
         request = urllib.request.Request(url, method=method)
+        for key, value in (headers or {}).items():
+            request.add_header(key, value)
         try:
             with self._opener.open(request, timeout=self.timeout) as resp:
                 body = b"" if method == "HEAD" else resp.read()
@@ -1272,6 +1279,155 @@ def _head_probe_paths(ctx: Context) -> list[str]:
     return paths
 
 
+def _flip_etag(etag: str) -> str:
+    """把 ETag 摘要的最后一位十六进制定值改掉，模拟「内容已经变了」的旧校验值。"""
+    parts = etag.split('"')
+    if len(parts) < 3:
+        return etag + "-stale"
+    digest = parts[1]
+    flipped = digest[:-1] + ("0" if digest[-1] != "0" else "1")
+    return etag.replace(digest, flipped, 1)
+
+
+def verify_etag(ctx: Context) -> None:
+    """第 5 节补充：HTML 页面带 ETag，条件请求回 304（缓存校验器）。
+
+    背景：公共页面发 `public, max-age=0, must-revalidate`，等于每次导航都要回源；
+    没有校验器时浏览器只能整页重下（首页 22 KB / gzip 6 KB）。这里逐条验证
+    校验器存在、条件请求生效、无关表示（RSS / sitemap / 后台）不被误加，
+    以及 HEAD 组合不吐实体。
+    """
+    checker = ctx.checker
+    site = ctx.site
+
+    home = site.fetch("/")
+    etag = home.header("etag")
+    if home.status != 200:
+        checker.failed(SECTION_HEAD, "首页有 ETag", _fmt_status(home))
+        return
+    if not etag:
+        checker.failed(SECTION_HEAD, "首页有 ETag", "响应缺少 ETag")
+        return
+    checker.passed(SECTION_HEAD, "首页有 ETag", etag)
+
+    # 弱校验格式：gzip 与 identity 共用一个校验值，所以只能是 W/"<hex>"。
+    if re.fullmatch(r'W/"[0-9a-f]{16}"', etag):
+        checker.passed(SECTION_HEAD, "首页 ETag 为弱校验格式", etag)
+    else:
+        checker.failed(
+            SECTION_HEAD,
+            "首页 ETag 为弱校验格式",
+            f'实际 {etag!r}（期望 W/"<16 位十六进制>"）',
+        )
+
+    revalidated = site.fetch("/", headers={"If-None-Match": etag})
+    problems: list[str] = []
+    if revalidated.status != 304:
+        problems.append(f"{_fmt_status(revalidated)}（期望 304）")
+    if revalidated.body:
+        problems.append(f"304 带了 {len(revalidated.body)}B 实体")
+    if revalidated.header("etag") != etag:
+        problems.append(f"304 的 ETag={revalidated.header('etag')!r} 与 200 不一致")
+    if "must-revalidate" not in revalidated.header("cache-control"):
+        problems.append(
+            f"304 的 Cache-Control={revalidated.header('cache-control')!r} 丢了缓存策略"
+        )
+    if "accept-encoding" not in revalidated.header("vary").lower():
+        problems.append(f"304 的 Vary={revalidated.header('vary')!r} 缺 Accept-Encoding")
+    if problems:
+        checker.failed(
+            SECTION_HEAD, "If-None-Match 命中回 304 且无实体", "；".join(problems)
+        )
+    else:
+        checker.passed(
+            SECTION_HEAD,
+            "If-None-Match 命中回 304 且无实体",
+            "304 · ETag / Cache-Control / Vary 齐全",
+        )
+
+    # 校验值不匹配必须回 200：内容变了还回 304，浏览器会一直用旧页面。
+    stale = site.fetch("/", headers={"If-None-Match": _flip_etag(etag)})
+    if stale.status == 200 and stale.body:
+        checker.passed(
+            SECTION_HEAD, "旧 ETag 不匹配时回 200 全量", f"200 · {len(stale.body)}B"
+        )
+    else:
+        checker.failed(
+            SECTION_HEAD,
+            "旧 ETag 不匹配时回 200 全量",
+            f"{_fmt_status(stale)} · {len(stale.body)}B",
+        )
+
+    # If-None-Match: * 表示「只要有任何一份副本就算命中」。
+    star = site.fetch("/", headers={"If-None-Match": "*"})
+    if star.status == 304 and not star.body:
+        checker.passed(SECTION_HEAD, "If-None-Match: * 回 304", "304 · 无实体")
+    else:
+        checker.failed(
+            SECTION_HEAD,
+            "If-None-Match: * 回 304",
+            f"{_fmt_status(star)} · {len(star.body)}B",
+        )
+
+    # HEAD + If-None-Match：304、无实体，Content-Length 缺省或 0 都算合规。
+    head = site.fetch("/", "HEAD", headers={"If-None-Match": etag})
+    length = head.header("content-length")
+    if head.status != 304:
+        checker.failed(
+            SECTION_HEAD, "HEAD + If-None-Match 回 304",
+            f"{_fmt_status(head)}（期望 304）",
+        )
+    elif length not in ("", "0"):
+        checker.failed(
+            SECTION_HEAD, "HEAD + If-None-Match 回 304",
+            f"304 带着 Content-Length={length}",
+        )
+    else:
+        checker.passed(
+            SECTION_HEAD,
+            "HEAD + If-None-Match 回 304",
+            f"304 · Content-Length={length or '缺省'}",
+        )
+
+    # 404 也是 HTML 页面：有 ETag 才能复用那份「这里没有内容」。
+    missing = site.fetch("/__verify-404__")
+    if missing.status == 404 and missing.header("etag"):
+        checker.passed(SECTION_HEAD, "404 页面有 ETag", missing.header("etag"))
+    else:
+        checker.failed(
+            SECTION_HEAD,
+            "404 页面有 ETag",
+            f"{_fmt_status(missing)} · ETag={missing.header('etag')!r}",
+        )
+
+    # 后台是 no-store：给它校验器反而会让浏览器以为存着一份可复用副本。
+    login = site.fetch("/admin/login")
+    if login.status != 200:
+        checker.skipped(SECTION_HEAD, "/admin/login 不带 ETag", _fmt_status(login))
+    elif login.header("etag"):
+        checker.failed(
+            SECTION_HEAD,
+            "/admin/login 不带 ETag",
+            f"实际 ETag={login.header('etag')!r}",
+        )
+    else:
+        checker.passed(
+            SECTION_HEAD, "/admin/login 不带 ETag", "no-store 页面跳过校验器"
+        )
+
+    # 非 HTML 表示保持原样：RSS / sitemap 不进这条中间件。
+    for path in ("/feed.xml", "/sitemap.xml"):
+        resp = site.fetch(path)
+        if resp.status == 200 and not resp.header("etag"):
+            checker.passed(SECTION_HEAD, f"{path} 不受 HTML ETag 影响", "200 · 无 ETag")
+        else:
+            checker.failed(
+                SECTION_HEAD,
+                f"{path} 不受 HTML ETag 影响",
+                f"{_fmt_status(resp)} · ETag={resp.header('etag')!r}",
+            )
+
+
 # ---------------------------------------------------------------------------
 # 第 6 节：Markdown / 数学渲染
 # ---------------------------------------------------------------------------
@@ -1483,6 +1639,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_feeds(ctx)
         verify_headers(ctx)
         verify_head(ctx)
+        verify_etag(ctx)
         verify_markdown(ctx)
     except KeyboardInterrupt:
         print("已中断。", file=sys.stderr)
