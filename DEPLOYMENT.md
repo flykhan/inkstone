@@ -322,6 +322,8 @@ curl -sI https://blog.example.com/static/style.css?v=1 | grep -i cache-control
 
 看到 `immutable` 说明请求打到了应用——代理层直出文件的话，这个头就没有了。
 
+如果开了 `gzip on`，注意 `Vary: Accept-Encoding` 会发两遍：应用自己的 `GZipMiddleware` 发一次，`gzip_vary` 再发一次。让一边独占即可（nginx 侧 `proxy_hide_header Vary;` 加 `add_header Vary Accept-Encoding always;`，并 `gzip_vary off;`），否则同一个 URL 的缓存键会分裂。
+
 反代这边**不要**再给 `/static/`、`/uploads/` 写 `expires`。`expires 1d` 会把应用发的 `max-age=31536000, immutable` 覆盖成一天，`?v=` 那套缓存失效策略跟着就废了；`/uploads/` 同理（应用对上传文件发一天，因为它们不带宽缓存指纹）。代理只管转发和压缩，缓存头交给应用统一定。
 
 ---

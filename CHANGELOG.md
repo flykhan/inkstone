@@ -26,6 +26,30 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.9.0] - 2026-12-16
+
+把审计报告剩下的结构化数据与模板语义打磨完，顺手补上正文图片的固有尺寸。
+
+### Added
+
+- 文章页结构化数据改报 `BlogPosting`（`Article` 的子类型，博客场景更具体），补 `publisher`（`Organization` + 站点头像或 180×180 图标作 logo，站点名为空时整段不输出）与 `author.url`/`author.image`；首页 `WebSite` 补 `potentialAction.SearchAction`（`/search?q={search_term_string}`）。搜索引擎与分享卡片解析都吃这几项。
+- 正文图片注入 `width`/`height`：站内图（`/uploads/`、`/static/`）读文件头取真实像素并写进 `<img>`，消除首屏抖动（CLS）。PNG/JPEG/WebP/GIF 纯 `struct` 解析，SVG 取 `viewBox`，全部不引入 Pillow；外链、越界路径、缺文件、未知格式一律不加属性并记一条 warning。作者自己写了宽高的不覆盖。
+- 正文表格的容器 `aria-label` 改成按出现顺序编号（`表格 1`、`表格 2`），所有 `<th>` 补 `scope`（`<tbody>` 行首推 `row`，其余 `col`）。此前一页两张表就有两个同名 region，读屏软件分不清。
+
+### Changed
+
+- 首页 `<h1>` 改成站名（`sr-only`），标语降为 `<h2 class="masthead__title">`：视觉一字未改，但页面主标题与 `<title>` 对齐了。
+- 首页精选卡片的「阅读全文」改成「读《文章标题》」：它原先与同目标的 h2 链接文案重复，读屏软件列链接时三条一模一样的条目。
+- `/page/N` 与后台首页链接补 `aria-current="page"`：此前只有 `is-active` 的视觉态，`/page/2` 上「首页」高亮却没告诉辅助技术。
+- 表单占位符统一 `color: var(--muted)`（`.input`、命令面板输入框、正文里的 textarea），不再依赖各浏览器 UA 默认色。
+
+### Fixed
+
+- `dateModified` 不早于 `datePublished`：导入的文章 `updated_at` 是导入时刻，可能早于后设的发布时间，结构化数据里这条会被判成数据错误。
+- CSP 补 `frame-ancestors 'self'`（点击劫持防护不再只靠 `X-Frame-Options`）。
+- HSTS 补 `includeSubDomains`：`deploy/nginx.conf`、`deploy/Caddyfile`、`DEPLOYMENT.md` 一并更新，并写明前提是「所有子域只走 https」——加了就是一年期的承诺。
+- `verify_site.py` 79 项、`check_markdown.py` 136 项：新增 `BlogPosting`/publisher/`dateModified`、`SearchAction`、`aria-current`、CSP、表格编号与 `scope`、图片宽高、渲染幂等断言。
+
 ## [2.8.0] - 2026-12-16
 
 一波来自线上审计的修复：打印、无障碍、SEO 与 HTTP 语义。审计报告里 36 条（1 条 P0、18 条 P1）主要落在这一版。
