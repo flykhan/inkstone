@@ -191,12 +191,13 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:c71a5814992387a0d916b884657fb3f1398f814fb0fa2912ba010a9d13f7c176
+sha256:d2f85d5805709e7c364c2d95dd9947479de9ce6bda14c18ad2fa98bd8d215f7d
 ```
 
 | Tag | 说明 |
 |---|---|
-| `2.9.1` | 固定版本（当前最新：HTML 页面 ETag 与条件请求） |
+| `2.10.0` | 固定版本（当前最新：页脚收成一行） |
+| `2.9.1` | HTML 页面 ETag 与条件请求 |
 | `2.9.0` | 结构化数据、表格语义与图片固有尺寸 |
 | `2.8.0` | 打印配色、无障碍与 SEO/HTTP 修复 |
 | `2.7.0` | 每篇文章自动生成分享卡 |
@@ -209,7 +210,7 @@ sha256:c71a5814992387a0d916b884657fb3f1398f814fb0fa2912ba010a9d13f7c176
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:2.9.1
+docker pull flykhan/inkstone:2.10.0
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
