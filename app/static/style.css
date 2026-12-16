@@ -2667,6 +2667,14 @@ body.lightbox-open {
   min-height: 7rem;
 }
 
+/* 占位符统一用 --muted：浏览器默认色在深浅两套主题下都偏灰、
+   对比度不足，评论框（.input.input--area）与命令面板尤其明显。 */
+.input::placeholder,
+.cmdk__input::placeholder,
+.prose textarea::placeholder {
+  color: var(--muted);
+}
+
 .form-actions {
   display: flex;
   align-items: center;

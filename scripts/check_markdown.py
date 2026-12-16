@@ -18,9 +18,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import struct
 import sys
+import tempfile
 import traceback
+import zlib
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
@@ -214,6 +218,50 @@ NESTED_ANCHOR_DOC = (
     "\n"
     '<a href="https://example.com/d"><code>ls -l</code></a>\n'
 )
+
+# 一页多表：每个 .table-scroll 容器都要有页内唯一的可访问名称，
+# 否则屏幕阅读器的「区域」列表里两个「表格」根本分不清。
+MULTI_TABLE_DOC = (
+    "| 名称 | 数量 |\n"
+    "| :--- | ---: |\n"
+    "| 甲 | 1 |\n"
+    "\n"
+    "两表之间的段落。\n"
+    "\n"
+    "| 名称 | 数量 |\n"
+    "| --- | --- |\n"
+    "| 乙 | 2 |\n"
+)
+
+# 手写 HTML 表格：<tbody> 行首的 <th> 是行标题（scope="row"），
+# <thead> 里的才是列标题（scope="col"）。
+ROW_HEADER_TABLE_DOC = (
+    "<table>\n"
+    "<thead><tr><th>项目</th><th>数值</th></tr></thead>\n"
+    "<tbody><tr><th>厚度</th><td>12 mm</td></tr></tbody>\n"
+    "</table>\n"
+)
+
+
+def make_test_png(width: int, height: int) -> bytes:
+    """构造一张真实可解析的 PNG（IHDR + IDAT + IEND），尺寸就是入参。"""
+
+    def _chunk(kind: bytes, payload: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
+            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    scanlines = b"".join(b"\x00" + b"\x11\x22\x33" * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(scanlines))
+        + _chunk(b"IEND", b"")
+    )
 
 # ---------------------------------------------------------------------------
 # 断言收集与输出
@@ -409,7 +457,7 @@ def check_structure(checks: Checks, html: str) -> None:
     checks.expect(section, "表格滚动容器可聚焦且带可访问名称",
                   bool(wrapper and 'tabindex="0"' in wrapper and 'role="region"' in wrapper
                        and 'aria-label=' in wrapper),
-                  'role="region" tabindex="0" aria-label="表格"', wrapper or "")
+                  'role="region" tabindex="0" aria-label="表格 1"', wrapper or "")
 
     # 围栏代码：Pygments 会把语言类挂在容器上（<div class="language-python highlight">），
     # 没有 Pygments 时则挂在 <code class="language-python"> 上，两者都算通过。
@@ -919,6 +967,153 @@ def check_nested_anchors(checks: Checks, render) -> None:
                   '<a href="/x">X</a>', stray)
 
 
+def check_tables_and_images(checks: Checks, render) -> None:
+    """表格语义（编号 / scope / 幂等）与站内图片尺寸注入（#21 #22 #23 的验收）。"""
+    section = "表格语义 / 图片尺寸"
+
+    from app.markdown_render import _wrap_tables, measure_image_size  # 局部导入：直接测这两步
+
+    html = str(render(MULTI_TABLE_DOC))
+    labels = re.findall(r'<div class="table-scroll"[^>]*aria-label="([^"]*)"', html)
+    checks.expect(section, "多表格容器按出现顺序编号（表格 1 / 表格 2）",
+                  labels == ["表格 1", "表格 2"], '["表格 1", "表格 2"]', f"实际：{labels}")
+    checks.expect(section, "多表格 aria-label 不重复",
+                  len(labels) == 2 and len(set(labels)) == len(labels),
+                  "2 个互不相同的名称", f"{len(labels)} 个：{labels}")
+    checks.expect(section, "wrapper 数量 == 表格数量（没有漏包/重包）",
+                  html.count('class="table-scroll"') == 2 and html.count("<table") == 2,
+                  "2 个 .table-scroll / 2 个 <table>",
+                  f"{html.count('class=\"table-scroll\"')} / {html.count('<table')}")
+
+    th_tags = re.findall(r"<th\b[^>]*>", html)
+    missing = [tag for tag in th_tags if not re.search(r'\bscope="(?:col|row)"', tag)]
+    checks.expect(section, "每个 <th> 都有 scope", bool(th_tags) and not missing,
+                  '所有 <th> 带 scope="col" 或 scope="row"',
+                  f"{len(missing)}/{len(th_tags)} 个缺 scope：{missing[:2]}")
+    checks.expect(section, "管道表格的表头都是列标题（scope=col）",
+                  bool(th_tags) and all('scope="col"' in tag for tag in th_tags),
+                  '全部 scope="col"', str(th_tags[:3]))
+
+    row_html = str(render(ROW_HEADER_TABLE_DOC))
+    row_scope = re.findall(r'<th scope="row"[^>]*>([^<]*)</th>', row_html)
+    checks.expect(section, "tbody 行首 <th> 用 scope=row（行标题）",
+                  row_scope == ["厚度"], '["厚度"]', f"实际：{row_scope}")
+    checks.expect(section, "thead 的 <th> 仍是 scope=col",
+                  row_html.count('scope="col"') == 2,
+                  "2 个 scope=\"col\"", f"{row_html.count('scope=\"col\"')} 个")
+
+    again = _wrap_tables(html)
+    checks.expect(section, "再跑一次 _wrap_tables 不叠第二层 wrapper", again == html,
+                  "输出与输入逐字节相同",
+                  f"表格数 {html.count('<table')} / wrapper 数 {again.count('table-scroll')}")
+    checks.expect(section, "wrapper 的 aria-label 在二次处理后不变",
+                  re.findall(r'aria-label="([^"]*)"', again) == labels,
+                  f"{labels}", f"{re.findall(r'aria-label=\"([^\"]*)\"', again)}")
+
+    # 站内图片尺寸：用临时 DATA_DIR 放一张真实 PNG，走完整的文件头探测路径。
+    previous = os.environ.get("DATA_DIR")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["DATA_DIR"] = tmp
+        try:
+            uploads = Path(tmp) / "uploads"
+            uploads.mkdir()
+            (uploads / "probe.png").write_bytes(make_test_png(3, 2))
+            (uploads / "probe.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32"></svg>',
+                encoding="utf-8",
+            )
+            doc = (
+                "![探针](/uploads/probe.png)\n"
+                "\n"
+                "![SVG 探针](/uploads/probe.svg)\n"
+                "\n"
+                "![外链](https://example.com/a.png)\n"
+                "\n"
+                "![越界](/uploads/../escape.png)\n"
+                "\n"
+                "![不存在](/uploads/missing-file.png)\n"
+            )
+            first = str(render(doc))
+            second = str(render(doc))
+        finally:
+            if previous is None:
+                os.environ.pop("DATA_DIR", None)
+            else:
+                os.environ["DATA_DIR"] = previous
+
+    probe = find_tag(first, r'<img\b[^>]*src="/uploads/probe\.png"[^>]*>')
+    checks.expect(section, "站内 PNG 注入真实 width/height",
+                  bool(probe) and 'width="3"' in probe and 'height="2"' in probe,
+                  'width="3" height="2"', probe or snippet(first, "/uploads/probe.png"))
+    checks.expect(section, "注入尺寸的同时保留 loading/decoding",
+                  bool(probe) and 'loading="lazy"' in probe and 'decoding="async"' in probe,
+                  'loading="lazy" decoding="async"', probe or "")
+    svg_probe = find_tag(first, r'<img\b[^>]*src="/uploads/probe\.svg"[^>]*>')
+    checks.expect(section, "站内 SVG 用 viewBox 补 width/height",
+                  bool(svg_probe) and 'width="64"' in svg_probe and 'height="32"' in svg_probe,
+                  'width="64" height="32"', svg_probe or "")
+
+    external = find_tag(first, r'<img\b[^>]*src="https://example\.com/a\.png"[^>]*>')
+    checks.expect(section, "外链图片不加 width/height",
+                  bool(external) and "width=" not in external and "height=" not in external,
+                  "只有 loading/decoding", external or "")
+    escape = find_tag(first, r'<img\b[^>]*src="/uploads/\.\./escape\.png"[^>]*>')
+    checks.expect(section, "路径穿越（/uploads/../）不加 width/height",
+                  bool(escape) and "width=" not in escape,
+                  "不加属性、不抛异常", escape or "")
+    missing_img = find_tag(first, r'<img\b[^>]*src="/uploads/missing-file\.png"[^>]*>')
+    checks.expect(section, "文件不存在的站内图不加 width/height",
+                  bool(missing_img) and "width=" not in missing_img,
+                  "不加属性、记 warning", missing_img or "")
+    checks.expect(section, "含图片尺寸探测时两次渲染逐字节相同（幂等）", first == second,
+                  "两次输出完全相同",
+                  f"长度 {len(first)} vs {len(second)}")
+
+    checks.expect(section, "PNG 文件头解析（3×2）",
+                  measure_image_size(make_test_png(3, 2)) == (3, 2),
+                  "(3, 2)", str(measure_image_size(make_test_png(3, 2))))
+
+    gif = b"GIF89a" + struct.pack("<HH", 40, 30) + b"\x00" * 10
+    checks.expect(section, "GIF 逻辑屏幕描述符解析", measure_image_size(gif) == (40, 30),
+                  "(40, 30)", str(measure_image_size(gif)))
+
+    jpeg = (
+        b"\xff\xd8"
+        + b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00" + b"\x00" * 9
+        + b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, 120, 160, 3) + b"\x00" * 9
+    )
+    checks.expect(section, "JPEG SOF 段解析（跳过 APP0 后取宽高）",
+                  measure_image_size(jpeg) == (160, 120),
+                  "(160, 120)", str(measure_image_size(jpeg)))
+
+    webp = (
+        b"RIFF" + struct.pack("<I", 18) + b"WEBPVP8L" + struct.pack("<I", 5)
+        + b"\x2f" + (((24 - 1) | ((10 - 1) << 14)).to_bytes(4, "little"))
+    )
+    checks.expect(section, "WebP VP8L 解析", measure_image_size(webp) == (24, 10),
+                  "(24, 10)", str(measure_image_size(webp)))
+
+    svg_attr = b'<svg xmlns="http://www.w3.org/2000/svg" width="120px" height="90"></svg>'
+    checks.expect(section, "SVG 根标签 width/height 解析（含 px 单位）",
+                  measure_image_size(svg_attr) == (120, 90),
+                  "(120, 90)", str(measure_image_size(svg_attr)))
+    svg_percent = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"'
+        b' viewBox="0 0 200 100"></svg>'
+    )
+    checks.expect(section, "SVG 百分比宽高退回 viewBox",
+                  measure_image_size(svg_percent) == (200, 100),
+                  "(200, 100)", str(measure_image_size(svg_percent)))
+    svg_comment = b'<!-- <svg width="1" height="1"> --><svg viewBox="0 0 300 150"></svg>'
+    checks.expect(section, "SVG 注释里的假标签被忽略",
+                  measure_image_size(svg_comment) == (300, 150),
+                  "(300, 150)", str(measure_image_size(svg_comment)))
+
+    checks.expect(section, "未知格式返回 None（不抛异常）",
+                  measure_image_size(b"BM" + b"\x00" * 40) is None,
+                  "None", str(measure_image_size(b"BM" + b"\x00" * 40)))
+
+
 def check_toc_contract(checks: Checks, render) -> None:
     """目录契约：h2–h4 都能进目录，前端选择器与缩进样式跟着层级走。"""
     section = "目录结构"
@@ -1075,6 +1270,7 @@ def main(argv: list[str] | None = None) -> int:
     check_quoted_math(checks, render_markdown)
     check_heading_normalization(checks, render_markdown)
     check_nested_anchors(checks, render_markdown)
+    check_tables_and_images(checks, render_markdown)
     check_toc_contract(checks, render_markdown)
     check_isolation(checks, html)
     check_stability(checks, render_markdown)
