@@ -26,6 +26,16 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.9.1] - 2026-12-16
+
+### Fixed
+
+- HTML 页面终于有了校验器：新增 `ETagMiddleware`，对 `text/html` 的 200/404 响应算弱 ETag（body 的 sha256 前 16 位），请求带 `If-None-Match` 命中就直接回 304。此前页面发的是 `public, max-age=0, must-revalidate`——要求每次导航回源校验，却没有可校验的指纹，结果每次点开都把整页重新下一遍（首页 22 KB / gzip 后 6 KB）。
+  - 中间件注册在 `GZipMiddleware` 内侧，ETag 算在未压缩 body 上，所以发不发 `Accept-Encoding` 得到的都是同一个校验值；弱校验正好表达「两种编码语义等价」。
+  - 后台页面（`no-store`）与导出/备份的流式响应不加 ETag；`/feed.xml`、`/sitemap.xml`、`/static/*` 不受影响。
+  - 顺带修了两处 304 的细节：`HeadAsGetMiddleware` 不再给 304 补 `Content-Length: 0`（RFC 9110 §8.6），`attach_context` 的公共缓存头从只认 200 放宽到 200/304，否则 304 会丢掉 `Cache-Control`。
+- `verify_site.py` 89 项：新增首页 ETag 格式、`If-None-Match` 命中 304 且无实体、改一位 ETag 回 200、`*` 通配、HEAD + 条件请求、404 页有 ETag、后台与 feed/sitemap 无 ETag 等断言。
+
 ## [2.9.0] - 2026-12-16
 
 把审计报告剩下的结构化数据与模板语义打磨完，顺手补上正文图片的固有尺寸。
