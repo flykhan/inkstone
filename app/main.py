@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import mimetypes
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -27,6 +28,12 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger("inkstone")
+
+# 浏览器按 MIME 判断 @font-face 资源；部分 Python 发行版的 mimetypes 表里还没有
+# woff/woff2，StaticFiles 会回落成 application/octet-stream，配合 nosniff 可能被
+# 严格浏览器拒绝。这里显式登记，保证自托管的 Press Start 2P 返回 font/woff2。
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("font/woff", ".woff")
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = Path(settings.db_path).expanduser().resolve().parent / "uploads"

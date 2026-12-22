@@ -1238,6 +1238,9 @@ def verify_headers(ctx: Context) -> None:
     elif font_size == 0 or font_size > 20000:
         checker.failed(SECTION_HEAD, "像素字体文件可访问",
                        f"HTTP 200 但大小异常：{font_size}B（期望 ≤20KB）")
+    elif resp.content_type != "font/woff2":
+        checker.failed(SECTION_HEAD, "像素字体文件可访问",
+                       f"HTTP 200 · {font_size}B，但 Content-Type={resp.content_type!r}（期望 font/woff2）")
     else:
         checker.passed(SECTION_HEAD, "像素字体文件可访问",
                        f"HTTP 200 · {font_size}B · {resp.content_type or '未知类型'}")

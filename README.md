@@ -197,7 +197,8 @@ sha256:d2f85d5805709e7c364c2d95dd9947479de9ce6bda14c18ad2fa98bd8d215f7d
 
 | Tag | 说明 |
 |---|---|
-| `2.11.0` | 固定版本（当前最新：双主题皮肤 + 后台默认主题） |
+| `2.11.1` | 固定版本（当前最新：像素字体 MIME 修正） |
+| `2.11.0` | 双主题皮肤 + 后台默认主题 |
 | `2.10.0` | 页脚收成一行 |
 | `2.9.1` | HTML 页面 ETag 与条件请求 |
 | `2.9.0` | 结构化数据、表格语义与图片固有尺寸 |
@@ -212,7 +213,7 @@ sha256:d2f85d5805709e7c364c2d95dd9947479de9ce6bda14c18ad2fa98bd8d215f7d
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:2.11.0
+docker pull flykhan/inkstone:2.11.1
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d

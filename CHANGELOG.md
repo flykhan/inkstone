@@ -26,6 +26,12 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.11.1] - 2026-12-22
+
+### Fixed
+
+- 自托管像素字体的 MIME 类型：部分 Python 发行版的 `mimetypes` 表里没有 `.woff2`，`StaticFiles` 会把它回落成 `application/octet-stream`，与 `X-Content-Type-Options: nosniff` 同时出现时可能被严格浏览器拒绝。`app/main.py` 启动时显式登记 `font/woff2` / `font/woff`，`verify_site.py` 也断言字体响应的 `Content-Type` 为 `font/woff2`。
+
 ## [2.11.0] - 2026-12-22
 
 ### Added
