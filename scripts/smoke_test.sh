@@ -265,6 +265,16 @@ if [ -n "$SETTINGS_CSRF" ]; then
 else
   bad '设置页缺少 csrf_token'
 fi
+if contains "$TMP_DIR/settings.html" 'name="default_skin"' && contains "$TMP_DIR/settings.html" 'value="nes"'; then
+  ok '设置页包含默认主题选项（ink / nes）'
+else
+  bad '设置页缺少默认主题选项'
+fi
+if contains "$TMP_DIR/settings.html" 'class="appearance ' && contains "$TMP_DIR/settings.html" 'js-skin-option'; then
+  ok '后台包含外观菜单（主题 + 配色）'
+else
+  bad '后台缺少外观菜单'
+fi
 
 # ---------------------------------------------------------------------------
 # 7. 提交评论（匿名，待审核）

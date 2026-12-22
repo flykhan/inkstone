@@ -1,0 +1,33 @@
+<script>
+  (function () {
+    try {
+      var root = document.documentElement;
+      var skins = ["ink", "nes"];
+      var storedSkin = window.localStorage.getItem("skin");
+      var siteSkin = root.getAttribute("data-default-skin") || "ink";
+      var skin = skins.indexOf(storedSkin) !== -1
+        ? storedSkin
+        : (skins.indexOf(siteSkin) !== -1 ? siteSkin : "ink");
+      root.setAttribute("data-skin", skin);
+
+      var stored = window.localStorage.getItem("theme");
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var theme = stored === "dark" || stored === "light"
+        ? stored
+        : (prefersDark ? "dark" : "light");
+      root.setAttribute("data-theme", theme);
+      root.style.colorScheme = theme;
+
+      var colors = {
+        ink: { light: "#fbf9f5", dark: "#131210" },
+        nes: { light: "#f2efe4", dark: "#14161c" }
+      };
+      var themeMeta = document.getElementById("theme-color");
+      if (themeMeta) {
+        themeMeta.setAttribute("content", colors[skin][theme]);
+      }
+    } catch (error) {
+      /* 存储不可用时保留模板上的默认 data-skin / data-theme。 */
+    }
+  })();
+</script>

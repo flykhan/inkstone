@@ -1,4 +1,24 @@
-# 分享卡字体（og:image 用）
+# 字体说明
+
+## 前台像素字体（NES 皮肤）
+
+`press-start-2p-latin.woff2` 是从 **Press Start 2P**（SIL Open Font License 1.1）
+裁出来的拉丁子集，只含 ASCII、Latin-1 补充、常用标点与符号，4.4 KB。
+只在 `data-skin="nes"` 下通过 `--font-pixel` 引用；默认 `ink` 主题不会请求它。
+许可全文见同目录 `OFL-PressStart2P.txt`。
+
+重新生成（需要 `fonttools`）：
+
+```bash
+pyftsubset PressStart2P-Regular.ttf \
+  --unicodes='U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AC,U+2122,U+2190-2193,U+2212,U+25A0-25FF' \
+  --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize \
+  --output-file=press-start-2p-latin.woff2
+```
+
+---
+
+## 分享卡字体（og:image 用）
 
 `og-title.otf` 是从 **文泉驿微米黑（WenQuanYi Micro Hei）** 裁出来的子集，
 只含 GB2312 一级 + 二级汉字（6763 个）、可打印 ASCII 和常用中文标点，

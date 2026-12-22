@@ -96,6 +96,7 @@ DEFAULT_SETTINGS = {
     "site_repo_url": "https://github.com/flykhan/inkstone",
     "posts_per_page": "8",
     "post_order": "published",
+    "default_skin": "ink",
     "allow_comments": "1" if settings.allow_comments else "0",
 }
 

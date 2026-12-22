@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-skin="{{ default_skin }}" data-default-skin="{{ default_skin }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,36 +7,13 @@
   <meta name="robots" content="noindex, nofollow">
   <title>登录 · {{ site.site_title }}后台</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  {% include "_theme_init.html" %}
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/admin.css?v={{ asset_version }}">
-  <script>
-    /* 防闪烁：登录页独立整页，自带主题初始化 */
-    (function () {
-      try {
-        var stored = window.localStorage.getItem("theme");
-        var theme = stored === "dark" || stored === "light"
-          ? stored
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        var root = document.documentElement;
-        root.setAttribute("data-theme", theme);
-        root.style.colorScheme = theme;
-      } catch (err) { /* ignore */ }
-    }());
-  </script>
 </head>
 <body class="admin-body admin-login-body">
-  <button type="button" class="admin-icon-btn login-theme-toggle js-theme-toggle" id="admin-theme-toggle"
-          aria-label="切换到深色模式" title="切换主题">
-    <svg class="admin-icon admin-icon--to-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
-    </svg>
-    <svg class="admin-icon admin-icon--to-light" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="4"/>
-      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-    </svg>
-  </button>
+  {% set appearance_variant = "login" %}
+  {% include "_appearance.html" %}
 
   <main class="login-shell" id="main">
     <div class="login-card">

@@ -142,9 +142,13 @@ templates.env.filters.update(
 def base_context(request: Request) -> dict:
     session_user = getattr(request.state, "user", None)
     site = repo.get_settings()
+    default_skin = site.get("default_skin", "ink")
+    if default_skin not in ("ink", "nes"):
+        default_skin = "ink"
     return {
         "request": request,
         "site": site,
+        "default_skin": default_skin,
         "user": session_user,
         "csrf": getattr(request.state, "csrf", "") or "",
         "flash": build_flash(

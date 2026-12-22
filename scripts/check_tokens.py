@@ -5,9 +5,9 @@
 再用脚本把「对比度够不够」变成可自动跑的断言，而不是靠肉眼。
 
 四件事：
-1. 浅色/深色两套主题逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
+1. 纸墨 / NES 两套皮肤 × 浅色 / 深色共 4 种组合逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
 2. 扫描 token 块之外的硬编码颜色
-3. 断言字体栈只走 `--font-*` token 或 `inherit`
+3. 断言字体栈只走 `--font-*` token 或 `inherit`（@font-face 的字面族名除外）
 4. 断言打印配色自洽：`@media print` 里该重钉的正文 token 都重钉到 print-*，
    且那套 print-* 值本身对比度达标（打印曾整篇 1.24:1，是「文字印到纸上直接消失」级别的事故）
 
@@ -29,15 +29,25 @@ ROOT = Path(__file__).resolve().parent.parent
 STYLE = ROOT / "app" / "static" / "style.css"
 HIGHLIGHT = ROOT / "app" / "static" / "highlight.css"
 
-# 每个文件的 token 块：主题 → 正则。顺序即覆盖顺序（深色只覆盖颜色，缺的回落浅色）。
+# 每个文件的 token 块：皮肤/主题 → 正则。顺序即覆盖顺序。
+# 皮肤叠在明暗模式之上：ink 用 light/dark；nes 用 light/dark + nes 覆盖 + nes 深色覆盖。
 TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
     STYLE: {
         "light": re.compile(r"(?m)^:root\s*\{(.*?)\}", re.DOTALL),
         "dark": re.compile(r'(?m)^\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL),
+        "nes": re.compile(r'(?m)^\[data-skin="nes"\]\s*\{(.*?)\}', re.DOTALL),
+        "nes-dark": re.compile(
+            r'(?m)^\[data-skin="nes"\]\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL
+        ),
     },
     HIGHLIGHT: {
         "light": re.compile(r"(?m)^\.highlight\s*\{(.*?)\}", re.DOTALL),
         "dark": re.compile(r'(?m)^\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL),
+        "nes": re.compile(r'(?m)^\[data-skin="nes"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL),
+        "nes-dark": re.compile(
+            r'(?m)^\[data-skin="nes"\]\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}',
+            re.DOTALL,
+        ),
     },
 }
 
@@ -124,7 +134,7 @@ PRINT_REMAP_HIGHLIGHT = [
 ]
 
 PRINT_BLOCK = re.compile(r"@media print\s*\{(.*)\Z", re.DOTALL)
-REMAP_BLOCK = re.compile(r":root,\s*\[data-theme=\"dark\"\]\s*\{(.*?)\}", re.DOTALL)
+REMAP_BLOCK = re.compile(r":root,\s*\[data-theme=\"dark\"\][^{]*\{(.*?)\}", re.DOTALL)
 
 VAR_RE = re.compile(r"(--[a-z0-9-]+)\s*:\s*([^;]+);")
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
@@ -136,16 +146,24 @@ def parse_vars(block: str) -> dict[str, str]:
 
 
 def theme_tokens(path: Path) -> dict[str, dict[str, str]]:
-    """返回 {主题: token 表}，深色表已合并浅色表的缺失项。"""
+    """返回 {组合: token 表}：ink/nes × light/dark，缺项按 CSS 覆盖顺序回落。"""
     css = path.read_text(encoding="utf-8")
-    light_pattern = TOKEN_BLOCKS[path]["light"]
-    light_match = light_pattern.search(css)
-    if not light_match:
+    parsed: dict[str, dict[str, str]] = {}
+    for key, pattern in TOKEN_BLOCKS[path].items():
+        match = pattern.search(css)
+        parsed[key] = parse_vars(match.group(1)) if match else {}
+    light = parsed["light"]
+    if not light:
         raise SystemExit(f"错误：{path.name} 里找不到浅色 token 块")
-    light = parse_vars(light_match.group(1))
-    dark_match = TOKEN_BLOCKS[path]["dark"].search(css)
-    dark = {**light, **parse_vars(dark_match.group(1))} if dark_match else dict(light)
-    return {"light": light, "dark": dark}
+    dark = {**light, **parsed["dark"]}
+    nes_light = {**light, **parsed["nes"]}
+    nes_dark = {**dark, **parsed["nes"], **parsed["nes-dark"]}
+    return {
+        "light": light,
+        "dark": dark,
+        "nes-light": nes_light,
+        "nes-dark": nes_dark,
+    }
 
 
 def to_rgb(value: str) -> tuple[int, int, int] | None:
@@ -206,15 +224,23 @@ def _outside_tokens(css: str, path: Path) -> str:
 def find_strays(path: Path) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     css = path.read_text(encoding="utf-8")
     stripped = _outside_tokens(css, path)
+    # @font-face 的 font-family 必须是字面族名（不能写 var()），字体栈检查跳过它。
+    stripped_for_fonts = re.sub(
+        r"@font-face\s*\{[^}]*\}",
+        lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+        stripped,
+    )
     colors = []
     for match in HEX_RE.finditer(stripped):
         colors.append((stripped.count("\n", 0, match.start()) + 1, match.group(0)))
     fonts = []
-    for match in FONT_FAMILY_RE.finditer(stripped):
+    for match in FONT_FAMILY_RE.finditer(stripped_for_fonts):
         value = match.group(1).strip()
         if value.startswith("var(--font-") or value == "inherit":
             continue
-        fonts.append((stripped.count("\n", 0, match.start()) + 1, " ".join(value.split())))
+        fonts.append(
+            (stripped_for_fonts.count("\n", 0, match.start()) + 1, " ".join(value.split()))
+        )
     return colors, fonts
 
 
@@ -245,7 +271,7 @@ def main() -> int:
             if not ok:
                 failures.append(f"[{theme}] {where}{label} 对比度 {ratio:.2f} < {minimum}")
 
-    for theme in ("light", "dark"):
+    for theme in ("light", "dark", "nes-light", "nes-dark"):
         run_pairs(theme, "", TEXT_PAIRS, style[theme], style[theme])
         # 代码配色表里大量是 var(--accent-strong) 这类引用，解析时要能回落到正文 token
         merged = {**style[theme], **highlight[theme]}
@@ -267,7 +293,7 @@ def main() -> int:
     style_print = print_block(STYLE)
     remap_match = REMAP_BLOCK.search(style_print)
     if not remap_match:
-        print("✗ style.css: @media print 里没有 `:root, [data-theme=\"dark\"]` 的 token 重钉块")
+        print("✗ style.css: @media print 里没有包含深色/NES 皮肤的 token 重钉块")
         failures.append("style.css 打印 token 未重钉")
         remapped: dict[str, str] = {}
     else:

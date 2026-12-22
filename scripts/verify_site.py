@@ -802,6 +802,54 @@ def verify_html(ctx: Context) -> None:
         else:
             checker.passed(SECTION_HTML, f"{path} 站内资源", detail)
 
+    # 9) 主题皮肤：html 同时带 data-skin / data-default-skin，且值与站点默认一致；
+    #    页头/侧栏的「外观」菜单提供 ink/nes 与 跟随系统/浅色/深色 选项。
+    skin_offenders: list[str] = []
+    menu_offenders: list[str] = []
+    for path, html_text, _scan in ctx.pages:
+        html_match = re.search(r"<html\b[^>]*>", html_text, re.I)
+        tag = html_match.group(0) if html_match else ""
+        skin_match = re.search(r'\bdata-skin="([^"]+)"', tag)
+        default_match = re.search(r'\bdata-default-skin="([^"]+)"', tag)
+        if not skin_match or not default_match:
+            skin_offenders.append(f"{path}（缺 data-skin 或 data-default-skin）")
+        elif skin_match.group(1) not in ("ink", "nes") or default_match.group(1) not in ("ink", "nes"):
+            skin_offenders.append(
+                f"{path}（data-skin={skin_match.group(1)!r} / default={default_match.group(1)!r}）"
+            )
+        elif skin_match.group(1) != default_match.group(1):
+            skin_offenders.append(
+                f"{path}（服务端 data-skin={skin_match.group(1)!r} 与默认 {default_match.group(1)!r} 不一致）"
+            )
+
+        missing: list[str] = []
+        if 'class="appearance ' not in html_text and 'class="appearance"' not in html_text:
+            missing.append("外观菜单")
+        for value in ("ink", "nes"):
+            if f'data-skin-value="{value}"' not in html_text:
+                missing.append(f"皮肤选项 {value}")
+        for value in ("system", "light", "dark"):
+            if f'data-theme-value="{value}"' not in html_text:
+                missing.append(f"配色选项 {value}")
+        if "localStorage.getItem(\"skin\")" not in html_text:
+            missing.append("防闪烁皮肤脚本")
+        if missing:
+            menu_offenders.append(f"{path}（缺 {'、'.join(missing)}）")
+    _aggregate(
+        checker,
+        SECTION_HTML,
+        "html 带合法的 data-skin / data-default-skin",
+        skin_offenders,
+        f"{count} 个页面均带 data-skin 与 data-default-skin，且服务端值与默认主题一致",
+    )
+    _aggregate(
+        checker,
+        SECTION_HTML,
+        "每页都有「外观」菜单（ink/nes × 跟随系统/浅色/深色）",
+        menu_offenders,
+        f"{count} 个页面均含外观菜单、两种皮肤与三种配色选项",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 第 3 节：SEO / 元信息
@@ -1174,6 +1222,25 @@ def verify_headers(ctx: Context) -> None:
     else:
         checker.failed(SECTION_HEAD, "/static/style.css?v=1 Cache-Control 含 immutable",
                        f"实际 Cache-Control={cache_control!r}")
+
+    style_css = resp.text if resp.status == 200 else ""
+    if '[data-skin="nes"]' in style_css and "@font-face" in style_css:
+        checker.passed(SECTION_HEAD, "style.css 含 NES 皮肤与像素字体声明",
+                       '[data-skin="nes"] + @font-face')
+    else:
+        checker.failed(SECTION_HEAD, "style.css 含 NES 皮肤与像素字体声明",
+                       "缺少 [data-skin=\"nes\"] 规则或 @font-face 声明")
+
+    resp = site.fetch("/static/fonts/press-start-2p-latin.woff2")
+    font_size = len(resp.body)
+    if resp.status != 200:
+        checker.failed(SECTION_HEAD, "像素字体文件可访问", _fmt_status(resp))
+    elif font_size == 0 or font_size > 20000:
+        checker.failed(SECTION_HEAD, "像素字体文件可访问",
+                       f"HTTP 200 但大小异常：{font_size}B（期望 ≤20KB）")
+    else:
+        checker.passed(SECTION_HEAD, "像素字体文件可访问",
+                       f"HTTP 200 · {font_size}B · {resp.content_type or '未知类型'}")
 
     resp = site.fetch("/static/favicon.svg")
     cache_control = resp.header("cache-control")

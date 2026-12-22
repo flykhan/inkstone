@@ -31,13 +31,35 @@
 
   /* ------------------------------------------------------------------ 1. 主题 */
 
+  var SKIN_KEY = "skin";
+  var THEME_KEY = "theme";
+  var SKINS = ["ink", "nes"];
+  var THEME_COLORS = {
+    ink: { light: "#fbf9f5", dark: "#131210" },
+    nes: { light: "#f2efe4", dark: "#14161c" },
+  };
+
+  function readStoredSkin() {
+    try {
+      var value = window.localStorage.getItem(SKIN_KEY);
+      return SKINS.indexOf(value) !== -1 ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function readStoredTheme() {
     try {
-      var value = window.localStorage.getItem("theme");
+      var value = window.localStorage.getItem(THEME_KEY);
       return value === "dark" || value === "light" ? value : null;
     } catch (error) {
       return null;
     }
+  }
+
+  function defaultSkin() {
+    var value = root.getAttribute("data-default-skin");
+    return SKINS.indexOf(value) !== -1 ? value : "ink";
   }
 
   function systemTheme() {
@@ -46,42 +68,128 @@
       : "light";
   }
 
-  function persistTheme(theme) {
+  function currentSkin() {
+    return root.getAttribute("data-skin") === "nes" ? "nes" : "ink";
+  }
+
+  function persistValue(key, value) {
     try {
-      window.localStorage.setItem("theme", theme);
+      window.localStorage.setItem(key, value);
     } catch (error) {
       /* 隐私模式下写入失败，忽略即可。 */
     }
   }
 
-  function applyTheme(theme, options) {
-    var settings = options || {};
-    root.setAttribute("data-theme", theme);
-    root.style.colorScheme = theme;
-    if (settings.persist) {
-      persistTheme(theme);
+  function removeStored(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (error) {
+      /* 隐私模式下删除失败，忽略即可。 */
     }
+  }
 
+  function syncThemeColor() {
     var meta = doc.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute("content", theme === "dark" ? "#131210" : "#fbf9f5");
+    if (!meta) {
+      return;
     }
+    var skinColors = THEME_COLORS[currentSkin()] || THEME_COLORS.ink;
+    meta.setAttribute("content", skinColors[root.getAttribute("data-theme") === "dark" ? "dark" : "light"]);
+  }
 
-    $$("#theme-toggle").forEach(function (button) {
-      var label = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
-      button.setAttribute("aria-label", label);
-      button.setAttribute("title", label);
-      button.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+  function syncAppearance() {
+    var skin = currentSkin();
+    var themeMode = readStoredTheme() || "system";
+    $$(".js-skin-option").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-skin-value") === skin ? "true" : "false");
+    });
+    $$(".js-theme-option").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === themeMode ? "true" : "false");
     });
   }
 
+  function closeAppearance(element) {
+    var menu = element && element.closest ? element.closest("details.appearance") : null;
+    if (menu) {
+      menu.open = false;
+    }
+  }
+
+  function applySkin(skin, options) {
+    var settings = options || {};
+    var next = SKINS.indexOf(skin) !== -1 ? skin : "ink";
+    root.setAttribute("data-skin", next);
+    if (settings.persist) {
+      persistValue(SKIN_KEY, next);
+    }
+    syncThemeColor();
+    syncAppearance();
+  }
+
+  function applyTheme(theme, options) {
+    var settings = options || {};
+    var next = theme === "dark" ? "dark" : "light";
+    root.setAttribute("data-theme", next);
+    root.style.colorScheme = next;
+    if (settings.persist) {
+      persistValue(THEME_KEY, next);
+    } else if (settings.clearStored) {
+      removeStored(THEME_KEY);
+    }
+    syncThemeColor();
+    syncAppearance();
+  }
+
+  applySkin(readStoredSkin() || defaultSkin(), { persist: false });
   applyTheme(readStoredTheme() || systemTheme(), { persist: false });
 
-  $$("#theme-toggle").forEach(function (button) {
+  $$(".js-skin-option").forEach(function (button) {
     button.addEventListener("click", function () {
-      applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark", {
-        persist: true,
+      applySkin(button.getAttribute("data-skin-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-theme-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var value = button.getAttribute("data-theme-value");
+      if (value === "system") {
+        applyTheme(systemTheme(), { clearStored: true });
+      } else {
+        applyTheme(value, { persist: true });
+      }
+      closeAppearance(button);
+    });
+  });
+
+  var appearanceMenus = $$("details.appearance");
+  appearanceMenus.forEach(function (menu) {
+    var summary = $("summary", menu);
+    menu.addEventListener("toggle", function () {
+      if (!menu.open) {
+        return;
+      }
+      appearanceMenus.forEach(function (other) {
+        if (other !== menu) {
+          other.open = false;
+        }
       });
+    });
+    menu.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        menu.open = false;
+        if (summary) {
+          summary.focus();
+        }
+      }
+    });
+  });
+
+  doc.addEventListener("click", function (event) {
+    appearanceMenus.forEach(function (menu) {
+      if (menu.open && !menu.contains(event.target)) {
+        menu.open = false;
+      }
     });
   });
 
@@ -98,6 +206,14 @@
       mediaQuery.addListener(onSystemTheme);
     }
   }
+
+  window.addEventListener("storage", function (event) {
+    if (event.key === SKIN_KEY) {
+      applySkin(readStoredSkin() || defaultSkin(), { persist: false });
+    } else if (event.key === THEME_KEY) {
+      applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+    }
+  });
 
   /* --------------------------------------------------------- 2. 吸顶页头状态 */
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-skin="{{ default_skin }}" data-default-skin="{{ default_skin }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,23 +7,11 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}{{ page_title }} · {{ site.site_title }}后台{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  {#- 防闪烁：在 CSS 之前确定后台主题（前台后台共用 localStorage 的 theme / skin）。 -#}
+  {% include "_theme_init.html" %}
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/admin.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/highlight.css?v={{ asset_version }}">
-  <script>
-    /* 防闪烁：在首次绘制前确定后台主题（前台后台共用 localStorage 的 "theme"） */
-    (function () {
-      try {
-        var stored = window.localStorage.getItem("theme");
-        var theme = stored === "dark" || stored === "light"
-          ? stored
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        var root = document.documentElement;
-        root.setAttribute("data-theme", theme);
-        root.style.colorScheme = theme;
-      } catch (err) { /* 隐私模式下 localStorage 不可用，忽略 */ }
-    }());
-  </script>
   {# 页面级额外的样式/预加载：由子模板（如媒体库、工具页）自己填 #}
   {% block extra_head %}{% endblock %}
 </head>
@@ -159,19 +147,8 @@
           <span class="admin-nav__text">查看站点</span>
         </a>
 
-        <button type="button" class="admin-nav__link admin-nav__link--quiet js-theme-toggle"
-                id="admin-theme-toggle" aria-label="切换到深色模式" title="切换主题">
-          <svg class="admin-icon admin-icon--to-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
-          </svg>
-          <svg class="admin-icon admin-icon--to-light" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-          </svg>
-          <span class="admin-nav__text"><span class="theme-label--to-dark">深色模式</span><span class="theme-label--to-light">浅色模式</span></span>
-        </button>
+        {% set appearance_variant = "admin" %}
+        {% include "_appearance.html" %}
 
         {% if user %}
         <div class="admin-user">

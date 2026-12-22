@@ -9,11 +9,26 @@
 (function () {
   "use strict";
 
+  const SKIN_KEY = "skin";
   const THEME_KEY = "theme";
+  const SKINS = ["ink", "nes"];
+  const THEME_COLORS = {
+    ink: { light: "#fbf9f5", dark: "#131210" },
+    nes: { light: "#f2efe4", dark: "#14161c" },
+  };
   const root = document.documentElement;
   const EMPTY_PREVIEW = '<p class="editor-preview__empty">开始输入 Markdown，这里会实时渲染预览。</p>';
 
   /* ---------- 主题切换 ---------- */
+  const readStoredSkin = () => {
+    try {
+      const value = window.localStorage.getItem(SKIN_KEY);
+      return SKINS.includes(value) ? value : null;
+    } catch (err) {
+      return null;
+    }
+  };
+
   const readStoredTheme = () => {
     try {
       const value = window.localStorage.getItem(THEME_KEY);
@@ -23,52 +38,154 @@
     }
   };
 
-  const syncThemeButtons = (theme) => {
-    const label = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
-    document.querySelectorAll(".js-theme-toggle").forEach((button) => {
-      button.setAttribute("aria-label", label);
-      button.setAttribute("title", label);
-      button.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+  const defaultSkin = () => {
+    const value = root.getAttribute("data-default-skin");
+    return SKINS.includes(value) ? value : "ink";
+  };
+
+  const systemTheme = () =>
+    window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+
+  const currentSkin = () => (root.getAttribute("data-skin") === "nes" ? "nes" : "ink");
+
+  const persistValue = (key, value) => {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (err) {
+      /* 隐私模式下写入失败，忽略即可 */
+    }
+  };
+
+  const removeStored = (key) => {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (err) {
+      /* 隐私模式下删除失败，忽略即可 */
+    }
+  };
+
+  const syncThemeColor = () => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const colors = THEME_COLORS[currentSkin()] || THEME_COLORS.ink;
+    meta.setAttribute("content", colors[root.getAttribute("data-theme") === "dark" ? "dark" : "light"]);
+  };
+
+  const syncAppearance = () => {
+    const skin = currentSkin();
+    const themeMode = readStoredTheme() || "system";
+    document.querySelectorAll(".js-skin-option").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        button.getAttribute("data-skin-value") === skin ? "true" : "false"
+      );
+    });
+    document.querySelectorAll(".js-theme-option").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        button.getAttribute("data-theme-value") === themeMode ? "true" : "false"
+      );
     });
   };
 
-  const applyTheme = (theme, persist) => {
-    root.setAttribute("data-theme", theme);
-    root.style.colorScheme = theme;
-    if (persist) {
-      try {
-        window.localStorage.setItem(THEME_KEY, theme);
-      } catch (err) {
-        /* 隐私模式下写入失败，忽略即可 */
-      }
-    }
-    syncThemeButtons(theme);
+  const closeAppearance = (element) => {
+    const menu = element && element.closest ? element.closest("details.appearance") : null;
+    if (menu) menu.open = false;
   };
 
-  document.querySelectorAll(".js-theme-toggle").forEach((button) => {
+  const applySkin = (skin, options = {}) => {
+    const next = SKINS.includes(skin) ? skin : "ink";
+    root.setAttribute("data-skin", next);
+    if (options.persist) {
+      persistValue(SKIN_KEY, next);
+    }
+    syncThemeColor();
+    syncAppearance();
+  };
+
+  const applyTheme = (theme, options = {}) => {
+    const next = theme === "dark" ? "dark" : "light";
+    root.setAttribute("data-theme", next);
+    root.style.colorScheme = next;
+    if (options.persist) {
+      persistValue(THEME_KEY, next);
+    } else if (options.clearStored) {
+      removeStored(THEME_KEY);
+    }
+    syncThemeColor();
+    syncAppearance();
+  };
+
+  applySkin(readStoredSkin() || defaultSkin(), { persist: false });
+  applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+
+  document.querySelectorAll(".js-skin-option").forEach((button) => {
     button.addEventListener("click", () => {
-      const current = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
-      applyTheme(current === "dark" ? "light" : "dark", true);
+      applySkin(button.getAttribute("data-skin-value"), { persist: true });
+      closeAppearance(button);
     });
   });
 
-  syncThemeButtons(root.getAttribute("data-theme") === "dark" ? "dark" : "light");
+  document.querySelectorAll(".js-theme-option").forEach((button) => {
+    button.addEventListener("click", () => {
+      const value = button.getAttribute("data-theme-value");
+      if (value === "system") {
+        applyTheme(systemTheme(), { clearStored: true });
+      } else {
+        applyTheme(value, { persist: true });
+      }
+      closeAppearance(button);
+    });
+  });
 
-  const systemTheme = window.matchMedia
+  const appearanceMenus = Array.from(document.querySelectorAll("details.appearance"));
+  appearanceMenus.forEach((menu) => {
+    const summary = menu.querySelector("summary");
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) return;
+      appearanceMenus.forEach((other) => {
+        if (other !== menu) other.open = false;
+      });
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        menu.open = false;
+        if (summary) summary.focus();
+      }
+    });
+  });
+
+  document.addEventListener("click", (event) => {
+    appearanceMenus.forEach((menu) => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+  });
+
+  const systemMedia = window.matchMedia
     ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
-  if (systemTheme) {
+  if (systemMedia) {
     const onSystemThemeChange = (event) => {
       // 用户手动选择过主题时，不再跟随系统
       if (readStoredTheme()) return;
-      applyTheme(event.matches ? "dark" : "light", false);
+      applyTheme(event.matches ? "dark" : "light", { persist: false });
     };
-    if (typeof systemTheme.addEventListener === "function") {
-      systemTheme.addEventListener("change", onSystemThemeChange);
-    } else if (typeof systemTheme.addListener === "function") {
-      systemTheme.addListener(onSystemThemeChange);
+    if (typeof systemMedia.addEventListener === "function") {
+      systemMedia.addEventListener("change", onSystemThemeChange);
+    } else if (typeof systemMedia.addListener === "function") {
+      systemMedia.addListener(onSystemThemeChange);
     }
   }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key === SKIN_KEY) {
+      applySkin(readStoredSkin() || defaultSkin(), { persist: false });
+    } else if (event.key === THEME_KEY) {
+      applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+    }
+  });
 
   /* ---------- 移动端导航折叠 ---------- */
   const navToggle = document.getElementById("admin-nav-toggle");

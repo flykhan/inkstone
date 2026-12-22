@@ -9,7 +9,7 @@
 
 - **形态**：服务端渲染的多页应用（无需 Node 构建、无 CDN 依赖、可完全离线运行）
 - **技术栈**：Python 3.12 (Docker) / 3.9+ (本地) + FastAPI + Jinja2 + SQLite（标准库 sqlite3）
-- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、深色模式、响应式
+- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、双主题皮肤（纸墨 / NES 像素）与深浅色、响应式
 - **交付**：多阶段 Dockerfile + docker-compose，一条 `docker compose up -d --build` 启动
 
 ## 2. 目录结构
@@ -281,7 +281,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 完整规范在 [docs/DESIGN.md](docs/DESIGN.md)：颜色、字阶、间距、断点、组件、命名、可访问性、新增页面步骤。这里只锁住变量名与取值，改 token 时两处同步。
 
-`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖颜色。`admin.css` 直接用这些变量，不重复声明颜色。
+`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖深色，`[data-skin="nes"]` / `[data-skin="nes"][data-theme="dark"]` 覆盖 NES 皮肤颜色、圆角与阴影。`admin.css` 直接用这些变量，不重复声明颜色。
 
 ```css
 :root{
@@ -316,7 +316,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 }
 ```
 
-主题约定：`<html data-theme="light|dark">`；`localStorage["theme"]` 持久化；无存储时跟随 `prefers-color-scheme`；两套界面各自的 head 内联脚本在 CSS 之前执行，负责防闪烁（FOUC）；`color-scheme` 同步。
+主题约定：`<html data-skin="ink|nes" data-default-skin="ink|nes" data-theme="light|dark">`；皮肤与明暗是两个独立维度。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme` 与 `theme-color`；页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单。
 
 前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 700px，断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
 
@@ -324,25 +324,25 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 ## 8. 公共模板必备结构
 
-- `base.html`：`<!doctype html lang="zh-CN">`、meta viewport/description、`{% block title %}`、RSS link、`/static/style.css`、favicon、主题内联脚本、header（站点标题 + 导航：首页/归档/标签/关于 + 搜索入口 + 主题切换按钮 `#theme-toggle` + 已登录时"管理"入口）、`{% block content %}`、footer（`site.footer_text`，处理 `{year}` 已由后端替换）、`/static/app.js`。
+- `base.html`：`<!doctype html lang="zh-CN">`、meta viewport/description、`{% block title %}`、RSS link、`/static/style.css`、favicon、主题内联脚本（`_theme_init.html`）、header（站点标题 + 导航：首页/归档/标签/关于 + 搜索入口 + 外观菜单 `_appearance.html` + 已登录时"管理"入口）、`{% block content %}`、footer（`site.footer_text`，处理 `{year}` 已由后端替换）、`/static/app.js`。
 - 搜索：`<form action="/search" method="get">`，input `name="q"`，`value="{{ query|default('') }}"`（`query` 仅在 search.html 存在，base.html 不要引用它）。
 - 每页 `<title>`：`{% block title %}` 默认站点标题；详情页为 `文章标题 · 站点标题`。
 - `post.html`：article + `.prose` 渲染 `post.content_html|safe`；标签、发布时间、阅读时长、浏览量；评论列表 `#comments` + 表单（含蜜罐 `website` 用 `.sr-only` 或 `display:none` 隐藏）；`comment_submitted` 为 true 时显示提示；`flash` 也要显示。
 - `_pagination.html`：`{% macro render(pagination) %}`，输出上一页/下一页/第 X / Y 页，`prev_url`/`next_url` 为空时不渲染链接。调用：`{% from "_pagination.html" import render with context %}`。
 - 404 页面：大号 404 + 返回首页。
-- `app.js`（原生 JS，无依赖）：主题切换（写 localStorage，更新按钮 aria-label 与图标）、移动端导航（如需要）、`prefers-color-scheme` 监听（仅未手动设置时）、可选阅读进度条 / 返回顶部。
+- `app.js`（原生 JS，无依赖）：皮肤与明暗切换（写 `localStorage["skin"]` / `localStorage["theme"]`，更新外观菜单 `aria-pressed`）、移动端导航（如需要）、`prefers-color-scheme` 监听（仅未手动设置时）、`storage` 事件跨标签页同步、可选阅读进度条 / 返回顶部。
 - 可访问性：skip link、`aria-label`、`:focus-visible` 明显焦点环、语义化标签、对比度达标。
 
 ## 9. 后台模板必备结构
 
-- `admin/base.html`：`<html data-theme>`、`/static/style.css` + `/static/admin.css`、自己的防闪烁内联脚本、顶栏（品牌「砚边」+ 导航：仪表盘/文章/写文章/评论（带待审数量徽标）/设置 + 主题切换 `#admin-theme-toggle` + 退出登录 POST 表单带 `csrf_token`）、`{% block content %}`、`/static/admin.js`。
+- `admin/base.html`：`<html data-skin data-theme>`、`/static/style.css` + `/static/admin.css`、防闪烁内联脚本（`_theme_init.html`）、侧栏（品牌「砚边」+ 导航：仪表盘/文章/写文章/评论（带待审数量徽标）/设置 + 外观菜单 `_appearance.html` + 退出登录 POST 表单带 `csrf_token`）、`{% block content %}`、`/static/admin.js`。
 - `login.html`：独立居中登录卡片（不继承 base，自带 HTML 骨架，引用 style.css + admin.css），用户名/密码/`csrf_token`，显示 `error`，返回首页链接。
 - `dashboard.html`：4–5 张统计卡片（文章/草稿/浏览/待审评论）、最近文章表格（标题/状态/时间/操作：编辑、查看、发布切换、删除）、最近评论列表（通过/删除按钮）。
 - `posts.html`：状态筛选 tabs（全部/已发布/草稿，带计数）、表格（标题/状态/浏览/更新时间/操作）、分页、新建按钮。
 - `editor.html`：标题、slug（placeholder 提示留空自动生成）、标签（逗号分隔）、摘要（可空自动生成）、Markdown textarea（`#content-md`）、状态 select、保存按钮；右侧实时预览 `#preview`（JS debounce 300ms POST `/admin/preview`，`FormData: content_md`，渲染返回 HTML）；字数统计；`Ctrl/Cmd+S` 保存；删除按钮（`confirm` 二次确认）；`post.status == "published"` 时提供"查看"链接 `/post/{slug}`；`error` 展示。
 - `comments.html`：tabs（待审/已通过/全部 + 计数）、评论卡片（作者、邮箱、时间、文章链接、内容、通过/删除按钮）、分页、空状态。
-- `settings.html`：两组表单（站点设置 / 关于页 Markdown）+ 修改密码表单；展示当前值到 `site.*`；保存成功 flash（全局 `flash` 已渲染在 base）。
-- `admin.js`：主题切换、预览请求（失败时显示错误提示而非崩溃）、Ctrl/Cmd+S、字数统计、删除确认（`data-confirm` 通用）、移动端导航折叠。
+- `settings.html`：两组表单（站点设置 / 关于页 Markdown）+ 主题设置（默认皮肤 `default_skin`）+ 修改密码表单；展示当前值到 `site.*`；保存成功 flash（全局 `flash` 已渲染在 base）。
+- `admin.js`：皮肤与明暗切换、预览请求（失败时显示错误提示而非崩溃）、Ctrl/Cmd+S、字数统计、删除确认（`data-confirm` 通用）、移动端导航折叠。
 - 所有按钮/输入框 label、`aria`、`:focus-visible` 齐备。
 
 ## 10. 基础设施契约
@@ -385,7 +385,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - 全部 HTML 通过 Jinja2 语法解析；临时验证脚本放 `/tmp`，渲染每个模板时用 `StrictUndefined` + 样例上下文（可 stub 过滤器），确保 0 错误。常驻的巡检脚本放 `scripts/` 并在 §2 登记。
 - 无外部网络依赖：不得引用任何 CDN、在线字体、第三方 JS/CSS。
 - 响应式：390px、768px、1024px、1440px 四档检查（可用 CSS 逻辑自查，断点说明见 §7 与 `docs/DESIGN.md`）。
-- 深色模式：所有新增组件都要有 `[data-theme="dark"]` 下的表现验证。
+- 主题：所有新增组件都要有 `[data-theme="dark"]` 与 `[data-skin="nes"]` 两套皮肤下的表现验证。
 - 代码整洁：CSS 用 2 空格缩进、按区块注释；JS 用 `const/let`、严格模式、无内联事件处理器（除主题防闪烁脚本）。
 - 完成后：`team_task_update` 标记自己的任务 `complete`，并用 `send_message` 向 `lead` 汇报（列出交付文件、自检结果、遗留问题/假设）。
 

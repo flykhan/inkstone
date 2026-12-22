@@ -48,8 +48,9 @@
 - **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；**每篇文章自动生成 1200×630 分享卡**（`/og/<slug>.png`，按 slug + 修改时间缓存，改文章就换新图），文章页 `og:image` 指向它，抓取器不支持时退回正文首图 / `/static/og-default.png`；卡片依赖 Pillow，可关、缺失即降级
 - **评论系统**：匿名评论，**默认需要后台审核**后才公开；内置蜜罐字段防垃圾评论
 - **后台管理**：登录、仪表盘、文章管理、评论审核、Markdown 导入、站点设置、修改密码；功能与路由未变，界面已同步重设计
-- **站点设置**：标题、副标题、描述、作者信息、页脚、关于页、每页文章数、评论开关
-- **深色模式**：跟随系统或手动切换，`localStorage` 持久化，首屏内联脚本防闪烁
+- **站点设置**：标题、副标题、描述、作者信息、页脚、关于页、每页文章数、评论开关、默认主题
+- **双主题皮肤**：纸墨（`ink`，默认）与 NES 像素（`nes`）两套皮肤，各支持浅色 / 深色；访客可在页头「外观」菜单本地切换，后台可设站点默认主题，`localStorage` 持久化，首屏内联脚本防闪烁
+- **像素字体**：NES 皮肤自带 Press Start 2P 拉丁子集（4.4 KB，SIL OFL），只在 NES 皮肤下加载；默认纸墨主题零额外字体请求
 - **响应式**：360px 起自适应，断点 700 / 960 / 1100px
 - **性能**：GZip 压缩（≥800 字节的响应）、带 `?v=` 的静态资源 `immutable` 长缓存、设置表进程内缓存（30 秒 TTL，写入即失效）、访问日志带耗时
 - **可访问性**：跳转正文链接、`:focus-visible` 焦点环、`aria-current`、`prefers-reduced-motion`、评论表单蜜罐
@@ -196,7 +197,8 @@ sha256:d2f85d5805709e7c364c2d95dd9947479de9ce6bda14c18ad2fa98bd8d215f7d
 
 | Tag | 说明 |
 |---|---|
-| `2.10.0` | 固定版本（当前最新：页脚收成一行） |
+| `2.11.0` | 固定版本（当前最新：双主题皮肤 + 后台默认主题） |
+| `2.10.0` | 页脚收成一行 |
 | `2.9.1` | HTML 页面 ETag 与条件请求 |
 | `2.9.0` | 结构化数据、表格语义与图片固有尺寸 |
 | `2.8.0` | 打印配色、无障碍与 SEO/HTTP 修复 |
@@ -210,7 +212,7 @@ sha256:d2f85d5805709e7c364c2d95dd9947479de9ce6bda14c18ad2fa98bd8d215f7d
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:2.10.0
+docker pull flykhan/inkstone:2.11.0
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
@@ -304,7 +306,7 @@ DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
 
 前台样式集中在 `app/static/style.css`，设计规范写在 [docs/DESIGN.md](docs/DESIGN.md)。改界面前先看那份文档，里面有：
 
-- 纸／墨／朱三组颜色 token 的浅色与深色取值、实测对比度
+- 纸／墨／朱与 NES 像素两套皮肤的颜色 token 取值、实测对比度（皮肤 × 浅/深共 4 种组合）
 - 字体栈、字号层级、间距、圆角、阴影、动效时长
 - 三个 `min-width` 断点（700 / 960 / 1100px）加一个 `max-width: 699px` 移动端覆盖下各组件的变化
 - 组件清单（类名、关键元素、修饰与状态类）与对应的模板文件
@@ -313,8 +315,8 @@ DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
 
 约定三条：
 
-1. 颜色、字体、圆角、断点只从 `:root` 的 token 取值，新增颜色时浅色与深色一起加。
-2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN。
+1. 颜色、字体、圆角、断点只从 `:root` 的 token 取值，新增颜色时浅色、深色与 NES 两套一起加。
+2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN；唯一的像素字体已随仓库自托管，只在 NES 皮肤下加载。
 3. 后台 `/admin` 先加载 `style.css` 再加载 `admin.css`，沿用同一套 token；后台的功能和路由没有变化，只是界面跟着重做。
 
 ---
@@ -645,9 +647,9 @@ make verify BASE_URL=http://127.0.0.1:8099
 .venv/bin/python scripts/check_tokens.py --list   # 顺带打印每对配色的比值
 ```
 
-浅色与深色两套主题各算一遍：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1；装饰分隔线只打印比值。token 块之外出现十六进制颜色会报行号并失败——颜色只能有一个出处。CI 的 test job 会跑它。
+纸墨 / NES 两套皮肤 × 浅色 / 深色共 4 种组合各算一遍：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1；装饰分隔线只打印比值。token 块之外出现十六进制颜色会报行号并失败——颜色只能有一个出处。CI 的 test job 会跑它。
 
-检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`）。有失败项时退出码为 `1`。
+检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取、主题皮肤标记与外观菜单）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`、像素字体文件）。有失败项时退出码为 `1`。
 
 ---
 

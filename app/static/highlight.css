@@ -40,6 +40,42 @@
   --hl-highlight-line: rgba(224, 138, 99, 0.12);
 }
 
+/* NES 皮肤代码配色：亮色用深色像素墨，暗色用 NES 高饱和亮色，
+   各 token 与 --code-bg 的对比度由 scripts/check_tokens.py 校验。 */
+[data-skin="nes"] .highlight {
+  --hl-keyword: #9b2c1f;
+  --hl-string: #2f6b32;
+  --hl-number: #7a4a1a;
+  --hl-comment: #595e64;
+  --hl-name: #1c1e22;
+  --hl-func: #1c1e22;
+  --hl-builtin: #23537a;
+  --hl-operator: #383d43;
+  --hl-punct: #383d43;
+  --hl-error: #a42a1b;
+  --hl-heading: #1c1e22;
+  --hl-diff-add: #2f6b32;
+  --hl-diff-del: #a42a1b;
+  --hl-highlight-line: rgba(164, 42, 27, 0.1);
+}
+
+[data-skin="nes"][data-theme="dark"] .highlight {
+  --hl-keyword: #ff8a73;
+  --hl-string: #a6d86a;
+  --hl-number: #f7d51d;
+  --hl-comment: #a6a29a;
+  --hl-name: #f2efe4;
+  --hl-func: #f2efe4;
+  --hl-builtin: #6ce0e0;
+  --hl-operator: #c9cdd5;
+  --hl-punct: #c9cdd5;
+  --hl-error: #ff8573;
+  --hl-heading: #f2efe4;
+  --hl-diff-add: #a6d86a;
+  --hl-diff-del: #ff8573;
+  --hl-highlight-line: rgba(255, 133, 115, 0.14);
+}
+
 .highlight pre {
   color: var(--hl-name);
 }
@@ -236,6 +272,31 @@
   line-height: 1.7;
 }
 
+[data-skin="nes"] .prose .code-block {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--code-bg);
+  box-shadow: var(--shadow-1);
+}
+
+[data-skin="nes"] .prose .code-block__bar {
+  border-bottom: 2px solid var(--ink);
+  background: var(--surface-2);
+  font-family: var(--font-pixel);
+}
+
+[data-skin="nes"] .prose .code-block__copy {
+  border: 2px solid var(--line-2);
+  border-radius: 0;
+  font-family: var(--font-pixel);
+}
+
+[data-skin="nes"] .prose .code-block__copy:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+}
+
 /* ---------- 打印 ---------- */
 
 /* 语法配色也属于「打印是独立配色空间」的一部分，但这段必须写在 highlight.css：
@@ -245,7 +306,9 @@
    同一套深色墨值——纸上本来就不该有夜间观感，浅色主题也因此与深色主题印出一样的结果。 */
 @media print {
   .highlight,
-  [data-theme="dark"] .highlight {
+  [data-theme="dark"] .highlight,
+  [data-skin="nes"] .highlight,
+  [data-skin="nes"][data-theme="dark"] .highlight {
     --hl-keyword: var(--print-accent-strong);
     --hl-string: var(--print-pine);
     --hl-number: var(--print-number);

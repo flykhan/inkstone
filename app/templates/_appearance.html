@@ -1,0 +1,40 @@
+{% set appearance_variant = appearance_variant|default("front") %}
+<details class="appearance appearance--{{ appearance_variant }}" id="appearance-menu">
+  <summary class="appearance__trigger{% if appearance_variant == 'front' %} btn-icon{% elif appearance_variant == 'admin' %} admin-nav__link admin-nav__link--quiet{% else %} admin-icon-btn{% endif %}"
+           aria-label="外观设置" title="外观设置">
+    <svg class="appearance__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.7a1.2 1.2 0 0 1 0-2.4H15a6 6 0 0 0 6-6c0-3.3-4-6-9-6Z"></path>
+      <circle cx="7.8" cy="10" r="1"></circle>
+      <circle cx="10.5" cy="6.8" r="1"></circle>
+      <circle cx="15" cy="7.2" r="1"></circle>
+      <circle cx="17.4" cy="11" r="1"></circle>
+    </svg>
+    {% if appearance_variant == "admin" %}
+      <span class="admin-nav__text">外观</span>
+    {% endif %}
+  </summary>
+  <div class="appearance__panel" role="group" aria-label="外观设置">
+    <div class="appearance__group">
+      <p class="appearance__title">主题</p>
+      <div class="appearance__choices" role="group" aria-label="主题皮肤">
+        <button type="button" class="appearance__option js-skin-option" data-skin-value="ink" aria-pressed="false">
+          <span class="appearance__option-name">纸墨</span>
+          <span class="appearance__option-desc">默认</span>
+        </button>
+        <button type="button" class="appearance__option js-skin-option" data-skin-value="nes" aria-pressed="false">
+          <span class="appearance__option-name">NES 像素</span>
+          <span class="appearance__option-desc">8-bit</span>
+        </button>
+      </div>
+    </div>
+    <div class="appearance__group">
+      <p class="appearance__title">配色</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="配色模式">
+        <button type="button" class="appearance__option js-theme-option" data-theme-value="system" aria-pressed="false">跟随系统</button>
+        <button type="button" class="appearance__option js-theme-option" data-theme-value="light" aria-pressed="false">浅色</button>
+        <button type="button" class="appearance__option js-theme-option" data-theme-value="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+    <p class="appearance__hint">主题偏好保存在本浏览器；未选择时使用站点默认主题。</p>
+  </div>
+</details>

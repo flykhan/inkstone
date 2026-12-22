@@ -485,6 +485,11 @@ async def save_settings(request: Request):
             if str(form.get("post_order") or "published") in repo.POST_ORDERS
             else "published"
         ),
+        "default_skin": (
+            str(form.get("default_skin") or "ink")
+            if str(form.get("default_skin") or "ink") in ("ink", "nes")
+            else "ink"
+        ),
         "allow_comments": "1"
         if str(form.get("allow_comments") or "") in ("1", "on", "true", "yes")
         else "0",

@@ -26,6 +26,28 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.11.0] - 2026-12-22
+
+### Added
+
+- **双主题皮肤**：`data-skin` 与 `data-theme` 拆成两个维度，提供「纸墨（`ink`，默认）」与「NES 像素（`nes`）」两套皮肤，每套都支持浅色 / 深色。NES 皮肤参考 [NES.css](https://github.com/nostalgic-css/NES.css)（MIT）的 8-bit 视觉语言——直角、阶梯像素边框、硬偏移阴影、复古限定色板——但复用现有 DOM 与 token，不整包引入它的 Bootstrap Reboot。
+- **后台默认主题设置**：`settings` 表新增 `default_skin`（默认 `ink`），后台「设置 → 主题」可选纸墨或 NES 像素。访客在页头「外观」里手动选择后会写入 `localStorage["skin"]`，本地偏好优先于站点默认；清除本站数据或换设备后按后台默认值显示。
+- **统一「外观」菜单**：前台页头、后台侧栏与登录页共用同一个 `<details>` 弹层，包含主题（纸墨 / NES 像素）与配色（跟随系统 / 浅色 / 深色）。原来的太阳/月亮切换按钮被它替代。
+- **自托管像素字体**：`app/static/fonts/press-start-2p-latin.woff2`（Press Start 2P，SIL OFL 1.1，裁切后的拉丁子集 4.4 KB）与许可文件 `OFL-PressStart2P.txt`。只在 `data-skin="nes"` 下被 `--font-pixel` 引用，默认 `ink` 主题不会请求这个字体。
+
+### Changed
+
+- 首屏防闪烁脚本抽成 `app/templates/_theme_init.html`，前台、后台、登录页共用：先按 `localStorage["skin"]` / `data-default-skin` 确定 `data-skin`，再按 `localStorage["theme"]` / 系统偏好确定 `data-theme`，并同步 `theme-color`。
+- `app/static/style.css` 新增 NES 皮肤 token 块（`[data-skin="nes"]` 与 `[data-skin="nes"][data-theme="dark"]`）和组件覆盖；`app/static/highlight.css` 新增两套 NES 代码高亮配色；`app/static/admin.css` 补充后台与登录页的 NES 皮肤。
+- `scripts/check_tokens.py` 扩到 4 种组合（`light` / `dark` / `nes-light` / `nes-dark`），共 83 对对比度断言，并检查打印重钉覆盖 NES 皮肤；`@font-face` 的 `font-family` 字面族名不再被字体栈检查误报。
+- `scripts/verify_site.py` 从 89 项扩到 93 项：检查每页 `data-skin` / `data-default-skin` 合法且一致、外观菜单含两种皮肤与三种配色、`style.css` 含 NES 规则与 `@font-face`、像素字体文件可访问且不超过 20 KB。
+- 文档同步：`README.md`、`DEPLOYMENT.md`、`SPEC.md`、`docs/DESIGN.md`、`docs/BACKLOG.md`、`app/static/fonts/README.md`。
+
+### Fixed
+
+- 打印配色重钉同时覆盖 `[data-skin="nes"]` 与 `[data-skin="nes"][data-theme="dark"]`，NES 皮肤的像素边框、阴影与底色不会印到纸上。
+- 后台 `admin.js` / 前台 `app.js` 的皮肤、配色状态在标签页之间通过 `storage` 事件同步，避免两个标签页状态不一致。
+
 ## [2.10.0] - 2026-12-16
 
 ### Changed

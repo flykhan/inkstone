@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-skin="{{ default_skin }}" data-default-skin="{{ default_skin }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,21 +36,7 @@
   {#- JSON-LD：站点级 WebSite 结构化数据（后端已做脚本内闭合转义）。 -#}
   <script type="application/ld+json">{{ site_jsonld|safe }}</script>
   {% block jsonld %}{% endblock %}
-  <script>
-    (function () {
-      try {
-        var stored = localStorage.getItem("theme");
-        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        var theme = stored === "dark" || stored === "light" ? stored : (prefersDark ? "dark" : "light");
-        document.documentElement.setAttribute("data-theme", theme);
-        document.documentElement.style.colorScheme = theme;
-        var themeMeta = document.getElementById("theme-color");
-        if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#131210" : "#fbf9f5");
-      } catch (error) {
-        /* 存储不可用时使用默认浅色主题。 */
-      }
-    })();
-  </script>
+  {% include "_theme_init.html" %}
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   {#- 代码块配色（Pygments token 类名），与 style.css 共用同一套 token。 -#}
   <link rel="stylesheet" href="/static/highlight.css?v={{ asset_version }}">
@@ -95,10 +81,8 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
           <kbd class="btn-icon__kbd" aria-hidden="true">/</kbd>
         </button>
-        <button class="btn-icon" type="button" id="theme-toggle" aria-label="切换到深色模式" aria-pressed="false" title="切换主题">
-          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.6v2.1M12 19.3v2.1M4.7 4.7l1.5 1.5M17.8 17.8l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.7 19.3l1.5-1.5M17.8 6.2l1.5-1.5"></path></svg>
-          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7.2 7.2 0 1 0 10.5 10.5Z"></path></svg>
-        </button>
+        {% set appearance_variant = "front" %}
+        {% include "_appearance.html" %}
         <a class="btn-icon btn-icon--rss" href="/feed.xml" aria-label="RSS 订阅" title="RSS 订阅">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 19a1 1 0 1 0 0-.01M4.5 11.5a8 8 0 0 1 8 8M4.5 4.5a15 15 0 0 1 15 15"></path></svg>
         </a>

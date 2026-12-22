@@ -3,7 +3,7 @@
 本文是前台界面（`app/templates/*.html` + `app/static/style.css` + `app/static/app.js`）的维护规范。
 所有 token 名称、类名、断点、状态类都取自当前代码，改样式前先在这里确认归属。
 
-- token 唯一来源：`app/static/style.css` 第 1 节 `:root` 与 `[data-theme="dark"]`
+- token 唯一来源：`app/static/style.css` 第 1 节 `:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`
 - 交互唯一来源：`app/static/app.js` 顶部注释列出的 9 个模块
 - 后台 `/admin` 的功能与路由未变，界面已同步重设计；后台页面先加载 `style.css` 再加载 `admin.css`，颜色与字体沿用这里的 token，`admin.css` 只负责后台专用布局
 
@@ -18,7 +18,7 @@
 
 ## 2. 颜色 token
 
-浅色写在 `:root`，深色写在 `[data-theme="dark"]`。两套必须同名同数量，新增颜色时同时补两处。
+浅色写在 `:root`，深色写在 `[data-theme="dark"]`；NES 皮肤的颜色、圆角与阴影写在 `[data-skin="nes"]`，NES 深色写在 `[data-skin="nes"][data-theme="dark"]`。新增颜色时四块一起补。
 
 | token | 浅色 | 深色 | 用途 |
 |---|---|---|---|
@@ -56,6 +56,31 @@
 | 白字 / `--accent`（印章） | 5.53 | AA |
 
 `--muted` 落在 `--bg` 上的那 0.22 差距是已知欠账：要么把浅色 `--muted` 提到 `#6f685d` 一档，要么只把 `--muted` 用在 `--surface` 上。改之前先确认 12px 元信息的观感，别顺手做成纯灰。
+
+### 2.1 NES 像素皮肤
+
+`data-skin="nes"` 复用同一套 token 名称，替换为 8-bit 色板与几何语言：
+
+| token | NES 浅色 | NES 深色 | 说明 |
+|---|---|---|---|
+| `--bg` | `#f2efe4` | `#14161c` | 暖灰纸底 / 深蓝黑底 |
+| `--surface` | `#fffdf4` | `#1c2029` | 卡片底 |
+| `--surface-2` | `#e8e2d1` | `#262b36` | 次级块 |
+| `--ink` | `#1c1e22` | `#f2efe4` | 正文 |
+| `--ink-2` | `#383d43` | `#c9cdd5` | 次级正文 |
+| `--muted` | `#595e64` | `#a3a9b3` | 元信息 |
+| `--line` | `#c7c0ad` | `#353b49` | 分隔线 |
+| `--line-2` | `#212529` | `#d7d3c7` | 强描边（像素边框主色） |
+| `--accent` | `#a42a1b` | `#ff8573` | 强调 / 链接 |
+| `--accent-strong` | `#7a1c11` | `#ffb2a3` | 强调 hover |
+| `--accent-soft` | `#f3dcd4` | `rgba(231, 110, 85, 0.16)` | 选中底 |
+| `--pine` | `#2f6b32` | `#9ed86b` | 成功态 |
+| `--code-bg` | `#f8f3e3` | `#181b23` | 代码底 |
+| `--on-accent` | `#fffdf4` | `#14161c` | 实心强调块上的字 |
+
+NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 硬偏移；组件覆盖集中在 `style.css` 的「24b. NES 像素皮肤」、`highlight.css` 的 NES 代码配色与 `admin.css` 的「20. 外观菜单 / NES 像素皮肤」。
+
+像素字体：`--font-pixel` 指向自托管的 Press Start 2P 拉丁子集（`/static/fonts/press-start-2p-latin.woff2`，4.4 KB，SIL OFL 1.1）。只在 NES 皮肤的短标签、日期、代码角标、kbd、按钮等处使用；中文继续走 `--font-sans` / `--font-serif`，不会缺字。默认 `ink` 皮肤没有任何元素引用 `--font-pixel`，浏览器不会请求这个字体。
 
 ---
 
@@ -183,7 +208,8 @@
 | 页头 | `.topbar` | `__inner` | `.is-stuck`（滚动 > 8px 时加边框与实底） | base.html + app.js ② |
 | 品牌 | `.brand` | `__seal` `__text` `__name` `__sub` | — | base.html |
 | 导航 | `.nav` | `.nav__link` | `.is-active`、`.nav__link--admin`、`aria-current="page"` | base.html |
-| 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss`；`aria-pressed`（主题切换） | base.html |
+| 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss` | base.html |
+| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__choices` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed` | `_appearance.html`（base / admin base / login） |
 | 按钮 | `.btn` | — | `--primary` `--ghost` `--sm`、`.is-copied` `.is-failed` | 各页、app.js ⑤⑦ |
 | 标签 | `.chips` / `.chip` | `.chip__count` | `.chips--wrap` | `_post_card.html`、index、post、tags |
 | 状态徽标 | `.status-tag` | — | — | post.html（草稿预览） |
@@ -233,7 +259,7 @@
 
 | 模块 | 触发 | 结果 |
 |---|---|---|
-| ① 主题 | `#theme-toggle`；系统主题变化 | 写 `localStorage["theme"]`，切 `html[data-theme]` 与 `style.colorScheme`，同步按钮 `aria-label` 与 `aria-pressed`；没手动设置时跟随系统 |
+| ① 外观 | `.js-skin-option` / `.js-theme-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `localStorage["theme"]`，切 `html[data-skin]` / `html[data-theme]`、`style.colorScheme` 与 `theme-color`，同步选项 `aria-pressed`；没手动设置明暗时跟随系统，没手动设置皮肤时用 `data-default-skin` |
 | ② 吸顶页头 | scroll | 滚动 > 8px 给 `.topbar` 加 `.is-stuck`，rAF 节流 |
 | ③ 返回顶部 / 进度 | scroll / 点击 | 560px 后显示 `.to-top`；文章页用 `scaleX` 画进度条 |
 | ④ 目录 | 滚动 | 按 h2/h3 的 `offsetTop` 高亮 `.toc__item.is-active`；无小节时插一句「本文暂无小节」并隐藏目录 |
@@ -256,7 +282,7 @@
 | 页面级 | `<body class="page page--article">`，页面差异只挂这一个修饰符 |
 | 颜色 | 只用 token；需要透明度时 `color-mix(in srgb, var(--accent) 35%, transparent)`，不写新的十六进制 |
 | 内联样式 | 只有标签权重条 `style="width: …%"` 和 JS 算出的 `transform`，其余一律进 CSS |
-| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"] .ico-*` 这类主题切换 |
+| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"]` / `[data-skin="nes"]` 这类主题切换 |
 | `!important` | 只允许出现在 `prefers-reduced-motion` 与 `@media print` |
 | 图标 | 内联 SVG，`stroke="currentColor"`，尺寸由 CSS 给；不加图标字体 |
 | 中文排版 | `text-wrap: balance` 给标题、`pretty` 给报头；正文 `overflow-wrap: break-word`；数字用 `font-variant-numeric: tabular-nums` |
@@ -264,15 +290,16 @@
 
 ### 7.1 颜色的唯一出处
 
-所有色值只允许出现在 `style.css` 开头的两个 token 块里（`:root` 与 `[data-theme="dark"]`），
+所有色值只允许出现在 `style.css` 开头的 token 块里（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`），
 其余规则一律 `var()`。需要半透明时用 `color-mix()`，不写新的十六进制。
 
-这条规则由 `scripts/check_tokens.py` 守着，它做三件事（`python scripts/check_tokens.py --list` 看全表）：
+这条规则由 `scripts/check_tokens.py` 守着，它做这些事（`python scripts/check_tokens.py --list` 看全表）：
 
-1. 解析两套主题的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），朱色块上的字 ≥ 4.5:1
+1. 解析纸墨 / NES 两套皮肤 × 浅色 / 深色共 4 种组合的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），强调色块上的字 ≥ 4.5:1
 2. 装饰分隔线只打印比值、不作失败（它们不承担识别控件的职责）
 3. 扫描 token 块之外有没有硬编码颜色，有就报行号
-4. 打印是第三个配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
+4. 打印是独立配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言；重钉选择器必须同时覆盖 `[data-skin="nes"]` 与 `[data-skin="nes"][data-theme="dark"]`。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
+5. `@font-face` 的 `font-family` 字面族名豁免字体栈 token 检查；其余 `font-family` 只允许 `var(--font-*)` 或 `inherit`
 
 四个非主题 token 专门用来收容「不是纸墨朱」的场景：`--on-accent`（朱色块上的字，深色主题里是墨色）、
 `--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白）。
@@ -298,7 +325,7 @@
 - [ ] 图片有 `alt`；纯装饰封面写 `alt=""` 并 `aria-hidden="true"`
 - [ ] 不用颜色单独传递状态（复制成功同时改文案，当前页同时有 `aria-current`）
 - [ ] 正文表格由 `_wrap_tables()` 包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格自身保持 `display: table`，不要用 `display: block` 换滚动——那会抹掉行列表头语义
-- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
+- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
 - [ ] 隐藏但保留占位的元素（如淡出的返回顶部）用 `visibility: hidden` 而不是只改 `opacity`，同步把 `tabIndex` 置 `-1`，否则仍在 Tab 序列里（axe `aria-hidden-focus`）
 - [ ] 可滚动容器键盘可达：只有真溢出的 `pre` 才挂 `role="region"` + `tabindex="0"`；表格由服务端带好语义
 - [ ] 按钮/链接的可访问名来自可见文字，不要再写一个会与可见文字不一致的 `aria-label`（axe `label-content-name-mismatch`）
@@ -336,8 +363,8 @@
 
 5. 后端在 `app/routes_public.py` 里给模板准备 `posts`、`pagination`（用 `_pagination()`）、`page_title` 等上下文；分页 URL 从 `pagination.page_urls` 取，模板里不再拼路由。
 6. 需要新组件时，先看 §6 有没有能复用的（卡片、空状态、分页、按钮、标签）；确需新增时按 §7 命名，并在本文 §6 补一行。
-7. 新增颜色先加到 §2 两套 token 里，再在组件里用 `var(--…)`。
-8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度、浅色与深色各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
+7. 新增颜色先加到 §2 的 token 块（含 NES 两套）里，再在组件里用 `var(--…)`。
+8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度，纸墨 / NES 皮肤与浅色 / 深色各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
 
 ---
 
@@ -348,7 +375,7 @@
 | 位置 | 现状 | 影响 |
 |---|---|---|
 | `app/static/admin.css` | 除 `--admin-*` 专用变量外，还写死了一批后台专用颜色常量 | 后台的底色与前台 token 分开维护，改主题时两边都要看 |
-| `app/templates/admin/base.html`、`admin/login.html` | 引用 `/static/style.css`、`/static/admin.css`、`/static/admin.js` 时没带 `?v={{ asset_version }}` | 后台拿不到 immutable 缓存，改版后要等浏览器缓存过期 |
+| `app/static/admin.css` | 旧版 `.theme-label--to-dark` / `.login-theme-toggle` 样式已无模板引用 | 无害残留，下次清理样式时可删 |
 | `style.css` 的 `:root` | `--fs-lg` 定义了但没有一处 `var(--fs-lg)` 引用，`.prose` 写的是 `1.0625rem` 字面量 | 留着无害；改字号时要么统一换成 token，要么删掉这个变量，别让它继续误导 |
 
 ---

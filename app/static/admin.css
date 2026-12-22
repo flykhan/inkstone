@@ -50,6 +50,42 @@
   --admin-topbar-bg: rgba(19, 18, 16, 0.86);
 }
 
+[data-skin="nes"] {
+  --admin-radius: 0px;
+  --admin-radius-sm: 0px;
+  --muted: #595e64;
+  --admin-side-bg: #e6e0cf;
+  --admin-side-line: #212529;
+  --admin-hover: rgba(28, 30, 34, 0.08);
+  --admin-active-bg: #fffdf4;
+  --admin-ok: #2f6b32;
+  --admin-ok-soft: rgba(47, 107, 50, 0.14);
+  --admin-warn: #7a5a10;
+  --admin-warn-soft: rgba(122, 90, 16, 0.14);
+  --admin-danger: #a42a1b;
+  --admin-danger-soft: rgba(164, 42, 27, 0.12);
+  --admin-on-accent: #fffdf4;
+  --admin-field-bg: #fffdf4;
+  --admin-topbar-bg: #f2efe4;
+}
+
+[data-skin="nes"][data-theme="dark"] {
+  --muted: #a3a9b3;
+  --admin-side-bg: #0e1015;
+  --admin-side-line: #353b49;
+  --admin-hover: rgba(242, 239, 228, 0.08);
+  --admin-active-bg: #1c2029;
+  --admin-ok: #9ed86b;
+  --admin-ok-soft: rgba(158, 216, 107, 0.14);
+  --admin-warn: #f7d51d;
+  --admin-warn-soft: rgba(247, 213, 29, 0.14);
+  --admin-danger: #ff8573;
+  --admin-danger-soft: rgba(255, 133, 115, 0.14);
+  --admin-on-accent: #14161c;
+  --admin-field-bg: #181b23;
+  --admin-topbar-bg: #14161c;
+}
+
 /* ---------- 2. 骨架 ---------- */
 
 .admin-body {
@@ -3219,4 +3255,237 @@ a.stat-card:hover {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- 20. 外观菜单 / NES 像素皮肤 ---------- */
+
+.appearance--admin {
+  display: block;
+  width: 100%;
+}
+
+.appearance--admin .appearance__trigger {
+  width: 100%;
+}
+
+.appearance--admin .appearance__panel {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 0.4rem);
+  left: 0;
+  width: min(16rem, calc(100vw - 1.5rem));
+}
+
+.appearance--login {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
+  display: block;
+}
+
+.appearance--login .appearance__trigger {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+[data-skin="nes"] .admin-body,
+[data-skin="nes"] .admin-login-body {
+  background-image: radial-gradient(var(--grain) 2px, transparent 2px);
+  background-size: 16px 16px;
+  background-attachment: fixed;
+}
+
+[data-skin="nes"] .admin-sidebar {
+  border-right: 3px solid var(--ink);
+}
+
+[data-skin="nes"] .admin-topbar {
+  background: var(--bg);
+  border-bottom: 3px solid var(--ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-skin="nes"] .admin-foot {
+  border-top: 2px solid var(--ink);
+}
+
+[data-skin="nes"] .admin-brand__mark,
+[data-skin="nes"] .login-brand__mark {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  color: var(--on-accent);
+  box-shadow: 2px 2px 0 var(--line-2);
+}
+
+[data-skin="nes"] .admin-brand__name,
+[data-skin="nes"] .login-brand__name,
+[data-skin="nes"] .admin-card__title,
+[data-skin="nes"] .login-card__title,
+[data-skin="nes"] .admin-heading__title {
+  font-family: var(--font-sans);
+}
+
+[data-skin="nes"] .admin-nav__link.is-active {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--line-2);
+}
+
+[data-skin="nes"] .admin-nav__badge {
+  border: 1px solid var(--ink);
+  border-radius: 0;
+}
+
+[data-skin="nes"] .admin-btn {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--line-2);
+  font-weight: 600;
+}
+
+[data-skin="nes"] .admin-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--line-2);
+}
+
+[data-skin="nes"] .admin-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+[data-skin="nes"] .admin-btn--ghost {
+  border-color: var(--ink);
+  background: var(--bg);
+  color: var(--ink-2);
+}
+
+[data-skin="nes"] .admin-btn--ghost:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+[data-skin="nes"] .admin-btn--danger {
+  border-color: var(--admin-danger);
+  background: var(--surface);
+  color: var(--admin-danger);
+}
+
+[data-skin="nes"] .admin-icon-btn {
+  border: 2px solid transparent;
+  border-radius: 0;
+}
+
+[data-skin="nes"] .admin-icon-btn:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--line-2);
+}
+
+[data-skin="nes"] .admin-card,
+[data-skin="nes"] .stat-card {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+[data-skin="nes"] .admin-card__head {
+  border-bottom: 2px solid var(--line-2);
+}
+
+[data-skin="nes"] .admin-pagination {
+  border-top: 2px dashed var(--line-2);
+}
+
+[data-skin="nes"] .admin-body .input {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--admin-field-bg);
+}
+
+[data-skin="nes"] .admin-body .input:hover {
+  border-color: var(--ink-2);
+}
+
+[data-skin="nes"] .admin-body .input:focus,
+[data-skin="nes"] .admin-body .input:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 3px 3px 0 var(--accent-soft);
+}
+
+[data-skin="nes"] .admin-body .input--headline {
+  border-width: 0 0 2px;
+  background: transparent;
+}
+
+[data-skin="nes"] .admin-table th {
+  border-bottom: 2px solid var(--ink);
+  background: var(--surface-2);
+  font-family: var(--font-pixel);
+  font-size: 0.625rem;
+}
+
+[data-skin="nes"] .admin-table td {
+  border-bottom: 2px dashed var(--line);
+}
+
+[data-skin="nes"] .admin-tab.is-active {
+  border-bottom-width: 3px;
+}
+
+[data-skin="nes"] .admin-tab__count,
+[data-skin="nes"] .status-pill,
+[data-skin="nes"] .checkbox-field,
+[data-skin="nes"] .order-options .checkbox-field:has(input:checked) {
+  border-radius: 0;
+}
+
+[data-skin="nes"] .status-pill {
+  border: 1px solid var(--line-2);
+}
+
+[data-skin="nes"] .empty-state__art {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 var(--line-2);
+}
+
+[data-skin="nes"] .login-card {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+[data-skin="nes"] .login-alt {
+  border-top: 2px dashed var(--line-2);
+}
+
+[data-skin="nes"] .appearance--admin .appearance__trigger {
+  border: 2px solid transparent;
+}
+
+[data-skin="nes"] .appearance--admin:hover .appearance__trigger,
+[data-skin="nes"] .appearance--admin[open] .appearance__trigger {
+  border-color: var(--ink);
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--line-2);
+}
+
+[data-skin="nes"] .appearance--admin .appearance__panel,
+[data-skin="nes"] .appearance--login .appearance__panel {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 4px 4px 0 var(--line-2);
+}
+
+[data-skin="nes"] .appearance--login .appearance__trigger {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--line-2);
 }
