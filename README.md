@@ -192,7 +192,7 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:03dcc667a4ecfd9cbaf500dc69ad554419ccbd12109e70b4fb8dd82252dad7bc
+sha256:4b0bdda9451d2045d492ae672734e583dde211c56ae052892682673ed6d71c05
 ```
 
 | Tag | 说明 |
