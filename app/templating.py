@@ -155,6 +155,9 @@ def base_context(request: Request) -> dict:
             request.query_params.get("ok"), request.query_params.get("err")
         ),
         "now_year": datetime.now(settings.timezone).year,
+        # 后台编辑器「发布时间」的默认值：打开页面那一刻的站点本地时间，
+        # 让作者一眼看到「这一篇会被记成什么时候」。
+        "now_local_input": datetime.now(settings.timezone).strftime("%Y-%m-%dT%H:%M"),
         "site_url": settings.site_url_base,
         # canonical / og:url 用的路径：Starlette 给的 request.url.path 是解码态，
         # 直接拼进 <link rel="canonical"> 会输出 /tag/技术 这样的非 ASCII URL。

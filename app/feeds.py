@@ -173,6 +173,11 @@ def build_rss(
 def _json_feed_item(post: dict, base_url: str, site: dict) -> dict:
     url = absolute(base_url, post_url(post["slug"]))
     published = _post_datetime(post)
+    modified = _post_modified(post) or published
+    # date_modified 不能早于 date_published：导入文章的 updated_at 是导入时刻，
+    # published_at 可能是原记录里更晚的时间，不钳制的话订阅器与校验器会判成数据错误。
+    if published is not None and modified is not None and modified < published:
+        modified = published
     return {
         # JSON Feed 的 id 只要唯一且稳定即可：用文章绝对地址，阅读器不会重复推送。
         "id": url,
@@ -181,7 +186,7 @@ def _json_feed_item(post: dict, base_url: str, site: dict) -> dict:
         "content_html": _render_content(post),
         "summary": clean_summary(post.get("summary")),
         "date_published": _iso8601(published),
-        "date_modified": _iso8601(_post_modified(post) or published),
+        "date_modified": _iso8601(modified),
         "tags": _post_tags(post),
         "authors": [{"name": _author_name(site)}],
     }

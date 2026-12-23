@@ -48,6 +48,24 @@ def local_input_to_utc_iso(value: str) -> str | None:
     return naive.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+# 未来发布时间的容差（秒）：判定与保存之间本来就有时间差，再加上机器时钟漂移，
+# 这点误差不该被当成「填错了」。
+FUTURE_GRACE_SECONDS = 120
+
+
+def is_future(value, grace_seconds: int = FUTURE_GRACE_SECONDS) -> bool:
+    """时间是否晚于当前时刻（含容差）；解析不出来时返回 False。
+
+    本站没有「定时发布」，一个尚未到来的发布时间没有对应语义：文章会立刻公开，
+    却显示成未来的日期；按时间排序时压住更新的文章；RSS / JSON-LD 里还会出现
+    「修改时间早于发布时间」这种自相矛盾的数据。所以发布时间应当落在过去。
+    """
+    dt = parse_iso(value)
+    if dt is None:
+        return False
+    return dt > datetime.now(timezone.utc) + timedelta(seconds=grace_seconds)
+
+
 def parse_iso(value) -> datetime | None:
     if not value:
         return None
@@ -406,6 +424,7 @@ def comment_email_valid(email: str) -> bool:
 
 OK_MESSAGES = {
     "saved": "文章已保存",
+    "saved_future": "文章已保存；发布时间晚于当前时间，已按保存时刻记录",
     "deleted": "文章已删除",
     "published": "文章已发布",
     "unpublished": "已转为草稿",

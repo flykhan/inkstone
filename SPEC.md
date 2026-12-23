@@ -244,8 +244,14 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `counts`: `{all:int, published:int, drafts:int}`
 
 **editor.html**：
-- `post`: dict|None（字段 `id,title,slug,summary,tags,content_md,status`）
+- `post`: dict|None（字段 `id,title,slug,summary,tags,content_md,status,published_at`）
 - `error`: str|None
+- `now_local_input`: str，`%Y-%m-%dT%H:%M` 形式的当前站点本地时间，作为「发布时间」输入框的默认值
+
+「发布时间」字段（`name=published_at`，`datetime-local`，按站点时区填写）留空时用保存时刻。
+本站没有定时发布：`repo.save_post()` 会把晚于当前时间（容差 `FUTURE_GRACE_SECONDS = 120` 秒）
+的发布时间拉回保存时刻并记一条 warning；后台保存后跳转带 `?ok=saved_future` 提示作者，
+导入结果里注明「该时间晚于当前时刻，已按导入时刻保存」。
 
 **comments.html**：
 - `comments`: `{id,author,email,content,status,created_at,post_title,post_slug}`
@@ -257,6 +263,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 ### 表单字段名（必须完全一致）
 - 文章：`id,title,slug,summary,tags,content_md,status,csrf_token`；status 为 `draft|published`
+- 文章（发布时间）：`published_at`（`datetime-local`，站点时区；留空即用保存时刻，未来时间会被拉回保存时刻）
 - 设置：`site_title,site_subtitle,site_description,author_name,author_bio,footer_text,about_md,posts_per_page,allow_comments,csrf_token`；`allow_comments` 复选框 value=`1`（不勾选即关闭）
 - 密码：`current_password,new_password,confirm_password,csrf_token`
 - 登录：`username,password,csrf_token`
@@ -265,6 +272,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 - 请求：`POST /admin/import`，`multipart/form-data`；字段 `files`（可多个，`.md/.markdown/.txt`，单文件 ≤5MB，最多 50 个）、`status`（`published|draft`，默认 published）、`default_tags`（逗号分隔，可空）、`on_conflict`（`skip|overwrite`，默认 skip）、`csrf_token`。
 - 每个文件解析 YAML frontmatter（`title/date/tags/slug/summary/status/draft` 等），无 frontmatter 时回退到首个 `# H1` 或文件名；日期支持 ISO、`YYYY-MM-DD HH:MM:SS`、时间戳，无时区按站点时区解释；slug 缺失时由标题生成。
+- 日期原样保留（含原文写下的 UTC 偏移，存进 `tz_offset`），但**未来时间会被拉回导入时刻**：`repo.save_post()` 里统一钳制（容差 `FUTURE_GRACE_SECONDS = 120` 秒），结果消息追加「该时间晚于当前时刻，已按导入时刻保存」。本站没有定时发布，一个尚未到来的发布时间只会让文章以未来日期公开显示、排序压住更新的文章，并让 RSS / JSON-LD 出现「修改时间早于发布时间」。
 - 结果：渲染 `admin/import.html`，上下文 `results`（list[{filename,status,message,title,slug,edit_url,view_url}]，status ∈ `created|updated|skipped|error`）、`summary`（{total,created,updated,skipped,failed}）、`error`。
 - 安全：登录态 + CSRF；请求体上限由 `MAX_IMPORT_BYTES`（默认 25MiB）控制；正文上限 200000 字符。
 
@@ -273,7 +281,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 迁移/导入后的图片存放在数据目录的 `uploads/`，通过 `GET /uploads/<path>` 只读提供（`/data/uploads`，随数据卷持久化）。
 
 ### 状态码语义（flash 码）
-`?ok=`：`saved`(已保存) `deleted`(已删除) `published`(已发布) `unpublished`(已转为草稿) `approved` `comment_deleted` `settings_saved` `password_changed` `login` `logged_out` `comment`(评论已提交，待审核)
+`?ok=`：`saved`(已保存) `saved_future`(已保存，但发布时间晚于当前时间、已按保存时刻记录) `deleted`(已删除) `published`(已发布) `unpublished`(已转为草稿) `approved` `comment_deleted` `settings_saved` `password_changed` `login` `logged_out` `comment`(评论已提交，待审核)
 `?err=`：`notfound` `invalid`(表单有误) `wrong_password` `rate_limited` `comment_closed` `comment_invalid` `forbidden` `bad_request` `empty`
 后端负责把码转成中文文案放进 `flash`；模板只需循环渲染 `flash`。
 

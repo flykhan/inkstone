@@ -35,6 +35,7 @@ from .config import settings
 from .markdown_render import render_markdown
 from .templating import render_admin
 from .utils import (
+    is_future,
     local_input_to_utc_iso,
     normalize_tags,
     parse_iso,
@@ -305,6 +306,10 @@ async def save_post(request: Request):
     # 后台的「发布时间」按站点时区填写，所以写库时把该时刻的站点偏移一并记下，
     # 保证自己写的文章也有「记录下来的偏移」，和导入文章走同一套回显。
     tz_offset = site_offset_at(published_at)
+    # 未来时间没有「定时发布」语义，repo.save_post 会把它拉回保存时刻；
+    # 这里先记下，好在跳转后告诉作者「你填的时间被改掉了」。
+    # 草稿不写 published_at（保存时置空），提示也就无从说起。
+    future_date = status == "published" and bool(published_at) and is_future(published_at)
 
     if not title:
         existing = repo.get_post_by_id(post_id) if post_id else None
@@ -351,7 +356,10 @@ async def save_post(request: Request):
     )
     if saved_id is None:
         raise HTTPException(status_code=404)
-    return RedirectResponse(f"/admin/posts/{saved_id}/edit?ok=saved", status_code=303)
+    flash_code = "saved_future" if future_date else "saved"
+    return RedirectResponse(
+        f"/admin/posts/{saved_id}/edit?ok={flash_code}", status_code=303
+    )
 
 
 @router.post("/admin/posts/{post_id:int}/delete")
@@ -650,6 +658,9 @@ async def _import_markdown_file(
             logger.warning(
                 "导入 %s：frontmatter 与文件名里都没有日期，已按导入时刻记录", filename
             )
+    if status == "published" and published_at and is_future(published_at):
+        # repo.save_post 会把未来时间拉回导入时刻，这里如实告诉作者发生了什么。
+        date_note += "；该时间晚于当前时刻，已按导入时刻保存"
     slug = frontmatter.extract_slug(data) or slugify(title)
     if not slug:
         slug = (

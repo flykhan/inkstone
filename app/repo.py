@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 import sqlite3
 import threading
@@ -12,6 +13,7 @@ from . import db
 from .config import settings
 from .utils import (
     excerpt,
+    is_future,
     normalize_tags,
     normalize_tz_offset,
     parse_iso,
@@ -27,6 +29,8 @@ from .utils import (
     utc_now_iso,
     tzinfo_from_offset,
 )
+
+logger = logging.getLogger("inkstone.repo")
 
 POST_STATUSES = ("draft", "published")
 
@@ -487,6 +491,21 @@ def _auto_slug(title: str, slug_input: str) -> str:
 _UNSPECIFIED = object()
 
 
+def _clamp_future_published_at(value: str | None, title: str, now: str) -> str | None:
+    """把晚于当前时间的发布时间拉回当前时刻；不在未来时原样返回。
+
+    本站没有定时发布，未来时间只会在前台显示成「还没发生」，并让排序、
+    RSS 与结构化数据自相矛盾。这里在唯一的写库口收口，后台保存、Markdown
+    导入与 import_post.py 都走这条路径，不会各写各的。
+    """
+    if not value or not is_future(value):
+        return value
+    logger.warning(
+        "文章《%s》的发布时间 %s 晚于当前时间，已按 %s 保存", title, value, now
+    )
+    return now
+
+
 def save_post(
     *,
     post_id: int | None,
@@ -502,6 +521,8 @@ def save_post(
     """新建或更新文章，返回文章 id。
 
     published_at 用于导入场景保留原始发布时间；为空时回退到当前时间。
+    晚于当前时间（容差 FUTURE_GRACE_SECONDS）的发布时间会被拉回当前时刻，
+    因为本站没有定时发布——未来的发布时间只会让文章显示成「还没发生」。
     tz_offset 是「记录下来的原始 UTC 偏移」（`+05:30`）。导入与后台保存显式传入；
     不传时从 published_at 原文里取（演示数据写成 `+08:00` 会自动记下）；
     显式传 None 表示这篇没有可记录的偏移（例如 frontmatter 只写了日期）。
@@ -520,8 +541,12 @@ def save_post(
     else:
         offset_specified = True
         offset_value = normalize_tz_offset(tz_offset)
-    explicit_published_at = to_utc_iso(raw_published_at) if raw_published_at else None
     now = utc_now_iso()
+    explicit_published_at = (
+        _clamp_future_published_at(to_utc_iso(raw_published_at), title, now)
+        if raw_published_at
+        else None
+    )
 
     with db.get_conn() as con:
         if post_id:
@@ -531,8 +556,9 @@ def save_post(
             base = _auto_slug(title, slug) or f"post-{post_id}"
             new_slug = _unique_slug(con, base, exclude_id=post_id)
             if status == "published":
-                effective_published_at = (
-                    explicit_published_at or row["published_at"] or now
+                # 历史数据里可能还留着未来时间（修复前导入的），编辑保存时一并纠正。
+                effective_published_at = _clamp_future_published_at(
+                    explicit_published_at or row["published_at"], title, now
                 )
             else:
                 effective_published_at = row["published_at"]
@@ -669,7 +695,7 @@ def toggle_post_status(post_id: int) -> str | None:
             return None
         new_status = "draft" if row["status"] == "published" else "published"
         now = utc_now_iso()
-        published_at = row["published_at"]
+        published_at = _clamp_future_published_at(row["published_at"], row["title"], now)
         tz_offset = row["tz_offset"]
         if new_status == "published" and not published_at:
             published_at = now

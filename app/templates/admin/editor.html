@@ -100,8 +100,9 @@
             <div class="field">
               <label class="field__label" for="post-published-at">发布时间</label>
               <input class="input" id="post-published-at" name="published_at" type="datetime-local"
-                     value="{% if post and post.published_at %}{{ post.published_at|date('%Y-%m-%dT%H:%M') }}{% endif %}">
-              <p class="field__hint">按站点时区填写；留空则用当前时间。改这里可以修正导入文章的日期。</p>
+                     value="{% if post and post.published_at %}{{ post.published_at|date('%Y-%m-%dT%H:%M') }}{% else %}{{ now_local_input }}{% endif %}">
+              <p class="field__hint">按站点时区填写，默认是当前时间；填过去的时间可以回溯发布。
+                留空则用保存时刻。本站没有定时发布，晚于当前时间会被改回保存时刻。</p>
             </div>
 
             <div class="field field--full">

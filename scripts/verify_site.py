@@ -39,7 +39,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
 # 站内资源校验上限：文章多、卡片重复，去重后再截断，避免巡检过慢。
@@ -1112,6 +1113,21 @@ def verify_seo(ctx: Context) -> None:
     _aggregate(checker, SECTION_SEO, "文章页 JSON-LD dateModified 不早于 datePublished", offenders,
                "dateModified ≥ datePublished")
 
+    # 未来时间：本站没有定时发布，datePublished 晚于当前时刻说明发布时间填错了。
+    offenders = []
+    now = datetime.now(timezone.utc)
+    for item in postings:
+        published = _iso_datetime(item.get("datePublished", ""))
+        if published is None:
+            continue  # 缺失或格式问题上一条已经报过
+        try:
+            if published > now + timedelta(seconds=120):
+                offenders.append(f"datePublished {item['datePublished']} 晚于当前时间")
+        except TypeError:  # 一条带时区一条不带，无法比较
+            continue
+    _aggregate(checker, SECTION_SEO, "文章页 JSON-LD datePublished 不是未来时间", offenders,
+               "datePublished ≤ 当前时间")
+
 
 # ---------------------------------------------------------------------------
 # 第 4 节：RSS / Sitemap
@@ -1167,6 +1183,29 @@ def verify_feeds(ctx: Context) -> None:
                                f"{len(items)} 条 item 中没有一条同时包含 title/link/pubDate")
             else:
                 checker.skipped(SECTION_FEED, "feed.xml item 含 title/link/pubDate", "没有 item 可检查")
+
+            # 未来时间：本站没有定时发布，pubDate 晚于当前时刻说明发布时间填错了。
+            offenders = []
+            now = datetime.now(timezone.utc)
+            for item in items:
+                raw = item.find("pubDate")
+                text = (raw.text or "").strip() if raw is not None else ""
+                if not text:
+                    continue
+                try:
+                    published = parsedate_to_datetime(text)
+                except (TypeError, ValueError):
+                    continue
+                if published is not None and published.tzinfo is not None:
+                    if published > now + timedelta(seconds=120):
+                        offenders.append(
+                            f"{(item.findtext('title') or '?').strip()}（{text}）"
+                        )
+            if offenders:
+                checker.failed(SECTION_FEED, "feed.xml 没有未来发布时间",
+                               "；".join(offenders[:3]))
+            else:
+                checker.passed(SECTION_FEED, "feed.xml 没有未来发布时间")
 
     # -- sitemap.xml --
     sitemap = ctx.sitemap if ctx.sitemap is not None else site.fetch("/sitemap.xml")
