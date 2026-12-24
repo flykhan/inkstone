@@ -97,6 +97,28 @@
               <p class="field__hint">保存时按此状态发布或转为草稿。</p>
             </div>
 
+            {#- 「设为精选」复选框：走现有的 /admin/posts/save，和文章一起存。
+                只有「手动精选」策略下它才影响首页；另外两种策略下照常写库
+                （策略随时可能切回手动，标记不该因为「当前用不上」就偷偷清掉），
+                但必须当场说明，否则作者会以为勾了没反应。 -#}
+            {% set featured_hint = (
+              "勾选后，这篇文章会出现在首页顶部的「精选」区（最多 " ~ (site.featured_count or "1") ~ " 篇，按发布时间倒序）。"
+              if featured_mode == "manual"
+              else ("当前策略是「按阅读量」，首页精选区由阅读量自动决定，勾选不改变展示；标记会保留，切成手动精选后生效。"
+                    if featured_mode == "views"
+                    else "当前策略是「不显示精选区」，勾选不会在首页展示；标记会保留，切成手动精选后生效。")
+            ) %}
+            <div class="field">
+              <label class="checkbox-field" for="post-featured">
+                <input type="checkbox" id="post-featured" name="featured" value="1"
+                       {% if post and post.featured %}checked{% endif %}>
+                <span>
+                  设为精选
+                  <span class="checkbox-field__hint">{{ featured_hint }}</span>
+                </span>
+              </label>
+            </div>
+
             <div class="field">
               <label class="field__label" for="post-published-at">发布时间</label>
               <input class="input" id="post-published-at" name="published_at" type="datetime-local"

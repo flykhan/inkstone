@@ -5,7 +5,7 @@
 再用脚本把「对比度够不够」变成可自动跑的断言，而不是靠肉眼。
 
 五件事：
-1. 纸墨 / NES / 海岛 三套皮肤 × 浅色 / 深色共 6 种组合逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
+1. 纸墨 / NES / 海岛 / 终端 四套皮肤 × 浅色 / 深色共 8 种组合逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
 2. 扫描 token 块之外的硬编码颜色
 3. 断言字体栈只走 `--font-*` token 或 `inherit`（@font-face 的字面族名除外）
 4. 断言打印配色自洽：`@media print` 里该重钉的正文 token 都重钉到 print-*，
@@ -33,7 +33,7 @@ HIGHLIGHT = ROOT / "app" / "static" / "highlight.css"
 
 # 每个文件的 token 块：皮肤/主题 → 正则。顺序即覆盖顺序。
 # 皮肤叠在明暗模式之上：ink 用 light/dark；nes 用 light/dark + nes 覆盖 + nes 深色覆盖；
-# island 同理（island 覆盖 + island 深色覆盖）。island 必须排在 nes 之后。
+# island / bubbletea 同理（皮肤覆盖 + 皮肤深色覆盖）。必须排在 nes 之后。
 TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
     STYLE: {
         "light": re.compile(r"(?m)^:root\s*\{(.*?)\}", re.DOTALL),
@@ -45,6 +45,13 @@ TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
         "island": re.compile(r'(?m)^\[data-skin="island"\]\s*\{(.*?)\}', re.DOTALL),
         "island-dark": re.compile(
             r'(?m)^\[data-skin="island"\]\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL
+        ),
+        "bubbletea": re.compile(
+            r'(?m)^\[data-skin="bubbletea"\]\s*\{(.*?)\}', re.DOTALL
+        ),
+        "bubbletea-dark": re.compile(
+            r'(?m)^\[data-skin="bubbletea"\]\[data-theme="dark"\]\s*\{(.*?)\}',
+            re.DOTALL,
         ),
     },
     HIGHLIGHT: {
@@ -60,6 +67,13 @@ TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
         ),
         "island-dark": re.compile(
             r'(?m)^\[data-skin="island"\]\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}',
+            re.DOTALL,
+        ),
+        "bubbletea": re.compile(
+            r'(?m)^\[data-skin="bubbletea"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL
+        ),
+        "bubbletea-dark": re.compile(
+            r'(?m)^\[data-skin="bubbletea"\]\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}',
             re.DOTALL,
         ),
     },
@@ -168,7 +182,7 @@ def parse_vars(block: str) -> dict[str, str]:
 def theme_tokens(path: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
     """返回 ({组合: token 表}, 缺失的 token 块 key 列表)。
 
-    组合按 ink/nes/island × light/dark 展开，缺项按 CSS 覆盖顺序回落；
+    组合按 ink/nes/island/bubbletea × light/dark 展开，缺项按 CSS 覆盖顺序回落；
     但「块本身缺失」要单独报给调用方：静默回落会让「皮肤声明了却没生效」也全绿。
     """
     css = path.read_text(encoding="utf-8")
@@ -185,6 +199,8 @@ def theme_tokens(path: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
     nes_dark = {**dark, **parsed["nes"], **parsed["nes-dark"]}
     island_light = {**light, **parsed["island"]}
     island_dark = {**dark, **parsed["island"], **parsed["island-dark"]}
+    bubbletea_light = {**light, **parsed["bubbletea"]}
+    bubbletea_dark = {**dark, **parsed["bubbletea"], **parsed["bubbletea-dark"]}
     tokens = {
         "light": light,
         "dark": dark,
@@ -192,6 +208,8 @@ def theme_tokens(path: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
         "nes-dark": nes_dark,
         "island-light": island_light,
         "island-dark": island_dark,
+        "bubbletea-light": bubbletea_light,
+        "bubbletea-dark": bubbletea_dark,
     }
     return tokens, missing
 
@@ -316,7 +334,16 @@ def main() -> int:
             if not ok:
                 failures.append(f"[{theme}] {where}{label} 对比度 {ratio:.2f} < {minimum}")
 
-    for theme in ("light", "dark", "nes-light", "nes-dark", "island-light", "island-dark"):
+    for theme in (
+        "light",
+        "dark",
+        "nes-light",
+        "nes-dark",
+        "island-light",
+        "island-dark",
+        "bubbletea-light",
+        "bubbletea-dark",
+    ):
         run_pairs(theme, "", TEXT_PAIRS, style[theme], style[theme])
         # 代码配色表里大量是 var(--accent-strong) 这类引用，解析时要能回落到正文 token
         merged = {**style[theme], **highlight[theme]}

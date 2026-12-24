@@ -257,7 +257,9 @@ fi
 # 6. 后台设置页
 # ---------------------------------------------------------------------------
 section '后台设置页'
-SETTINGS_CODE="$(http_get "$BASE_URL/admin/settings" "$TMP_DIR/settings.html")"
+# 设置页现在按 ?section= 分区渲染（分区化重构后 /admin/settings 默认是 basic 分区，
+# 不含 default_skin），所以抓 skin 分区来断言主题选项。
+SETTINGS_CODE="$(http_get "$BASE_URL/admin/settings?section=skin" "$TMP_DIR/settings.html")"
 check_code '后台设置页可访问' '200' "$SETTINGS_CODE"
 SETTINGS_CSRF="$(extract_csrf "$TMP_DIR/settings.html")"
 if [ -n "$SETTINGS_CSRF" ]; then
@@ -265,10 +267,10 @@ if [ -n "$SETTINGS_CSRF" ]; then
 else
   bad '设置页缺少 csrf_token'
 fi
-if contains "$TMP_DIR/settings.html" 'name="default_skin"' && contains "$TMP_DIR/settings.html" 'value="nes"' && contains "$TMP_DIR/settings.html" 'value="island"'; then
-  ok '设置页包含默认主题选项（ink / nes / island）'
+if contains "$TMP_DIR/settings.html" 'name="default_skin"' && contains "$TMP_DIR/settings.html" 'value="nes"' && contains "$TMP_DIR/settings.html" 'value="island"' && contains "$TMP_DIR/settings.html" 'value="bubbletea"'; then
+  ok '设置页包含默认主题选项（ink / nes / island / bubbletea）'
 else
-  bad '设置页缺少默认主题选项（ink / nes / island）'
+  bad '设置页缺少默认主题选项（ink / nes / island / bubbletea）'
 fi
 if contains "$TMP_DIR/settings.html" 'class="appearance ' && contains "$TMP_DIR/settings.html" 'js-skin-option'; then
   ok '后台包含外观菜单（主题 + 配色）'

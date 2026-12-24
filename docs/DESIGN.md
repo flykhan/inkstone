@@ -3,9 +3,9 @@
 本文是前台界面（`app/templates/*.html` + `app/static/style.css` + `app/static/app.js`）的维护规范。
 所有 token 名称、类名、断点、状态类都取自当前代码，改样式前先在这里确认归属。
 
-- token 唯一来源：`app/static/style.css` 第 1 节 `:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`
-- 交互唯一来源：`app/static/app.js` 顶部注释列出的 9 个模块
-- 后台 `/admin` 的功能与路由未变，界面已同步重设计；后台页面先加载 `style.css` 再加载 `admin.css`，颜色与字体沿用这里的 token，`admin.css` 只负责后台专用布局
+- token 唯一来源：`app/static/style.css` 第 1 节 `:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`、`[data-skin="bubbletea"]`、`[data-skin="bubbletea"][data-theme="dark"]`
+- 交互唯一来源：`app/static/app.js` 顶部注释列出的 1–9 号模块（另有 `4b. 窄屏目录抽屉` 与 `5.5 代码块按行拆分` 两个子模块）
+- 后台 `/admin` 的界面已同步重设计；设置页从 2.13.0 起按 `?section=` 分区（见 §6「后台设置页的分区导航」与 [SPEC.md](../SPEC.md) §17.4）；后台页面先加载 `style.css` 再加载 `admin.css`，颜色与字体沿用这里的 token，`admin.css` 只负责后台专用布局
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## 2. 颜色 token
 
-浅色写在 `:root`，深色写在 `[data-theme="dark"]`；NES 皮肤的颜色、圆角与阴影写在 `[data-skin="nes"]`，NES 深色写在 `[data-skin="nes"][data-theme="dark"]`；海岛同理写在 `[data-skin="island"]` 与 `[data-skin="island"][data-theme="dark"]`。新增颜色时**六块一起补**——`scripts/check_tokens.py` 会逐个断言这些块存在且非空，缺一块就失败，不会静默回落到 `:root`。
+浅色写在 `:root`，深色写在 `[data-theme="dark"]`；NES 皮肤的颜色、圆角与阴影写在 `[data-skin="nes"]`，NES 深色写在 `[data-skin="nes"][data-theme="dark"]`；海岛写在 `[data-skin="island"]` 与 `[data-skin="island"][data-theme="dark"]`；终端皮肤写在 `[data-skin="bubbletea"]` 与 `[data-skin="bubbletea"][data-theme="dark"]`。新增颜色时**八块一起补**——`scripts/check_tokens.py` 会逐个断言这些块存在且非空（`style.css` 8 块 + `highlight.css` 8 块 = 16 块），缺一块就失败，不会静默回落到 `:root`。
 
 | token | 浅色 | 深色 | 用途 |
 |---|---|---|---|
@@ -105,10 +105,10 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 | `--muted` | `#6b5636` | `#b8a88c` | 元信息、时间、说明 |
 | `--line` | `#e2d9c6` | `#453b31` | 分隔线、卡片描边 |
 | `--line-2` | `#c4b89e` | `#5c4f42` | 强描边、输入框、虚线分隔 |
-| `--accent` | `#0f7a6f` | `#4fd8c9` | 链接、强调、焦点环（**压深后的青绿**，见下） |
+| `--accent` | `#0e7368` | `#4fd8c9` | 链接、强调、焦点环（**压深后的青绿**，见下） |
 | `--accent-strong` | `#0a5c54` | `#7ee6da` | 链接 hover、行内 code 字色 |
 | `--accent-soft` | `rgba(25,200,185,.14)` | `rgba(79,216,201,.16)` | 薄荷青薄底、选中底 |
-| `--pine` | `#3d7a32` | `#8ed07a` | 成功态（复制成功、ok 提示） |
+| `--pine` | `#39732f` | `#8ed07a` | 成功态（复制成功、ok 提示） |
 | `--code-bg` | `#2b2118` | `#1b1713` | 代码底——**两套都是深棕**，浅色主题也不例外 |
 | `--code-muted` | `#b09a80` | `#c8b39a` | 代码块工具条文字（不能复用 `--muted`） |
 | `--on-accent` | `#ffffff` | `#1c1815` | 实心强调块上的字 |
@@ -128,16 +128,20 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 | `--ink` / `--bg` | 7.46 | 13.90 | AAA / AAA |
 | `--ink-2` / `--bg` | 6.35 | 10.63 | AA / AAA |
 | `--muted` / `--bg` | 6.54 | 7.01 | AA / AAA |
-| `--accent` / `--bg` | 4.88 | 9.33 | AA / AAA |
+| `--accent` / `--bg` | 5.36 | 9.33 | AA / AAA |
 | `--accent-strong` / `--bg` | 7.36 | 11.06 | AAA / AAA |
-| `--pine` / `--bg` | 4.88 | 8.91 | AA / AAA |
-| `--on-accent` / `--accent` | 5.21 | 10.08 | AA / AAA |
+| `--pine` / `--bg` | 5.37 | 8.91 | AA / AAA |
+| `--on-accent` / `--accent` | 5.72 | 10.08 | AA / AAA |
 | 代码·关键字 / `--code-bg` | 9.00 | 11.37 | AAA / AAA |
 | 代码·注释 / `--code-bg` | 6.80 | 8.80 | AA / AAA |
 | 代码工具条 / `--code-bg` | 5.83 | 8.80 | AA / AAA |
 
 深色那栏全部 AAA；浅色那栏普遍比 `ink` 低一档（大地棕本身就比墨色淡），但每一对都在 AA 以上。
-最紧的是 `--accent` 与 `--pine` 都是 4.88:1，离 4.5 只剩 0.38，改动这两个色值时先看一眼。
+最紧的是 `--accent` 5.36:1 与 `--pine` 5.37:1，离 4.5 只剩 0.86，改动这两个色值时先看一眼。
+
+`--accent` / `--pine` 的口径是「文字色要在多种纸底上都达标」：`--bg` / `--surface` / `--surface-2` / `--bg-deep` 四种纸底都要过 4.5:1。2.13.0 之前只验了 `--bg`，于是 `--accent` `#0f7a6f` 在 `--bg-deep` 上只有 4.27:1、`--pine` `#3d7a32` 在 `--surface-2` 上只有 4.46:1——链接落在页脚或次级块上就掉到 AA 以下。两个值分别压深成 `#0e7368` / `#39732f` 后四种纸底全部 ≥5.0:1。
+
+另有两处 island 的代码色在 2.13.0 校准过：`--hl-func` 原来与 `--hl-name` 同值（`#f4ecdc` / `#f8f2e6`），函数名只能靠字重区分，改成上游 CodeBlock 同款的 `#61afef`（6.66:1）/ `#7cc0f5`（9.09:1）；行内代码在打印时的字色原来会回落到奶油白 `--island-code-ink`，而打印时 `--code-bg` 被重钉成浅灰，实测只有 1.04:1，现在那条规则包在 `@media screen` 里，打印时交给 `--print-accent-strong`（9.73:1）。
 
 #### 圆角、阴影与 3D 按键
 
@@ -178,7 +182,7 @@ system-ui, sans-serif
 加上 24c 第 2 节那一长串小字标签），`ink` / `nes` 皮肤一个字都不会下载。
 
 代价要说清楚：**中文没有圆体**。中文字体就算裁到常用字集（GB2312），单字重也有 1.1 MB 上下
-（分享卡用的微米黑子集就是 1.12 MB），而 Nunito 三个字重加起来才 40 KB；为三套皮肤之一付这个体积
+（分享卡用的微米黑子集就是 1.12 MB），而 Nunito 三个字重加起来才 40 KB；为四套皮肤之一付这个体积
 不划算，所以中文一律回落到系统字体栈。Linux 上通常退成思源黑体方体，圆体风味主要靠拉丁字母、
 数字和圆角 / 3D 按钮体现；macOS / Windows 上有 `Yuanti SC` / `YouYuan` 时中文才是圆的。
 想改这个取舍，见 [BACKLOG](BACKLOG.md) 的「刻意不做」。
@@ -216,17 +220,180 @@ system-ui, sans-serif
 
 1. **薄荷青不能当文字 / 链接色**。上游主色 `#19c8b9` 压在本皮肤的奶油底上只有 1.72:1（对 `--bg-deep`）
    ～1.97:1（对 `--bg`），当文字色等于消失，连大字号都过不了 WCAG AA。所以 `--accent` 改用压深后的
-   青绿 `#0f7a6f`（对 `--bg` 4.88:1），原始薄荷青保留成装饰色 `--island-mint`，只用于下划线、波浪、
-   糖针、`404` 数字这类不承担阅读职责的地方。上游的成功绿 `#6fba2c`（2.25:1）同理压深成 `--pine: #3d7a32`。
+   青绿 `#0e7368`（对 `--bg` 5.36:1，对四种纸底全部 ≥5.0:1），原始薄荷青保留成装饰色 `--island-mint`，
+   只用于下划线、波浪、糖针、`404` 数字这类不承担阅读职责的地方。上游的成功绿 `#6fba2c`（2.25:1）
+   同理压深成 `--pine: #39732f`。
 2. **次级文字色压深**。上游的 `--ai-text-secondary: #9f927d` 在奶油底上只有 2.50–2.86:1，
    同样过不了 4.5:1，`--muted` / `--ink-2` 都往下压到了 AA 以上。
 3. **深色是本项目自行扩展的**。上游全文没有 `prefers-color-scheme`，也没有暗色变体；
    `[data-skin="island"][data-theme="dark"]` 那套暖褐深底 + 奶油字 + 提亮薄荷青是自己配的，
-   不代表上游设计。三套皮肤都支持浅色 / 深色，所以这一套必须存在。
+   不代表上游设计。四套皮肤都支持浅色 / 深色，所以这一套必须存在。
 4. **代码块恒为深棕底**。上游 CodeBlock 就是 `#2b2118`，本项目照搬：浅色主题的页面上代码块也是深的，
    语法高亮色因此是浅色系（`highlight.css` 里 island 那两套）。这也是为什么代码块工具条要单独一个
    `--code-muted`——`--muted` 是给浅色纸面配的，压不住深棕。打印时整套回落到 `print-*` 的深色墨值，
    不会把深棕底印到纸上。
+
+### 2.3 终端皮肤（`bubbletea`）
+
+`data-skin="bubbletea"` 是第四套皮肤，外观菜单里写作「终端 · Bubble Tea」，后台「设置 → 外观 → 主题皮肤」里写作「终端（Bubble Tea）」。设计语言移植自
+[charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea)（Go 的 TUI 框架，MIT）的 examples 与配套库
+[bubbles](https://github.com/charmbracelet/bubbles) v2 / [lipgloss](https://github.com/charmbracelet/lipgloss) / [tone](https://github.com/charmbracelet/tone)，
+一句话概括：**等宽字体贯穿全站、方中带圆（6px）的面板 + 1.5px 硬边框、不用柔和阴影、底部永远有一条 key-hint 帮助条，动效是「跳变」不是缓动**。
+
+它是**照着上游的渲染假设用原生 CSS 重新实现的**，不打包上游任何代码——上游是终端框架，没有「网页主题」这回事，
+下面这些值是把它的排版约定翻译成 CSS 的结果。四条硬规则决定了本皮肤的写法：
+
+1. 终端里 1 列 = 1 个字符，所以字体必须等宽，连标题、按钮、导航都不例外（`--font-term`）。
+2. 面板「方中带圆」：圆角只给到 6px，刚好够模拟 lipgloss 的 `╭╮╰╯`；再大就不是终端了。
+3. 终端是「跳变」不是缓动：`--bt-ease: steps(1, end)`，所有 transition 硬切。
+4. **深色才是主面貌**：经典终端（Pepper 底）是这套皮肤的设计原点，浅色是它的「反相」版本，不是另一个设计。
+
+#### 色板
+
+配色取自 **charmbracelet/tone**（Charm™ 官方配色系统，Apache-2.0，`Copyright 2020-2026 Charmbracelet, Inc.`）。
+中性色是 12 级一条带轻微紫调的色带（不是纯灰）：
+
+| 档 | token | 值 | 档 | token | 值 |
+|---|---|---|---|---|---|
+| 1 | `--bt-pepper` | `#201f26` | 7 | `--bt-steam` | `#a2a0ad` |
+| 2 | `--bt-bbq` | `#2d2c36` | 8 | `--bt-smoke` | `#bfbcc8` |
+| 3 | `--bt-char` | `#3a3943` | 9 | `--bt-steep` | `#d6d3dc` |
+| 4 | `--bt-iron` | `#4d4c57` | 10 | `--bt-sash` | `#ecebf0` |
+| 5 | `--bt-oyster` | `#605f6b` | 11 | `--bt-salt` | `#f7f6fb` |
+| 6 | `--bt-squid` | `#858392` | 12 | `--bt-soda` | `#f1f0f5` |
+
+Charple ramp 五档（darkest → lightest）：`--bt-jelly` `#4a30d9` → `--bt-darple` `#5b40ec` → `--bt-charple` `#6b50ff` →
+`--bt-larple` `#7b62ff` → `--bt-hazy` `#8b75ff`。状态色：`--bt-julep` `#00ffb2`、`--bt-turtle` `#0adcd9`、
+`--bt-mustard` `#f5ef34`、`--bt-cherry` `#ff388b`、`--bt-pickle` `#00a475`、`--bt-pom` `#ab2454`。
+另有渐变端点（`--bt-grad-a/b`、`--bt-prog-a/b/solid/empty`）、反色标题块（`--bt-title-bg/fg`）、
+选中行反色（`--bt-sel-fg/bg`）、`--bt-ease`，以及本站自加的 `--bt-shadow` / `--bt-scan`，合计 **36 个 `--bt-*`**。
+
+纸墨映射（`--bt-*` 是上游原值，`--bg` / `--accent` 这些是本项目的文字安全值，两者分工不同，不要互相覆盖）：
+
+| token | 终端浅色 | 终端深色 | 说明 |
+|---|---|---|---|
+| `--bg` | `#f7f6fb`（Salt） | `#201f26`（Pepper） | 页面底（浅色终端 / **经典终端**） |
+| `--bg-deep` | `#f1f0f5` | `#1a1920` | 页脚底、比面板更底层的一块 |
+| `--surface` | `#ecebf0` | `#2d2c36` | 卡片、面板 |
+| `--surface-2` | `#d6d3dc` | `#3a3943` | 次级块、表头 |
+| `--ink` | `#201f26` | `#f7f6fb` | 正文 |
+| `--ink-2` | `#3a3943` | `#d6d3dc` | 次级正文 |
+| `--muted` | `#5a5965` | `#a6a4b0` | 元信息、帮助条文字 |
+| `--line` | `#bfbcc8` | `#5c5c5c` | 分隔线、1.5px 硬边框 |
+| `--line-2` | `#d6d3dc` | `#3c3c3c` | 强描边、输入框 |
+| `--accent` | `#5741cf` | `#b397ff` | 链接、强调、焦点环（**为过 AA 调过**，见下） |
+| `--accent-strong` | `#4a30d9` | `#b3a4ff` | 链接 hover、行内 code 字色 |
+| `--accent-soft` | `rgba(107,80,255,.12)` | `rgba(139,117,255,.16)` | 选中底 |
+| `--pine` | `#00784f` | `#00ffb2` | 成功态（复制成功、ok 提示） |
+| `--code-bg` | `#201f26` | `#17161c` | 代码底——**两套都是深底** |
+| `--code-muted` | `#a2a0ad` | `#b0aeb8` | 代码块工具条文字、行号 |
+| `--on-accent` | `#ffffff` | `#1a1920` | 实心强调块上的字 |
+
+#### 实测对比度（WCAG 2.1）
+
+| 组合 | 浅色 | 深色 | 判定（浅 / 深） |
+|---|---|---|---|
+| `--ink` / `--bg` | 15.19 | 15.19 | AAA / AAA |
+| `--ink` / `--surface` | 13.78 | 12.81 | AAA / AAA |
+| `--ink-2` / `--bg` | 10.58 | 11.06 | AAA / AAA |
+| `--muted` / `--bg` | 6.40 | 6.66 | AA / AA |
+| `--muted` / `--surface-2` | 4.66 | 4.64 | AA / AA |
+| `--accent` / `--bg` | 6.38 | 6.84 | AA / AA |
+| `--accent-strong` / `--bg` | 7.19 | 7.52 | AAA / AAA |
+| `--pine` / `--bg` | 5.14 | 12.41 | AA / AAA |
+| `--on-accent` / `--accent` | 6.86 | 7.30 | AA / AA |
+| 代码·关键字 / `--code-bg` | 9.53 | 13.39 | AAA / AAA |
+| 代码·注释 / `--code-bg` | 6.35 | 9.63 | AA / AAA |
+| 代码工具条 / `--code-bg` | 6.35 | 8.21 | AA / AAA |
+
+最紧的是 `--muted` 压在 `--surface-2` 上（4.66 / 4.64:1），离 4.5 只剩 0.14。
+
+#### 圆角、边框与阴影
+
+四个圆角 token 收到「方中带圆」：`--radius-xs` 4px、`--radius-sm` 6px、`--radius` 6px、`--radius-lg` 8px。
+面板统一 `1.5px solid var(--line)` 硬边框，**不用柔和阴影**：`--shadow-1` / `--shadow-2` 换成 `0 2px 0 0` / `0 4px 0 0`
+的硬偏移（颜色 `--bt-shadow`），hover 是 `translate(-1px,-1px)` + `3px 3px 0 0` 的位移，按下时落回原位——
+手感像按下一个终端按键，不是浮起来。底纹也没有纸纹：换成 1px 线 / 5px 周期的极淡横向扫描线（`--bt-scan`）。
+
+#### 标志性细节
+
+- **底部 key-hint 帮助条**：终端应用底部永远有一条状态行。纯 CSS 画在 `body.page::before` / `::after` 上
+  （不往 `base.html` 加节点），左边是状态文字「就绪」（文章页是「就绪 • 正文」），右边是
+  `[/] 搜索 • [esc] 关闭 • [↑/↓] 选择 • [enter] 打开`，用 ` • ` 分隔（bubbles/help 的 `ShortSeparator`）。
+  挂在 `.page` 上而不是裸 `body`，否则会跑到后台页面底部去。一个伪元素只能承载一种颜色，所以键名与描述同色。
+  窄屏（<700px）只留 `[/] 搜索`。提示里只列真实存在的快捷键。
+- **`>` 游标**：报头提示符、搜索框、命令面板的当前项都用 `content: "> "` 表示「光标在这里」。
+- **`## ` / `### ` 标题前缀**：`.side-card__title`、`.toc__title`、`.prose h2` / `h3` 前面贴 `## ` / `### `，
+  颜色 `--accent`——终端里没有字号层级，层级靠字符数表达。
+- **`█` / `░` 块状阅读进度条**：填充用 `mask-image: repeating-linear-gradient(90deg, … 0 5px, transparent 5px 7px)`
+  把渐变条切成 5px 方块 + 2px 间隙，空槽由 `.site-main::before` 画一条同周期的虚线轨道（`--bt-prog-empty`）。
+  标签权重条同理。
+- **` • ` 元信息分隔**：日期、阅读时长、标签之间的分隔符统一是 ` • `（不是 `·`），与帮助条一致。
+- **渐变进度条**：`linear-gradient(90deg, var(--accent), var(--bt-grad-b))`，端点取自 bubbles 的 `progress` 组件。
+- **跳变式动效**：所有 transition 走 `--bt-ease: steps(1, end)`，0.12–0.16s，观感是「硬切」。
+- **反色标题块 / 选中行**：`--bt-title-bg/fg`、`--bt-sel-fg/bg` 是 ANSI 62/230 与 229/57 的近似值。
+
+#### 字体策略
+
+`--font-term` 是系统等宽栈，**不新增任何字体文件**：
+
+```
+ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
+"Liberation Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace
+```
+
+中文没有等宽字体可裁（理由同 §2.2：裁到 GB2312 单字重也有 1.1 MB 上下）。缺等宽 CJK 字体时浏览器会回落到
+系统 CJK 字体，**那本来就是终端渲染中文的样子**——终端里中文本来就是双宽、与拉丁字母不齐。
+代价是 `█` / `─` / `│` 这类制表符在中文段落里对不齐，所以它们只用在纯拉丁 / 数字的场合（进度条、权重条、角标）。
+默认 `ink` 皮肤不引用 `--font-term`，不会因此多任何一个字体请求。
+
+#### 组件覆盖清单
+
+集中在 `style.css` 的「24d. bubbletea 终端皮肤」（约 1140 行）、`highlight.css` 的两套终端代码配色、
+`admin.css` 的「21. 终端皮肤（Bubble Tea）覆盖」与登录页。24d 内部按 17 组组织：
+
+| 组 | 覆盖什么 |
+|---|---|
+| 1 | 字体 / 底纹（横向扫描线）/ 选区 / 虚线焦点环 / 底部帮助条 |
+| 2 | 小字标签组统一走 `--font-term`（nes 那组是像素字体、island 是圆体） |
+| 3 | 品牌区印章做成 `[砚]` 的终端方块 |
+| 4 | 顶栏 / 导航 / 外观菜单 |
+| 5 | 按钮：1.5px 硬边框 + 硬偏移阴影，按下去「陷」一格 |
+| 6 | 标签 / 状态 / 头像 |
+| 7 | 报头：终端面板 + `> ` 提示符 + 闪烁光标 |
+| 8 | 精选 / 列表项 / 封面图 |
+| 9 | 卡片组：硬边框分层，不用柔和阴影 |
+| 10 | 归档 / 标签索引 |
+| 11 | 搜索框 / 输入框：终端输入行，`> ` 提示符 + 块状光标 |
+| 12 | 文章页 |
+| 13 | 正文排版：`## ` / `### ` 标题前缀、等宽表格、`█` 引用条 |
+| 14 | 灯箱 / 相关 / 评论 |
+| 15 | 页脚 / `████░░░░` 块状进度条 / 回到顶部 |
+| 16 | 命令面板：`> ` 游标 + 反色选中行 |
+| 17 | 404 / 站点统计 |
+
+24d 末尾另挂了两节与皮肤无关的规则：第 18 节「代码行号」与第 19 节「窄屏：帮助条只留搜索」。
+代码高亮在 `highlight.css`：`--hl-keyword` 青色、`--hl-string` 薄荷绿、`--hl-number` 芥末黄、
+`--hl-comment` 灰紫、`--hl-builtin` 天蓝 `#4fbefe`、`--hl-error` 亮粉，深色主题把中间调（注释 / 运算符 / 标点）整体提亮一档。
+
+#### 与上游的刻意偏离
+
+上游没有网页主题，本项目照它的渲染假设重做时有五处**有意**的不一样，改这套皮肤前先看这里：
+
+1. **`--accent` 是为过 AA 调过的版本，不是 CharmTone 原值**。上游 `--bt-charple` `#6b50ff` 压在本皮肤的
+   `--surface-2` `#d6d3dc` 上只有 3.37:1（深色用 `--bt-hazy` `#8b75ff`，压 `--surface-2` 3.30:1、压 `--surface` 3.99:1），
+   当文字 / 链接色用不了。浅色压深成 `#5741cf`、深色提亮成 `#b397ff` 后，四种纸底全部 ≥4.64:1。
+   **上游原值保留作 `--bt-charple` / `--bt-hazy`，只用于语法高亮与装饰**，两者分工不同，不要互相覆盖。
+2. **上游大量颜色本身不达 AA，我们全部调到达标**。中性色 `--bt-oyster` `#605f6b` 压在 Steep 上只有 4.25:1
+   （上游规格文档 §7.2 修正到 `#9a9a9a`，那个值压 Char 又只有 4.04:1，本站再提一档到 `#a6a4b0`）；
+   状态色 `--bt-julep` `#00ffb2` / `--bt-pickle` `#00a475` 压浅底也过不了 4.5:1。做法是把它们当**装饰色**用，
+   文字色一律另配压深 / 提亮的版本（`--muted` / `--pine` / `--accent`），四套皮肤 × 明暗的全部文字色都由
+   `check_tokens.py` 逐对断言。
+3. **代码块面板两套主题下都是深的**（`#201f26` / `#17161c`），语法高亮色因此都是浅色系——终端里代码面板常态就是深的。
+   打印时会回落到 `print-*` 的深色墨值，不会把深底印到纸上。
+4. **中文回落到系统 CJK 字体**，不为其新增字体文件（理由与代价见「字体策略」）。
+5. **`‹ 1/3 ›` 分页与 `=` 分隔线没有实现**：这两样在 bubbletea 的 examples 里并不存在（它们来自别处的 TUI 风格图），
+   照实际 examples 重做就不该凭空造出来。分页仍是普通页码，分隔线仍是 `1.5px solid var(--line)`。
 
 ---
 
@@ -336,7 +503,7 @@ system-ui, sans-serif
 | `< 700px` | 页头折成两行：品牌与操作同行、导航整行横向滚动（隐藏滚动条，隐藏 RSS 按钮）；隐藏 `.entry__views`；分页换行且页码独占一行；归档月份改单列；标签索引隐藏权重条；正文 h2 圆点隐藏；正文表格改块级横向滚动；作者卡改纵向；触控目标补到 40px（图标按钮/页码/chip/页脚链接）；`background-attachment` 回落 scroll、页头 blur 降到 8px |
 | `≥ 700px` | `.brand__sub` 显示；列表条目变两栏（正文 + 148px 封面）；精选变两栏（正文 1fr / 260px 封面）；页脚三栏；关于页两栏；命令面板 kbd 提示显示 |
 | `≥ 960px` | 首页变两栏：主栏 + 288px 侧栏，侧栏 `position: sticky; top: calc(var(--header-h) + 2rem)` |
-| `≥ 1100px` | 文章页两栏：正文 + 232px 目录，间距 3rem，整体限宽 `calc(var(--reading) + 232px + 3rem)`；`.article__aside` 显示。**目录只在桌面出现，移动端不显示** |
+| `≥ 1100px` | 文章页两栏：正文 + 232px 目录，间距 3rem，整体限宽 `calc(var(--reading) + 232px + 3rem)`；`.article__aside` 显示（sticky 侧栏）。**目录从 2.13.0 起在窄屏也有**：`< 1100px` 时同一个 `.article__aside` 变成底部抽屉，触发器是右下角 FAB「目录」（`.toc-fab`，贴在 `.to-top` 正上方），遮罩 `.toc-scrim`；无 JS 时退成正文流里的内联目录。两套逻辑互斥，见 §6 组件清单的「窄屏目录」一行 |
 
 `html` 上设 `scroll-behavior: smooth` 与 `scroll-padding-top: calc(var(--header-h) + 24px)`，锚点跳转不会被吸顶页头盖住。正文 h2/h3 另加 `scroll-margin-top` 同一个补偿值。
 
@@ -355,14 +522,16 @@ system-ui, sans-serif
 | 品牌 | `.brand` | `__seal` `__text` `__name` `__sub` | — | base.html |
 | 导航 | `.nav` | `.nav__link` | `.is-active`、`.nav__link--admin`、`aria-current="page"` | base.html |
 | 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss` | base.html |
-| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__choices` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；皮肤三选（纸墨 / NES 像素 / 海岛）× 配色三选（跟随系统 / 浅色 / 深色） | `_appearance.html`（base / admin base / login） |
+| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__choices` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；三组：皮肤四选（纸墨 / NES 像素 / 海岛 / 终端）× 配色三选（跟随系统 / 浅色 / 深色）× 代码行号两选（关闭 / 显示，`js-linenos-option`，`data-linenos-value="off"\|"on"`） | `_appearance.html`（base / admin base / login） |
 | 按钮 | `.btn` | — | `--primary` `--ghost` `--sm`、`.is-copied` `.is-failed` | 各页、app.js ⑤⑦ |
 | 标签 | `.chips` / `.chip` | `.chip__count` | `.chips--wrap` | `_post_card.html`、index、post、tags |
 | 状态徽标 | `.status-tag` | — | — | post.html（草稿预览） |
 | 头像 | `.avatar` | — | `--sm` `--lg` `--xl` | post、about、index |
 | 报头 | `.masthead` | `__title` `__meta` | — | index.html |
 | 首页栅格 | `.home` | `__main` `__side` | — | index.html |
-| 精选 | `.feature` | `__text` `__title` `__summary` `__meta` `__cta` `__media` | — | index.html |
+| 精选 | `.feature` | `__text` `__title` `__summary` `__meta` `__cta` `__media` | `.feature-grid`（2–3 篇时的网格容器，`index.html` 按 `featured\|length` 二选一） | index.html |
+| 窄屏目录 | `.toc-fab` / `.toc-scrim` | `.toc-fab__label`、`.toc__sheet-head` / `.toc__grip` / `.toc__close` | `html.has-js`（有 JS 才启用抽屉）、`html.toc-open`（锁滚动）、`html.toc-empty`（无小节时藏 FAB）、`.is-open` | post.html + app.js ④/4b |
+| 代码行号 | `.code-line` | `::before` 画行号（`counter(code-line)`） | `html[data-line-numbers="on"]` 才 `display: block` | app.js 5.5 + style.css 第 18 节 |
 | 单篇提示 | `.feed-tail` | — | — | index.html（只有一篇时替代列表） |
 | 文章列表 | `.entry-list` | — | — | index / tag / search |
 | 列表条目 | `.entry` | `__body` `__meta` `__title` `__summary` `__foot` `__views` `__media` | `entry--media`（有封面时） | `_post_card.html` |
@@ -401,15 +570,30 @@ system-ui, sans-serif
 | 搜索高亮 | `mark.hl` | — | — | 搜索页由 Jinja `hl` 过滤器服务端生成；即时搜索与命令面板由 app.js ⑧⑨ 生成 |
 | 工具类 | `.sr-only` `.skip-link` `.dot` `.link-quiet` `.eyebrow` `__line` `.kicker` `.section-head` `__title` `__meta` | — | `page--article` 挂在 `<body>` | 各页 |
 
+### 后台设置页的分区导航
+
+2.13.0 起后台「设置」不是五个 `<section>` 平铺在一页，而是**一级分组 + 二级分区**：左侧 `.settings-nav`
+（`.settings-nav__group` / `.settings-nav__list`，分组标题复用 `.admin-nav__label`，分区项复用 `.admin-nav__link`，
+所以四套皮肤的现成覆盖自动生效），右侧只渲染当前分区（`.settings-form`）。
+
+每个分区一个独立 URL（`?section=basic` / `author` / `about` / `list` / `featured` / `comments` / `skin` / `code` / `password`），
+刷新、收藏、分享都停在当前这一节，且不依赖一行 JS。保存后重定向回同一分区，**只覆盖本分区的字段**
+（旧版整页覆盖会把没出现在表单里的字段按空值写库——「只改主题皮肤」会清空关于页正文）。
+分区清单与字段白名单在 `routes_admin.py` 的 `SETTINGS_SECTION_GROUPS`，模板与 `save_settings` 共用同一份数据；
+样式在 `admin.css` 的「12.5 设置页：分区导航」：`< 880px` 时左侧导航摊到表单上方（分组横向并排、组内仍竖排），`< 560px` 时组内也改成横向排列的小标签，避免导航比表单还长。
+契约见 [SPEC.md](../SPEC.md) §17.4。
+
 ### 交互到底做了什么
 
 | 模块 | 触发 | 结果 |
 |---|---|---|
-| ① 外观 | `.js-skin-option`（`ink` / `nes` / `island`）/ `.js-theme-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `localStorage["theme"]`，切 `html[data-skin]` / `html[data-theme]`、`style.colorScheme` 与 `theme-color`，同步选项 `aria-pressed`；没手动设置明暗时跟随系统，没手动设置皮肤时用 `data-default-skin` |
+| ① 外观 | `.js-skin-option`（`ink` / `nes` / `island` / `bubbletea`）/ `.js-theme-option` / `.js-linenos-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `["theme"]` / `["linenos"]`，切 `html[data-skin]` / `html[data-theme]` / `html[data-line-numbers]`、`style.colorScheme` 与 `theme-color`，同步三组选项的 `aria-pressed`；没手动设置明暗时跟随系统，没手动设置皮肤时用 `data-default-skin`，没手动设置行号时用 `data-default-line-numbers`（只有 `"1"` 才是显示） |
 | ② 吸顶页头 | scroll | 滚动 > 8px 给 `.topbar` 加 `.is-stuck`，rAF 节流 |
 | ③ 返回顶部 / 进度 | scroll / 点击 | 560px 后显示 `.to-top`；文章页用 `scaleX` 画进度条 |
-| ④ 目录 | 滚动 | 按 h2/h3 的 `offsetTop` 高亮 `.toc__item.is-active`；无小节时插一句「本文暂无小节」并隐藏目录 |
+| ④ 目录 | 滚动 | 按 h2/h3 的 `offsetTop` 高亮 `.toc__item.is-active`（同时给当前项加 `aria-current="location"`）；无小节时插一句「本文暂无小节」、隐藏 `#post-toc` 并给 `<html>` 加 `toc-empty`（CSS 据此藏掉 FAB） |
+| ④b 窄屏目录 | 点 `.toc-fab` / 遮罩 / Esc / 关闭按钮 / 点目录项 / 视口变宽 | `< 1100px` 时把 `.article__aside` 变成底部抽屉：`.is-open` + `html.toc-open`（锁滚动）+ 背景 `inert` + `role="dialog"` / `aria-modal`，焦点进抽屉、关闭后归还；`openToc()` / `closeToc()` 幂等，`openToc` 里有 `matchMedia` 宽度闸防止宽屏下误进模态态；视口变宽时强制收尾 |
 | ⑤ 代码块 | JS 初始化 | 包一层 `.code-block`，加语言角标与复制按钮，横向溢出时加 `.is-scrollable` 提示 |
+| ⑤b 代码行号 | `html[data-line-numbers="on"]` | 把每个 `.prose .code-block pre code` 递归拆成 `<span class="code-line">`（跨行 token span 各 clone 一个空壳接到新行行首、空行照收、尾随换行不许多收一行、行尾补回 `\n` 保证 `textContent` 与原文逐字节一致）；幂等（`data-lines-ready="1"`）；行号由 CSS `counter()` + `::before` 画，不在 DOM 文本里，所以复制不含行号 |
 | ⑥ 灯箱 | 点正文图片 | 原生 `<dialog>` 打开大图，点背景或关闭按钮退出 |
 | ⑦ 复制链接 | `[data-share-copy]` | 复制当前 URL，按钮短暂变「已复制链接」 |
 | ⑧ 即时搜索 | `/search` 页输入 | 220ms 防抖请求 `/api/search`，重建列表、更新状态文案与地址栏 `q` |
@@ -428,7 +612,7 @@ system-ui, sans-serif
 | 页面级 | `<body class="page page--article">`，页面差异只挂这一个修饰符 |
 | 颜色 | 只用 token；需要透明度时 `color-mix(in srgb, var(--accent) 35%, transparent)`，不写新的十六进制 |
 | 内联样式 | 只有标签权重条 `style="width: …%"` 和 JS 算出的 `transform`，其余一律进 CSS |
-| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"]` / `[data-skin="nes"]` / `[data-skin="island"]` 这类主题切换 |
+| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"]` / `[data-skin="nes"]` / `[data-skin="island"]` / `[data-skin="bubbletea"]` 这类主题切换 |
 | `!important` | 只允许出现在 `prefers-reduced-motion` 与 `@media print` |
 | 图标 | 内联 SVG，`stroke="currentColor"`，尺寸由 CSS 给；不加图标字体 |
 | 中文排版 | `text-wrap: balance` 给标题、`pretty` 给报头；正文 `overflow-wrap: break-word`；数字用 `font-variant-numeric: tabular-nums` |
@@ -441,16 +625,16 @@ system-ui, sans-serif
 
 这条规则由 `scripts/check_tokens.py` 守着，它做这些事（`python scripts/check_tokens.py --list` 看全表）：
 
-1. 解析纸墨 / NES / 海岛三套皮肤 × 浅色 / 深色共 **6 种组合**的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），强调色块上的字 ≥ 4.5:1
+1. 解析纸墨 / NES / 海岛 / 终端四套皮肤 × 浅色 / 深色共 **8 种组合**的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），强调色块上的字 ≥ 4.5:1。`--accent` / `--pine` 这类文字色在**多种纸底**上都要过：`--bg` / `--surface` / `--surface-2` / `--bg-deep`
 2. 装饰分隔线只打印比值、不作失败（它们不承担识别控件的职责）
 3. 扫描 token 块之外有没有硬编码颜色，有就报行号
-4. 打印是独立配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言；重钉选择器必须同时覆盖 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
+4. 打印是独立配色空间：断言 `@media print` 把 15 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言；重钉选择器必须同时覆盖 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`、`[data-skin="bubbletea"]`、`[data-skin="bubbletea"][data-theme="dark"]`。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
 5. `@font-face` 的 `font-family` 字面族名豁免字体栈 token 检查；其余 `font-family` 只允许 `var(--font-*)` 或 `inherit`
 6. `TOKEN_BLOCKS` 里声明的每个 token 块都必须存在且非空，缺一块直接报错失败。这条是 2.12.0 加的：此前缺块会静默回落到 `:root` 的配色，对比度断言照样全绿，等于「皮肤声明了但一点没生效」也没人发现
 
 四个非主题 token 专门用来收容「不是纸墨朱」的场景：`--on-accent`（朱色块上的字，深色主题里是墨色）、
 `--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白，`--print-*` 实际是一族 12 个）。
-它们**不需要**为海岛单独准备一份：island 的 `--accent` 是压深后的青绿 `#0f7a6f`，白字压上去 5.21:1，继续用 `:root` 的 `--on-accent: #ffffff` 即可。
+它们**不需要**为海岛单独准备一份：island 的 `--accent` 是压深后的青绿 `#0e7368`，白字压上去 5.72:1，继续用 `:root` 的 `--on-accent: #ffffff` 即可。
 另有一个**跟着主题走**的 `--code-muted`（代码块工具条文字色），是 2.12.0 为 island 拆出来的：island 的 `--code-bg` 恒为深棕，而 `--muted` 服务的浅色纸面对亮度的要求方向相反，两者无法共用一个值。
 
 ---
@@ -474,7 +658,9 @@ system-ui, sans-serif
 - [ ] 图片有 `alt`；纯装饰封面写 `alt=""` 并 `aria-hidden="true"`
 - [ ] 不用颜色单独传递状态（复制成功同时改文案，当前页同时有 `aria-current`）
 - [ ] 正文表格由 `_wrap_tables()` 包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格自身保持 `display: table`，不要用 `display: block` 换滚动——那会抹掉行列表头语义
-- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
+- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`、`[data-skin="bubbletea"]`、`[data-skin="bubbletea"][data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
+- [ ] 行内代码在**打印**下也要可读：`--hl-*` 只在 `.highlight` 上定义，行内代码不在其中，皮肤专属的字色规则（`[data-skin="x"] .prose code:not(pre code)`）必须包在 `@media screen` 里，否则打印时会回落到浅色的 `--island-code-ink` / `--bt-steep`，变成「浅字印白底」
+- [ ] 窄屏目录：FAB 有可读名称（`.toc-fab__label` 用 `clip-path` 隐藏而不是 `display:none`，后者会把文字从无障碍树里摘掉）、`aria-expanded` / `aria-controls` 同步、Esc / 遮罩 / 关闭按钮 / 点目录项都能关、打开时背景 `inert`、关闭后焦点还给触发元素、视口变宽时自动收尾
 - [ ] 隐藏但保留占位的元素（如淡出的返回顶部）用 `visibility: hidden` 而不是只改 `opacity`，同步把 `tabIndex` 置 `-1`，否则仍在 Tab 序列里（axe `aria-hidden-focus`）
 - [ ] 可滚动容器键盘可达：只有真溢出的 `pre` 才挂 `role="region"` + `tabindex="0"`；表格由服务端带好语义
 - [ ] 按钮/链接的可访问名来自可见文字，不要再写一个会与可见文字不一致的 `aria-label`（axe `label-content-name-mismatch`）
@@ -512,8 +698,8 @@ system-ui, sans-serif
 
 5. 后端在 `app/routes_public.py` 里给模板准备 `posts`、`pagination`（用 `_pagination()`）、`page_title` 等上下文；分页 URL 从 `pagination.page_urls` 取，模板里不再拼路由。
 6. 需要新组件时，先看 §6 有没有能复用的（卡片、空状态、分页、按钮、标签）；确需新增时按 §7 命名，并在本文 §6 补一行。
-7. 新增颜色先加到 §2 的六个 token 块（三套皮肤 × 浅色/深色）里，再在组件里用 `var(--…)`。
-8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度，纸墨 / NES / 海岛三套皮肤 × 浅色 / 深色共 6 种组合各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
+7. 新增颜色先加到 §2 的八个 token 块（四套皮肤 × 浅色/深色）里，再在组件里用 `var(--…)`。
+8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度，纸墨 / NES / 海岛 / 终端四套皮肤 × 浅色 / 深色共 8 种组合各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
 
 ---
 
@@ -534,6 +720,7 @@ system-ui, sans-serif
 | 场景 | 比例 / 上限 | 说明 |
 |---|---|---|
 | `.feature__media`（首页精选） | `aspect-ratio: 8 / 5` | 与 1024×640 的封面源图同比，`object-fit: cover` 不裁内容 |
+| `.feature-grid .feature__media`（2–3 篇精选） | `aspect-ratio: 16 / 9` | 网格卡片更矮更宽，摘要压到两行；`.feature-grid` 用 `auto-fit + minmax(min(100%, 13rem), 1fr)`，打印退回单列并按卡片分页 |
 | `.entry__media`（列表缩略图） | `aspect-ratio: 8 / 5` | 同上，宽度 148px |
 | `.prose > p:first-child > img:only-child`（文章首图） | `max-height: 340px`、`object-position: center 36%` | 当封面用时压高度，避免把正文推离首屏 |
 | 深色模式 | `filter: brightness(.88) saturate(.94)` | 纸色封面在深色底上不至于变成亮斑 |
@@ -544,6 +731,7 @@ system-ui, sans-serif
 
 - 中文标题不做词级避头尾：`text-wrap: pretty` 只优化末行长度，两行标题仍可能在词中断行（如「并/发」）。
 - 海岛皮肤的中文没有圆体：`--font-rounded` 只自托管 Nunito 的拉丁子集，中文回落系统字体栈（Linux 上通常是思源黑体方体）。圆体风味主要靠拉丁字母、数字和圆角 / 3D 按钮体现，代价与理由见 §2.2。
+- 终端皮肤的中文没有等宽字体：`--font-term` 是纯系统栈，不新增字体文件，中文缺等宽 CJK 时回落到系统 CJK 字体（终端里中文本来就是双宽、与拉丁不齐）。因此 `█` / `─` / `│` 这类制表符只用在纯拉丁 / 数字场合，中文段落里不对齐是预期行为，代价与理由见 §2.3。
 - 分页器把全部页码算进 `pagination.page_urls`，文章量上千时应改成窗口式生成。
 - `/api/search` 一次最多返回 20 条，完整搜索页最多 50 条，不做分页。
 - HTML 页面用弱 ETag（body 的 sha256 前 16 位，gzip 与 identity 共用同一个值）：`max-age=0, must-revalidate` 下第二次导航只回 304、不传正文；但浏览器仍会每次回源校验，且 304 只省带宽不省渲染。后台 `no-store` 页面与 RSS / sitemap 不加校验器。

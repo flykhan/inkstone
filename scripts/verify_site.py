@@ -53,7 +53,7 @@ ALLOWED_LINK_STATUS = (200, 301, 302, 304, 405)
 DESCRIPTION_MAX = 155
 
 # 主题皮肤 id 白名单：与 app/templating.py、app/routes_admin.py、app/static/app.js 同步。
-SKIN_IDS = ("ink", "nes", "island")
+SKIN_IDS = ("ink", "nes", "island", "bubbletea")
 
 USER_AGENT = "inkstone-verify-site/1.0 (+stdlib urllib)"
 
@@ -807,7 +807,7 @@ def verify_html(ctx: Context) -> None:
             checker.passed(SECTION_HTML, f"{path} 站内资源", detail)
 
     # 9) 主题皮肤：html 同时带 data-skin / data-default-skin，且值与站点默认一致；
-    #    页头/侧栏的「外观」菜单提供 ink/nes/island 与 跟随系统/浅色/深色 选项。
+    #    页头/侧栏的「外观」菜单提供 ink/nes/island/bubbletea 与 跟随系统/浅色/深色 选项。
     skin_offenders: list[str] = []
     menu_offenders: list[str] = []
     for path, html_text, _scan in ctx.pages:
@@ -852,9 +852,9 @@ def verify_html(ctx: Context) -> None:
     _aggregate(
         checker,
         SECTION_HTML,
-        "每页都有「外观」菜单（ink/nes/island × 跟随系统/浅色/深色）",
+        "每页都有「外观」菜单（ink/nes/island/bubbletea × 跟随系统/浅色/深色）",
         menu_offenders,
-        f"{count} 个页面均含外观菜单、三种皮肤与三种配色选项",
+        f"{count} 个页面均含外观菜单、四种皮肤与三种配色选项",
     )
 
 

@@ -11,11 +11,13 @@
 
   const SKIN_KEY = "skin";
   const THEME_KEY = "theme";
-  const SKINS = ["ink", "nes", "island"];
+  const LINENOS_KEY = "linenos";
+  const SKINS = ["ink", "nes", "island", "bubbletea"];
   const THEME_COLORS = {
     ink: { light: "#fbf9f5", dark: "#131210" },
     nes: { light: "#f2efe4", dark: "#14161c" },
     island: { light: "#f8f8f0", dark: "#241f1a" },
+    bubbletea: { light: "#f7f6fb", dark: "#201f26" },
   };
   const root = document.documentElement;
   const EMPTY_PREVIEW = '<p class="editor-preview__empty">开始输入 Markdown，这里会实时渲染预览。</p>';
@@ -39,10 +41,25 @@
     }
   };
 
+  // 代码行号的本地偏好：只认 "on" / "off"，其余当作「没选过」回落到站点默认。
+  const readStoredLineNumbers = () => {
+    try {
+      const value = window.localStorage.getItem(LINENOS_KEY);
+      return value === "on" || value === "off" ? value : null;
+    } catch (err) {
+      return null;
+    }
+  };
+
   const defaultSkin = () => {
     const value = root.getAttribute("data-default-skin");
     return SKINS.includes(value) ? value : "ink";
   };
+
+  // 站点默认行号：服务端写在 <html> 的 data-default-line-numbers（"1" / "0"）。
+  // 与 app.js、_theme_init.html 用的是同一套解释：只有 "1" 才是显示。
+  const defaultLineNumbers = () =>
+    root.getAttribute("data-default-line-numbers") === "1" ? "on" : "off";
 
   const systemTheme = () =>
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -53,6 +70,9 @@
     const value = root.getAttribute("data-skin");
     return SKINS.includes(value) ? value : "ink";
   };
+
+  const currentLineNumbers = () =>
+    root.getAttribute("data-line-numbers") === "on" ? "on" : "off";
 
   const persistValue = (key, value) => {
     try {
@@ -80,6 +100,7 @@
   const syncAppearance = () => {
     const skin = currentSkin();
     const themeMode = readStoredTheme() || "system";
+    const lineNumbers = currentLineNumbers();
     document.querySelectorAll(".js-skin-option").forEach((button) => {
       button.setAttribute(
         "aria-pressed",
@@ -90,6 +111,12 @@
       button.setAttribute(
         "aria-pressed",
         button.getAttribute("data-theme-value") === themeMode ? "true" : "false"
+      );
+    });
+    document.querySelectorAll(".js-linenos-option").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        button.getAttribute("data-linenos-value") === lineNumbers ? "true" : "false"
       );
     });
   };
@@ -122,8 +149,22 @@
     syncAppearance();
   };
 
+  // 行号开关：属性是唯一真源，localStorage 只记住访客的选择。
+  // 后台页面没有 .prose 代码块（Markdown 预览用的是 .preview-prose），
+  // 所以「按行拆分」只在 app.js 里做；这里负责按钮状态与持久化，
+  // 让后台和前台的 localStorage / 属性保持一致。
+  const applyLineNumbers = (value, options = {}) => {
+    const next = value === "on" ? "on" : "off";
+    root.setAttribute("data-line-numbers", next);
+    if (options.persist) {
+      persistValue(LINENOS_KEY, next);
+    }
+    syncAppearance();
+  };
+
   applySkin(readStoredSkin() || defaultSkin(), { persist: false });
   applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+  applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
 
   document.querySelectorAll(".js-skin-option").forEach((button) => {
     button.addEventListener("click", () => {
@@ -140,6 +181,13 @@
       } else {
         applyTheme(value, { persist: true });
       }
+      closeAppearance(button);
+    });
+  });
+
+  document.querySelectorAll(".js-linenos-option").forEach((button) => {
+    button.addEventListener("click", () => {
+      applyLineNumbers(button.getAttribute("data-linenos-value"), { persist: true });
       closeAppearance(button);
     });
   });
@@ -188,6 +236,8 @@
       applySkin(readStoredSkin() || defaultSkin(), { persist: false });
     } else if (event.key === THEME_KEY) {
       applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+    } else if (event.key === LINENOS_KEY) {
+      applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
     }
   });
 

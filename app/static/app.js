@@ -17,6 +17,18 @@
 
   var root = document.documentElement;
   var doc = document;
+  // 「增强真的跑起来了」的标记，供 CSS 区分两套窄屏目录形态：
+  //   html.has-js → 右下角 FAB + 底部抽屉（下面的「4b. 窄屏目录抽屉」）
+  //   没有 has-js → 目录内联进正文流（窄屏也能跳转，见 style.css「15b.」）
+  //
+  // 为什么放在 app.js 而不是 <head> 里的 _theme_init.html（调研文档 §4.2 推荐后者）：
+  // 放 <head> 里确实能避免「内联目录闪一下再变抽屉」，但它只证明「内联脚本活着」，
+  // 证明不了 app.js 活着。实测把 app.js 拦掉（模拟 404 / CSP 拦截 / 语法错误）后，
+  // <head> 脚本照样给 html 打上 has-js，于是页面落进「FAB 露出来但点不动、
+  // 内联目录又不出现」的半残状态 —— 比「窄屏没有目录」更难用。
+  // 放在这里，has-js 才真正等于「抽屉可用」；代价是 app.js 加载失败时
+  // 内联目录会先露一瞬（defer 脚本执行前），这个代价远小于半残状态。
+  root.classList.add("has-js");
   var reduceMotion = window.matchMedia
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : { matches: false };
@@ -33,11 +45,13 @@
 
   var SKIN_KEY = "skin";
   var THEME_KEY = "theme";
-  var SKINS = ["ink", "nes", "island"];
+  var LINENOS_KEY = "linenos";
+  var SKINS = ["ink", "nes", "island", "bubbletea"];
   var THEME_COLORS = {
     ink: { light: "#fbf9f5", dark: "#131210" },
     nes: { light: "#f2efe4", dark: "#14161c" },
     island: { light: "#f8f8f0", dark: "#241f1a" },
+    bubbletea: { light: "#f7f6fb", dark: "#201f26" },
   };
 
   function readStoredSkin() {
@@ -58,9 +72,27 @@
     }
   }
 
+  /* 代码行号的本地偏好：只认 "on" / "off"，其余（手改 storage、老版本留下的
+     空值）一律当作「没选过」，回落到站点默认。 */
+  function readStoredLineNumbers() {
+    try {
+      var value = window.localStorage.getItem(LINENOS_KEY);
+      return value === "on" || value === "off" ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function defaultSkin() {
     var value = root.getAttribute("data-default-skin");
     return SKINS.indexOf(value) !== -1 ? value : "ink";
+  }
+
+  /* 站点默认行号：服务端在 <html> 上写 data-default-line-numbers（"1" / "0"）。
+     缺省、手改数据库写成别的值，都按「不显示」处理 —— 与后端 templating.py 的
+     白名单归一保持同一套解释。 */
+  function defaultLineNumbers() {
+    return root.getAttribute("data-default-line-numbers") === "1" ? "on" : "off";
   }
 
   function systemTheme() {
@@ -72,6 +104,10 @@
   function currentSkin() {
     var value = root.getAttribute("data-skin");
     return SKINS.indexOf(value) !== -1 ? value : "ink";
+  }
+
+  function currentLineNumbers() {
+    return root.getAttribute("data-line-numbers") === "on" ? "on" : "off";
   }
 
   function persistValue(key, value) {
@@ -102,11 +138,15 @@
   function syncAppearance() {
     var skin = currentSkin();
     var themeMode = readStoredTheme() || "system";
+    var lineNumbers = currentLineNumbers();
     $$(".js-skin-option").forEach(function (button) {
       button.setAttribute("aria-pressed", button.getAttribute("data-skin-value") === skin ? "true" : "false");
     });
     $$(".js-theme-option").forEach(function (button) {
       button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === themeMode ? "true" : "false");
+    });
+    $$(".js-linenos-option").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-linenos-value") === lineNumbers ? "true" : "false");
     });
   }
 
@@ -142,8 +182,29 @@
     syncAppearance();
   }
 
+  /* 行号开关：属性是唯一真源（CSS 靠 [data-line-numbers="on"] 生效），
+     localStorage 只是「记住访客的选择」。persist 由调用方决定 ——
+     启动时读出来的值不该被写回去，否则后台改默认值永远不生效。 */
+  function applyLineNumbers(value, options) {
+    var settings = options || {};
+    var next = value === "on" ? "on" : "off";
+    root.setAttribute("data-line-numbers", next);
+    if (settings.persist) {
+      persistValue(LINENOS_KEY, next);
+    }
+    // 只在打开时拆行：关掉时保留已经拆好的 DOM，交给 CSS 退回 inline，
+    // 反复开关不会重复拆、也不会出现「关掉再开就多套一层」的问题。
+    // 这里的调用在启动阶段可能是空跑（.code-block 外壳还没建），
+    // 真正生效的那次在代码块外壳循环之后，见 renderCodeLines 的调用点。
+    if (next === "on") {
+      renderCodeLines();
+    }
+    syncAppearance();
+  }
+
   applySkin(readStoredSkin() || defaultSkin(), { persist: false });
   applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+  applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
 
   $$(".js-skin-option").forEach(function (button) {
     button.addEventListener("click", function () {
@@ -160,6 +221,13 @@
       } else {
         applyTheme(value, { persist: true });
       }
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-linenos-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyLineNumbers(button.getAttribute("data-linenos-value"), { persist: true });
       closeAppearance(button);
     });
   });
@@ -214,6 +282,8 @@
       applySkin(readStoredSkin() || defaultSkin(), { persist: false });
     } else if (event.key === THEME_KEY) {
       applyTheme(readStoredTheme() || systemTheme(), { persist: false });
+    } else if (event.key === LINENOS_KEY) {
+      applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
     }
   });
 
@@ -302,6 +372,10 @@
     // .toc__item--h3 / .toc__item--h4 跟着层级走。
     var headings = $$("#article-body h2[id], #article-body h3[id], #article-body h4[id]");
     var tocLinks = [];
+    // 目录项点击时要先关掉窄屏抽屉（见 4b），但 4b 的实现在这个 forEach 之后。
+    // 先放一个空实现占位，4b 初始化成功后会把它替换掉 —— 这样点击处理器里
+    // 可以直接写 closeToc()，不必依赖 var 提升的初始化顺序（那很容易踩空）。
+    var closeToc = function () {};
 
     if (headings.length === 0) {
       var empty = doc.createElement("li");
@@ -312,6 +386,9 @@
       if (tocNav) {
         tocNav.hidden = true;
       }
+      // 没有小节就没有目录：给 <html> 打个标记，CSS 据此藏掉右下角的 FAB，
+      // 免得出现一个点了只弹出空盒子的按钮（见 style.css「15b.」）。
+      root.classList.add("toc-empty");
     } else {
       headings.forEach(function (heading, index) {
         if (!heading.id) {
@@ -329,6 +406,9 @@
         link.textContent = (labelSource.textContent || "").trim();
         link.addEventListener("click", function (event) {
           event.preventDefault();
+          // 先关抽屉（解锁滚动、摘掉背景 inert），再滚动。
+          // 顺序反了会被 html.toc-open 的 overflow:hidden 吃掉 scrollIntoView。
+          closeToc();
           heading.scrollIntoView({
             behavior: reduceMotion.matches ? "auto" : "smooth",
             block: "start",
@@ -342,7 +422,15 @@
 
       var setActive = function (active) {
         tocLinks.forEach(function (entry) {
-          entry.link.parentElement.classList.toggle("is-active", entry === active);
+          var isActive = entry === active;
+          entry.link.parentElement.classList.toggle("is-active", isActive);
+          // 读屏要知道「读到哪了」：视觉上的 .is-active 对它们不可见。
+          // 用 location（当前阅读位置）而不是 true，语义更准。
+          if (isActive) {
+            entry.link.setAttribute("aria-current", "location");
+          } else {
+            entry.link.removeAttribute("aria-current");
+          }
         });
       };
 
@@ -373,6 +461,200 @@
         { passive: true }
       );
       syncToc();
+
+      /* ---------------------------------------------- 4b. 窄屏目录抽屉
+       *
+       * 断点与 .article__layout 的两列断点严格对齐（< 1100px 才启用）。
+       * 桌面端 .article__aside 是 sticky 侧栏，这里一个模态状态都不该进 ——
+       * 所以 openToc 里还有一道宽度闸，双保险。
+       *
+       * 状态机只有两个状态：收起 / 打开。所有入口（FAB、遮罩、Esc、关闭按钮、
+       * 点目录项、视口变宽）都收敛到 openToc / closeToc 两个函数，且两者都幂等，
+       * 双击、重复事件都不会把状态弄脏。
+       */
+      var tocFab = $("#toc-fab");
+      var tocScrim = $("#toc-scrim");
+      var tocAside = $("#post-aside");
+      var tocClose = $("#toc-close");
+      var tocMQ = window.matchMedia ? window.matchMedia("(max-width: 1099.98px)") : null;
+
+      if (tocFab && tocScrim && tocAside) {
+        var tocOpen = false;
+        var tocReturnFocus = null;
+        var inerted = [];
+
+        // 焦点隔离用 inert 而不是手写 Tab 环：inert 会同时把元素从 Tab 序列和
+        // 辅助技术树里摘掉，比「监听 keydown 拦 Tab」稳得多（后者拦不住屏幕
+        // 阅读器的虚拟光标，也拦不住 F6 之类的浏览器快捷键）。
+        // 做法：把 aside 祖先链上每一层的「兄弟节点」全部 inert 掉。
+        //
+        // 但 FAB 和遮罩必须排除：它们是抽屉自己的操作入口，inert 会把它们
+        // 从 hit-testing 里摘掉（不是只摘 Tab），结果遮罩点不动、FAB 也点不动，
+        // 抽屉只能靠 Esc 关 —— 实测踩过这个坑。
+        var TOC_OWN = ".toc-fab, .toc-scrim";
+        var inertSiblings = function (el) {
+          while (el && el !== doc.body) {
+            var kids = el.parentNode.children;
+            for (var i = 0; i < kids.length; i++) {
+              if (
+                kids[i] !== el &&
+                !kids[i].hasAttribute("inert") &&
+                !kids[i].matches(TOC_OWN)
+              ) {
+                kids[i].setAttribute("inert", "");
+                inerted.push(kids[i]);
+              }
+            }
+            el = el.parentNode;
+          }
+        };
+        var clearInert = function () {
+          inerted.forEach(function (node) {
+            node.removeAttribute("inert");
+          });
+          inerted = [];
+        };
+
+        var openToc = function () {
+          if (tocOpen) {
+            return;
+          }
+          // 宽度闸：宽屏下 aside 是 sticky 侧栏，绝不能进模态状态
+          // （否则整页 inert + 锁滚动，页面直接卡死）。
+          if (tocMQ && !tocMQ.matches) {
+            return;
+          }
+          tocOpen = true;
+          tocReturnFocus = doc.activeElement;
+
+          tocAside.classList.add("is-open");
+          tocScrim.classList.add("is-open");
+          tocFab.setAttribute("aria-expanded", "true");
+
+          // 模态语义只在「有 JS 且真的打开了」时才加：无 JS 时 aside 是
+          // 内联的普通区域，挂 role=dialog 是错的。
+          tocAside.setAttribute("role", "dialog");
+          tocAside.setAttribute("aria-modal", "true");
+          tocAside.setAttribute("aria-label", "文章目录");
+
+          inertSiblings(tocAside);
+          root.classList.add("toc-open");
+
+          // 抽屉打开时命令面板还浮在 top layer 上会两个浮层叠着很怪，顺手关掉。
+          // （命令面板的处理器里也会反向调 closeToc，两边都兜。）
+          var cmdk = $("#cmdk");
+          if (cmdk && cmdk.open && typeof cmdk.close === "function") {
+            cmdk.close();
+          }
+
+          // 焦点进抽屉：优先当前高亮项，其次第一项，最后关闭按钮。
+          var target =
+            tocAside.querySelector(".toc__item.is-active a") ||
+            tocAside.querySelector(".toc__item a") ||
+            tocClose;
+          if (target) {
+            // 同步聚焦即可。曾经这里套了一层 requestAnimationFrame，是为了绕开
+            // 「visibility 还在过渡里 → 浏览器认为抽屉不可聚焦」的坑；根因已在
+            // style.css 的「15b.」里用 transition-delay 修掉（visibility 不再参与
+            // 过渡动画），所以不必再等一帧。
+            target.focus({ preventScroll: true });
+            // 抽屉的 .toc__list 有自己的滚动条，nearest 只做最小滚动。
+            if (target.scrollIntoView) {
+              target.scrollIntoView({ block: "nearest" });
+            }
+          }
+        };
+
+        closeToc = function () {
+          if (!tocOpen) {
+            return;
+          }
+          tocOpen = false;
+
+          tocAside.classList.remove("is-open");
+          tocScrim.classList.remove("is-open");
+          tocFab.setAttribute("aria-expanded", "false");
+
+          // 先摘 inert 再归还焦点：FAB 就在被 inert 的祖先链上，
+          // 顺序反了焦点会落不回去。
+          clearInert();
+          root.classList.remove("toc-open");
+
+          // 摘掉模态语义，回到「普通区域」。aria-label 不删 —— aside 模板里
+          // 本来就写着「文章目录」，删了反而把标签弄丢。
+          tocAside.removeAttribute("role");
+          tocAside.removeAttribute("aria-modal");
+
+          // 焦点归还：优先回到打开前的元素，但它可能是 <body>（点击 FAB 时
+          // 焦点未必在 FAB 上，比如读屏用户的虚拟光标、或脚本触发的点击），
+          // 这时退回 FAB —— 抽屉只能由 FAB 打开，回到触发器才是对的落点。
+          var back =
+            tocReturnFocus && tocReturnFocus !== doc.body && typeof tocReturnFocus.focus === "function"
+              ? tocReturnFocus
+              : tocFab;
+          tocReturnFocus = null;
+          // 与打开时同理：等一帧，确保浏览器已经处理完 inert 的摘除
+          // （同一帧里 focus 一个刚脱离 inert 的元素会被忽略）。
+          window.requestAnimationFrame(function () {
+            back.focus({ preventScroll: true });
+          });
+        };
+
+        tocFab.addEventListener("click", function () {
+          if (tocOpen) {
+            closeToc();
+          } else {
+            openToc();
+          }
+        });
+
+        if (tocClose) {
+          tocClose.addEventListener("click", closeToc);
+        }
+
+        // 点遮罩关闭。遮罩是纯装饰热区，不带 role / aria。
+        tocScrim.addEventListener("click", closeToc);
+
+        // Esc 关闭：挂在 document 上，因为焦点可能落在抽屉里的任意一项。
+        doc.addEventListener("keydown", function (event) {
+          if (event.key === "Escape" && tocOpen) {
+            event.preventDefault();
+            closeToc();
+          }
+        });
+
+        // 视口从窄变宽时必须收尾 —— 这是本方案最容易漏、后果也最重的一条：
+        // 宽屏下 .article__aside 变回 sticky 侧栏（正常显示），但它身上还挂着
+        // role=dialog + aria-modal、背景还 inert 着、html 还 overflow:hidden，
+        // 整页点不动、滚不动。
+        var onTocMQ = function () {
+          if (!tocMQ.matches) {
+            closeToc();
+            // closeToc 在 tocOpen 为 false 时会早退，这两行保证即使状态不同步
+            // 也不会把 is-open 留在宽屏的侧栏上。
+            tocAside.classList.remove("is-open");
+            tocScrim.classList.remove("is-open");
+          }
+        };
+        if (tocMQ) {
+          if (typeof tocMQ.addEventListener === "function") {
+            tocMQ.addEventListener("change", onTocMQ);
+          } else if (typeof tocMQ.addListener === "function") {
+            tocMQ.addListener(onTocMQ); // Safari <14 只有 addListener
+          }
+        }
+
+        // 命令面板（⌘K / Ctrl+K / “/”）与抽屉抢浮层：抽屉开着时按快捷键，
+        // 先收抽屉再让面板打开，避免两个浮层叠在一起。
+        doc.addEventListener("keydown", function (event) {
+          var isPalette =
+            ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") ||
+            event.key === "/";
+          if (isPalette && tocOpen) {
+            closeToc();
+          }
+        });
+      }
     }
   }
 
@@ -518,6 +800,154 @@
     // 字体或图片加载完行宽会变，resize 不会被这种变化触发，所以 load 后再量一次
     window.addEventListener("load", checkScroll, { once: true });
   });
+
+  /* ------------------------------------------------- 5.5 代码块按行拆分（行号） */
+
+  /* 行号不是写进 DOM 的文本，而是 CSS counter 画在 .code-line::before 上的；
+     DOM 这边只负责「一行一个块级 span」。CSS 见 style.css 第 18 节，
+     开关是 <html> 上的 data-line-numbers="on" / "off"。
+
+     为什么要递归遍历而不是 innerHTML.split("\n")：
+     Pygments 的多行字符串 / 多行注释会把 \n 包在 <span class="s2"> 之类里面，
+     直接切字符串会把标签切成两半，页面当场烂掉。
+
+     遍历时维护四样东西：
+       lines   —— 已经收工的行的节点数组
+       current —— 当前这一行正在攒的顶层节点
+       tail    —— 新节点该挂到哪里（null = 挂到 current 顶层）
+       stack   —— 当前打开着的祖先元素（也就是 Pygments 的 token <span>）
+     文本节点里每遇到一个 \n：先把当前行收工，再把 stack 里每一层各 clone 一个
+     空壳接到新行行首。于是
+       <span class="s2">"""第一行
+       第二行"""</span>
+     会变成两行各自带一个 <span class="s2">，语法着色不丢、标签结构完整。 */
+  function splitCodeIntoLines(code) {
+    var text = code.textContent;
+    // 原文是否以换行结尾，决定最后一行要不要补回那个 \n（见下面注释）。
+    var endsWithNewline = /\n$/.test(text);
+    var lines = [];
+    var current = [];
+    var tail = null;
+    var stack = [];
+
+    function appendNode(node) {
+      if (tail) {
+        tail.appendChild(node);
+      } else {
+        current.push(node);
+      }
+    }
+
+    /* 收工一行：把 current 存档，然后按祖先栈补一圈空壳当作新行开头。
+       空行同样要收（current 为空就存一个空数组），否则行号会跳号。 */
+    function endLine() {
+      lines.push(current);
+      current = [];
+      tail = null;
+      for (var i = 0; i < stack.length; i++) {
+        var shell = stack[i].cloneNode(false);
+        if (tail) {
+          tail.appendChild(shell);
+        } else {
+          current.push(shell);
+        }
+        tail = shell;
+      }
+    }
+
+    function walk(node) {
+      if (node.nodeType === 3) {
+        // 文本节点：按 \n 切开。split 的结果里，每一刀的「后半段」属于下一行。
+        var parts = node.nodeValue.split("\n");
+        for (var i = 0; i < parts.length; i++) {
+          if (i > 0) {
+            endLine();
+          }
+          if (parts[i]) {
+            appendNode(doc.createTextNode(parts[i]));
+          }
+        }
+        return;
+      }
+      if (node.nodeType !== 1) {
+        // 注释之类的节点不参与排版，直接跳过（Pygments 不产出它们）。
+        return;
+      }
+      // 元素节点：浅克隆（保留标签、class、style），原节点丢掉，
+      // 子节点递归进去 —— 换行时才能把这一层「续」到下一行。
+      var clone = node.cloneNode(false);
+      appendNode(clone);
+      stack.push(clone);
+      tail = clone;
+      var child = node.firstChild;
+      while (child) {
+        walk(child);
+        child = child.nextSibling;
+      }
+      stack.pop();
+      // 回到父级：父级还在栈里就挂父级，否则挂回当前行顶层。
+      tail = stack.length ? stack[stack.length - 1] : null;
+    }
+
+    var node = code.firstChild;
+    while (node) {
+      walk(node);
+      node = node.nextSibling;
+    }
+    // 收尾：最后一行有内容才收；一行都没有（空代码块）也要收一个，
+    // 否则整个块连一个 .code-line 都没有。
+    // 原文以 \n 结尾时，split 会多出一个「尾随空串」——它只是换行符本身、
+    // 不是一行内容，收了就会凭空多一行空行、行号多一号，所以这里不收。
+    if (current.length || !lines.length) {
+      lines.push(current);
+    }
+
+    // 把换行符补回 DOM：拆行之后行与行之间不再有 \n 分隔，直接读
+    // code.textContent 会把多行粘成一行，而复制按钮读的正是它。
+    // 补回后 textContent 与原文逐字节一致，复制逻辑一行都不用改；
+    // 行尾这个 \n 落在块级 .code-line 内部，浏览器不会为它多画一个空行。
+    var total = lines.length;
+    lines.forEach(function (nodes, index) {
+      if (index < total - 1 || endsWithNewline) {
+        nodes.push(doc.createTextNode("\n"));
+      }
+    });
+
+    var fragment = doc.createDocumentFragment();
+    lines.forEach(function (nodes) {
+      var line = doc.createElement("span");
+      line.className = "code-line";
+      nodes.forEach(function (child) {
+        line.appendChild(child);
+      });
+      fragment.appendChild(line);
+    });
+    code.textContent = "";
+    code.appendChild(fragment);
+  }
+
+  /* 只拆还没拆过的 code：data-lines-ready 是幂等标记。
+     反复开关行号只会拆一次，不会把已有的 .code-line 再拆一层。 */
+  function renderCodeLines() {
+    $$(".prose .code-block pre code").forEach(function (code) {
+      if (code.dataset.linesReady === "1") {
+        return;
+      }
+      if (code.querySelector(".code-line")) {
+        // 已经被拆过（上一次运行、或别的脚本先跑了），认领标记后跳过。
+        code.dataset.linesReady = "1";
+        return;
+      }
+      splitCodeIntoLines(code);
+      code.dataset.linesReady = "1";
+    });
+  }
+
+  // 拆行依赖 .code-block 外壳，必须等上面那个循环把外壳建完再跑。
+  // 关掉行号时不拆：DOM 保持原样最省，需要时再由 applyLineNumbers 触发。
+  if (currentLineNumbers() === "on") {
+    renderCodeLines();
+  }
 
   /* ------------------------------------------------------------- 6. 图片灯箱 */
 

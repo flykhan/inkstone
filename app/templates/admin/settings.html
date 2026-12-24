@@ -1,21 +1,42 @@
 {% extends "admin/base.html" %}
 
+{#-
+  设置页做成「一级分组 + 二级分区」的层级导航：
+  左边列出全部分区，右边只渲染当前这一节的表单。
+
+  为什么用 ?section= 查询参数 + 服务端只渲染一节，而不是 JS 切 tab：
+    1) 这个项目是服务端渲染、没有前端构建，能不用 JS 就不用；
+    2) 每个分区有独立 URL，能收藏、能分享、刷新不丢；
+    3) 不依赖 JS 也能用（渐进增强）；
+    4) 和现有 ?ok=settings_saved 的 flash 机制天然兼容。
+
+  分区清单（key / 字段）在 app/routes_admin.py 的 SETTINGS_SECTION_GROUPS 里，
+  这里是纯展示，改分区请改那边 —— 两边共用同一份数据，不会漂移。
+  保存时只写当前分区的字段，其余字段保持原值（见 save_settings 的注释）。
+-#}
+
 {% block crumbs %}
 <nav class="admin-crumbs" aria-label="面包屑">
   <a href="/admin">后台</a>
   <span class="admin-crumbs__sep" aria-hidden="true">/</span>
-  <span aria-current="page">设置</span>
+  <a href="/admin/settings">设置</a>
+  <span class="admin-crumbs__sep" aria-hidden="true">/</span>
+  {#- 最后一级是当前分区：刷新后面包屑不会退回「设置」第一屏 -#}
+  <span aria-current="page">{{ current_section_meta.label }}</span>
 </nav>
 {% endblock %}
 
 {% block heading %}
 <h1 class="admin-heading__title">设置</h1>
-<p class="admin-heading__sub">站点信息、关于页内容与后台密码。</p>
+<p class="admin-heading__sub">按分区管理站点、内容、外观与账号。</p>
 {% endblock %}
 
 {% block actions %}
 <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/" target="_blank" rel="noopener">查看站点</a>
+{#- 独立端点的分区（改密）没有 settings-form，顶栏不放「保存设置」，否则点了没反应 -#}
+{% if settings_editable %}
 <button type="submit" class="admin-btn admin-btn--sm" form="settings-form">保存设置</button>
+{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -23,189 +44,56 @@
 <div class="admin-alert admin-alert--err" role="alert">{{ error }}</div>
 {% endif %}
 
-<form class="settings-form" id="settings-form" action="/admin/settings" method="post">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="设置分区">
+    {% for group in settings_groups %}
+    <div class="settings-nav__group">
+      <p class="admin-nav__label">{{ group.label }}</p>
+      <ul class="settings-nav__list">
+        {% for sec in group.sections %}
+        <li>
+          {#- 复用后台侧栏的 .admin-nav__link：四套皮肤的现成覆盖自动生效 -#}
+          <a class="admin-nav__link{% if sec.key == current_section %} is-active{% endif %}"
+             href="/admin/settings?section={{ sec.key }}"
+             {% if sec.key == current_section %}aria-current="page"{% endif %}>
+            <span class="admin-nav__text">{{ sec.label }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </nav>
 
-  <section class="admin-card">
-    <div class="admin-card__head">
-      <div>
-        <h2 class="admin-card__title">站点信息</h2>
-        <p class="admin-card__sub">展示在页面标题、首页与页脚</p>
-      </div>
-    </div>
-    <div class="admin-card__body">
-      <div class="form-grid">
-        <div class="field">
-          <label class="field__label" for="site-title">站点标题</label>
-          <input class="input" id="site-title" name="site_title" type="text" maxlength="80"
-                 value="{{ site.site_title }}" required>
-        </div>
-        <div class="field">
-          <label class="field__label" for="site-subtitle">副标题</label>
-          <input class="input" id="site-subtitle" name="site_subtitle" type="text" maxlength="120"
-                 value="{{ site.site_subtitle }}">
-          <p class="field__hint">显示在站点标题下方的一句话。</p>
-        </div>
-        <div class="field field--full">
-          <label class="field__label" for="site-description">站点描述</label>
-          <textarea class="input" id="site-description" name="site_description" rows="2"
-                    maxlength="300">{{ site.site_description }}</textarea>
-          <p class="field__hint">用于首页与搜索引擎的 meta description。</p>
-        </div>
-        <div class="field">
-          <label class="field__label" for="author-name">作者名</label>
-          <input class="input" id="author-name" name="author_name" type="text" maxlength="80"
-                 value="{{ site.author_name }}">
-        </div>
-        <div class="field field--full">
-          <label class="field__label" for="author-bio">作者简介</label>
-          <textarea class="input" id="author-bio" name="author_bio" rows="2"
-                    maxlength="300">{{ site.author_bio }}</textarea>
-        </div>
-        <div class="field">
-          <label class="field__label" for="author-avatar">作者头像</label>
-          <input class="input" id="author-avatar" name="author_avatar" type="text" maxlength="300"
-                 value="{{ site.author_avatar }}" placeholder="/uploads/avatar.png 或 https://…">
-          <p class="field__hint">建议正方形图片；留空则用作者名首字。可先在「媒体库」上传再复制 URL。</p>
-        </div>
-        <div class="field field--full">
-          <label class="field__label" for="footer-text">页脚文字</label>
-          <input class="input" id="footer-text" name="footer_text" type="text" maxlength="200"
-                 value="{{ site.footer_text }}">
-          <p class="field__hint">可以使用 <code>{year}</code> 占位符，展示时会替换为当前年份。</p>
-        </div>
-        <div class="field">
-          <label class="field__label" for="site-repo-url">项目地址（GitHub）</label>
-          <input class="input" id="site-repo-url" name="site_repo_url" type="url" maxlength="200"
-                 value="{{ site.site_repo_url }}" placeholder="https://github.com/用户名/仓库">
-          <p class="field__hint">显示在页脚与关于页；留空则不显示。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="admin-card">
-    <div class="admin-card__head">
-      <div>
-        <h2 class="admin-card__title">列表与排序</h2>
-        <p class="admin-card__sub">首页、标签页与文章流怎么排</p>
-      </div>
-    </div>
-    <div class="admin-card__body">
-      {% set order_options = [
-        ("published", "发布时间", "新文章在前。档案感最强，也是归档、分页与 RSS 的固定顺序。"),
-        ("updated", "最近修改", "按最后编辑时间排。常回头修旧文时，改过的会自己浮上来。"),
-        ("views", "阅读量", "看得最多的在前。适合从搜索来的读者多、老文持续有人看的情况。"),
-        ("heat", "热度", "阅读量按发布天数衰减，前端取对数。新文有三天窗口，老文要持续有人看才压得住。"),
-      ] %}
-      <div class="form-grid">
-        <div class="field">
-          <label class="field__label" for="posts-per-page">每页文章数</label>
-          <input class="input" id="posts-per-page" name="posts_per_page" type="number"
-                 min="1" max="50" step="1" inputmode="numeric" value="{{ site.posts_per_page }}" required>
-          <p class="field__hint">首页、标签页与归档分页使用，建议 5–20。</p>
-        </div>
-        <div class="field field--full">
-          <span class="field__label" id="post-order-label">默认排序方式</span>
-          <div class="order-options" role="radiogroup" aria-labelledby="post-order-label">
-            {% for value, label, hint in order_options %}
-            <label class="checkbox-field">
-              <input type="radio" name="post_order" value="{{ value }}"
-                     {% if (site.post_order or "published") == value %}checked{% endif %}>
-              <span>
-                <span class="checkbox-field__title">{{ label }}</span>
-                <span class="checkbox-field__hint">{{ hint }}</span>
-              </span>
-            </label>
-            {% endfor %}
-          </div>
-          <p class="field__hint">只影响列表顺序，不改文章的发布时间；归档、分页与订阅始终按发布时间。</p>
-        </div>
-        <div class="field field--full">
-          <label class="checkbox-field" for="allow-comments">
-            <input type="checkbox" id="allow-comments" name="allow_comments" value="1"
-                   {% if site.allow_comments == "1" %}checked{% endif %}>
-            <span>
-              允许访客在文章页提交评论
-              <span class="checkbox-field__hint">关闭后访客无法提交新评论，已有评论仍然展示。</span>
-            </span>
-          </label>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="admin-card">
-    <div class="admin-card__head">
-      <div>
-        <h2 class="admin-card__title">主题</h2>
-        <p class="admin-card__sub">新访客未保存本地偏好时显示的默认主题</p>
-      </div>
-    </div>
-    <div class="admin-card__body">
-      <div class="form-grid">
-        <div class="field field--full">
-          <label class="field__label" for="default-skin">默认主题</label>
-          <select class="input" id="default-skin" name="default_skin">
-            <option value="ink" {% if default_skin == "ink" %}selected{% endif %}>纸墨（默认）</option>
-            <option value="nes" {% if default_skin == "nes" %}selected{% endif %}>NES 像素（8-bit）</option>
-            <option value="island" {% if default_skin == "island" %}selected{% endif %}>海岛（治愈系）</option>
-          </select>
-          <p class="field__hint">访客在页头「外观」里手动选择主题后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="admin-card">
-    <div class="admin-card__head">
-      <div>
-        <h2 class="admin-card__title">关于页</h2>
-        <p class="admin-card__sub">Markdown · 展示在 /about</p>
-      </div>
-    </div>
-    <div class="admin-card__body">
-      <div class="field field--full">
-        <label class="field__label" for="about-md">关于页内容</label>
-        <textarea class="input input--mono" id="about-md" name="about_md" rows="12"
-                  spellcheck="false">{{ site.about_md }}</textarea>
-        <p class="field__hint">支持 Markdown 语法，保存后立即生效。</p>
-      </div>
-    </div>
-  </section>
-
-  <div class="form-actions">
-    <p class="form-actions__hint">修改会立即影响前台展示。</p>
-    <button type="submit" class="admin-btn admin-btn--sm">保存设置</button>
-  </div>
-</form>
-
-<section class="admin-card">
-  <div class="admin-card__head">
-    <div>
-      <h2 class="admin-card__title">修改密码</h2>
-      <p class="admin-card__sub">修改后需要重新登录</p>
-    </div>
-  </div>
-  <div class="admin-card__body">
-    <form class="admin-form" action="/admin/password" method="post">
+  <div class="settings-panel">
+    {% if current_section == "password" %}
+    {#- 账号 / 修改密码：独立端点，改完要轮换 session，所以不走设置表单 -#}
+    <form class="settings-form admin-card settings-card" action="/admin/password" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <div class="form-grid">
-        <div class="field field--full">
-          <label class="field__label" for="current-password">当前密码</label>
-          <input class="input" id="current-password" name="current_password" type="password" maxlength="200"
-                 required autocomplete="current-password">
+      <div class="admin-card__head">
+        <div>
+          <h2 class="admin-card__title">{{ current_section_meta.title }}</h2>
+          <p class="admin-card__sub">{{ current_section_meta.sub }}</p>
         </div>
-        <div class="field">
-          <label class="field__label" for="new-password">新密码</label>
-          <input class="input" id="new-password" name="new_password" type="password"
-                 required minlength="6" maxlength="200" autocomplete="new-password">
-          <p class="field__hint">至少 6 位。</p>
-        </div>
-        <div class="field">
-          <label class="field__label" for="confirm-password">确认新密码</label>
-          <input class="input" id="confirm-password" name="confirm_password" type="password"
-                 required minlength="6" maxlength="200" autocomplete="new-password">
+      </div>
+      <div class="admin-card__body">
+        <div class="form-grid">
+          <div class="field field--full">
+            <label class="field__label" for="current-password">当前密码</label>
+            <input class="input" id="current-password" name="current_password" type="password" maxlength="200"
+                   required autocomplete="current-password">
+          </div>
+          <div class="field">
+            <label class="field__label" for="new-password">新密码</label>
+            <input class="input" id="new-password" name="new_password" type="password"
+                   required minlength="6" maxlength="200" autocomplete="new-password">
+            <p class="field__hint">至少 6 位。</p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="confirm-password">确认新密码</label>
+            <input class="input" id="confirm-password" name="confirm_password" type="password"
+                   required minlength="6" maxlength="200" autocomplete="new-password">
+          </div>
         </div>
       </div>
       <div class="form-actions">
@@ -213,6 +101,205 @@
         <button type="submit" class="admin-btn admin-btn--ghost admin-btn--sm">修改密码</button>
       </div>
     </form>
+    {% elif not settings_editable %}
+    {#- 占位分区：分区和导航先占好位置，字段由后续改动补上。
+        目前唯一会走到这里的是「没有任何字段」的新分区（改密走上面那条独立分支）。 -#}
+    <div class="admin-card">
+      <div class="admin-card__head">
+        <div>
+          <h2 class="admin-card__title">{{ current_section_meta.title }}</h2>
+          <p class="admin-card__sub">{{ current_section_meta.sub }}</p>
+        </div>
+      </div>
+      <div class="admin-card__body">
+        <div class="settings-placeholder">
+          <p class="settings-placeholder__title">这一节还没接线</p>
+          <p class="settings-placeholder__text">
+            这一节的字段还没接上。分区和导航先占好位置，字段补上之后会出现在这里，
+            期间不影响其它分区保存。
+          </p>
+          <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/settings?section=skin">先去看看主题皮肤</a>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <form class="settings-form admin-card settings-card" id="settings-form" action="/admin/settings" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      {#- 把「我在哪一节」带回给服务端：保存后重定向回同一节，不会跳回第一页 -#}
+      <input type="hidden" name="section" value="{{ current_section }}">
+      <div class="admin-card__head">
+        <div>
+          <h2 class="admin-card__title">{{ current_section_meta.title }}</h2>
+          <p class="admin-card__sub">{{ current_section_meta.sub }}</p>
+        </div>
+      </div>
+      <div class="admin-card__body">
+        <div class="form-grid">
+          {% if current_section == "basic" %}
+          <div class="field">
+            <label class="field__label" for="site-title">站点标题</label>
+            <input class="input" id="site-title" name="site_title" type="text" maxlength="80"
+                   value="{{ site.site_title }}" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="site-subtitle">副标题</label>
+            <input class="input" id="site-subtitle" name="site_subtitle" type="text" maxlength="120"
+                   value="{{ site.site_subtitle }}">
+            <p class="field__hint">显示在站点标题下方的一句话。</p>
+          </div>
+          <div class="field field--full">
+            <label class="field__label" for="site-description">站点描述</label>
+            <textarea class="input" id="site-description" name="site_description" rows="2"
+                      maxlength="300">{{ site.site_description }}</textarea>
+            <p class="field__hint">用于首页与搜索引擎的 meta description。</p>
+          </div>
+          <div class="field field--full">
+            <label class="field__label" for="footer-text">页脚文字</label>
+            <input class="input" id="footer-text" name="footer_text" type="text" maxlength="200"
+                   value="{{ site.footer_text }}">
+            <p class="field__hint">可以使用 <code>{year}</code> 占位符，展示时会替换为当前年份。</p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="site-repo-url">项目地址（GitHub）</label>
+            <input class="input" id="site-repo-url" name="site_repo_url" type="url" maxlength="200"
+                   value="{{ site.site_repo_url }}" placeholder="https://github.com/用户名/仓库">
+            <p class="field__hint">显示在页脚与关于页；留空则不显示。</p>
+          </div>
+          {% elif current_section == "author" %}
+          <div class="field">
+            <label class="field__label" for="author-name">作者名</label>
+            <input class="input" id="author-name" name="author_name" type="text" maxlength="80"
+                   value="{{ site.author_name }}">
+          </div>
+          <div class="field field--full">
+            <label class="field__label" for="author-bio">作者简介</label>
+            <textarea class="input" id="author-bio" name="author_bio" rows="2"
+                      maxlength="300">{{ site.author_bio }}</textarea>
+          </div>
+          <div class="field">
+            <label class="field__label" for="author-avatar">作者头像</label>
+            <input class="input" id="author-avatar" name="author_avatar" type="text" maxlength="300"
+                   value="{{ site.author_avatar }}" placeholder="/uploads/avatar.png 或 https://…">
+            <p class="field__hint">建议正方形图片；留空则用作者名首字。可先在「媒体库」上传再复制 URL。</p>
+          </div>
+          {% elif current_section == "about" %}
+          <div class="field field--full">
+            <label class="field__label" for="about-md">关于页内容</label>
+            <textarea class="input input--mono" id="about-md" name="about_md" rows="12"
+                      spellcheck="false">{{ site.about_md }}</textarea>
+            <p class="field__hint">支持 Markdown 语法，保存后立即生效。</p>
+          </div>
+          {% elif current_section == "list" %}
+          {% set order_options = [
+            ("published", "发布时间", "新文章在前。档案感最强，也是归档、分页与 RSS 的固定顺序。"),
+            ("updated", "最近修改", "按最后编辑时间排。常回头修旧文时，改过的会自己浮上来。"),
+            ("views", "阅读量", "看得最多的在前。适合从搜索来的读者多、老文持续有人看的情况。"),
+            ("heat", "热度", "阅读量按发布天数衰减，前端取对数。新文有三天窗口，老文要持续有人看才压得住。"),
+          ] %}
+          <div class="field">
+            <label class="field__label" for="posts-per-page">每页文章数</label>
+            <input class="input" id="posts-per-page" name="posts_per_page" type="number"
+                   min="1" max="50" step="1" inputmode="numeric" value="{{ site.posts_per_page }}" required>
+            <p class="field__hint">首页、标签页与归档分页使用，建议 5–20。</p>
+          </div>
+          <div class="field field--full">
+            <span class="field__label" id="post-order-label">默认排序方式</span>
+            <div class="order-options" role="radiogroup" aria-labelledby="post-order-label">
+              {% for value, label, hint in order_options %}
+              <label class="checkbox-field">
+                <input type="radio" name="post_order" value="{{ value }}"
+                       {% if (site.post_order or "published") == value %}checked{% endif %}>
+                <span>
+                  <span class="checkbox-field__title">{{ label }}</span>
+                  <span class="checkbox-field__hint">{{ hint }}</span>
+                </span>
+              </label>
+              {% endfor %}
+            </div>
+            <p class="field__hint">只影响列表顺序，不改文章的发布时间；归档、分页与订阅始终按发布时间。</p>
+          </div>
+          {% elif current_section == "featured" %}
+          {#- 精选策略：三种做法放在同一组单选里，作者一眼能看出「手动」和「按阅读量」
+              是两件不同的事 —— 旧版没有这个开关，首页永远把最新一篇当精选，
+              既不是作者挑的，也不是真的热门。 -#}
+          {% set featured_mode_options = [
+            ("manual", "手动精选", "在文章列表点星标，或在编辑器里勾「设为精选」。只有这一档会真的按你挑的文章来。"),
+            ("views", "按阅读量", "自动取阅读量最高的 N 篇。老文章持续有人看时，热门内容会自己浮上来。"),
+            ("off", "不显示精选区", "首页只保留「最新文章」列表，不做任何额外高亮。"),
+          ] %}
+          <div class="field field--full">
+            <span class="field__label" id="featured-mode-label">精选策略</span>
+            <div class="order-options" role="radiogroup" aria-labelledby="featured-mode-label">
+              {% for value, label, hint in featured_mode_options %}
+              <label class="checkbox-field">
+                <input type="radio" name="featured_mode" value="{{ value }}"
+                       {% if site.get("featured_mode", "manual") == value %}checked{% endif %}>
+                <span>
+                  <span class="checkbox-field__title">{{ label }}</span>
+                  <span class="checkbox-field__hint">{{ hint }}</span>
+                </span>
+              </label>
+              {% endfor %}
+            </div>
+            <p class="field__hint">保存后立即生效，不用重新发布文章。</p>
+          </div>
+          {% set featured_count_value = site.get("featured_count", "1") %}
+          <div class="field">
+            <label class="field__label" for="featured-count">精选篇数</label>
+            <select class="input" id="featured-count" name="featured_count">
+              <option value="1" {% if featured_count_value == "1" %}selected{% endif %}>1 篇（单卡大版式）</option>
+              <option value="2" {% if featured_count_value == "2" %}selected{% endif %}>2 篇（网格）</option>
+              <option value="3" {% if featured_count_value == "3" %}selected{% endif %}>3 篇（网格）</option>
+            </select>
+            <p class="field__hint">「按阅读量」模式下取阅读量最高的前 N 篇；「手动精选」模式下取你标记的文章里最近的 N 篇。
+              1 篇用单卡大版式，2–3 篇排成网格。</p>
+          </div>
+          <div class="field field--full">
+            <p class="field__hint">标记入口：<a class="link-quiet" href="/admin/posts?status=published">文章列表的星标</a>
+              或编辑器的「设为精选」复选框。改成「按阅读量」或「不显示精选区」后，星标仍然保留，切回手动即可继续用。</p>
+          </div>
+          {% elif current_section == "comments" %}
+          <div class="field field--full">
+            <label class="checkbox-field" for="allow-comments">
+              <input type="checkbox" id="allow-comments" name="allow_comments" value="1"
+                     {% if site.allow_comments == "1" %}checked{% endif %}>
+              <span>
+                允许访客在文章页提交评论
+                <span class="checkbox-field__hint">关闭后访客无法提交新评论，已有评论仍然展示。</span>
+              </span>
+            </label>
+          </div>
+          {% elif current_section == "skin" %}
+          <div class="field field--full">
+            <label class="field__label" for="default-skin">默认主题</label>
+            <select class="input" id="default-skin" name="default_skin">
+              <option value="ink" {% if default_skin == "ink" %}selected{% endif %}>纸墨（默认）</option>
+              <option value="nes" {% if default_skin == "nes" %}selected{% endif %}>NES 像素（8-bit）</option>
+              <option value="island" {% if default_skin == "island" %}selected{% endif %}>海岛（治愈系）</option>
+              <option value="bubbletea" {% if default_skin == "bubbletea" %}selected{% endif %}>终端（Bubble Tea）</option>
+            </select>
+            <p class="field__hint">访客在页头「外观」里手动选择主题后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</p>
+          </div>
+          {% elif current_section == "code" %}
+          <div class="field field--full">
+            <label class="checkbox-field" for="default-line-numbers">
+              <input type="checkbox" id="default-line-numbers" name="default_line_numbers" value="1"
+                     {% if default_line_numbers == "1" %}checked{% endif %}>
+              <span>
+                新访客默认显示代码行号
+                <span class="checkbox-field__hint">只影响还没有本地偏好的访客：访客在页头「外观 → 代码行号」里手动切换后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</span>
+              </span>
+            </label>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="form-actions">
+        <p class="form-actions__hint">修改会立即影响前台展示；其它分区的内容不会被这次保存动到。</p>
+        <button type="submit" class="admin-btn admin-btn--sm">保存设置</button>
+      </div>
+    </form>
+    {% endif %}
   </div>
-</section>
+</div>
 {% endblock %}

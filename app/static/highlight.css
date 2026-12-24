@@ -87,7 +87,10 @@
   --hl-number: #f0c96a;
   --hl-comment: #bda78c;
   --hl-name: #f4ecdc;
-  --hl-func: #f4ecdc;
+  /* 音色改动（不是对比度改动）：原来 --hl-func 和 --hl-name 同值，函数名只能靠
+     font-weight: 600 区分。上游 CodeBlock.tsx 这里就是 #61afef（蓝），实测 6.66:1，
+     与正文奶油白明确分开。 */
+  --hl-func: #61afef;
   --hl-builtin: #9ec5e8;
   --hl-operator: #d8cbb6;
   --hl-punct: #d8cbb6;
@@ -104,7 +107,9 @@
   --hl-number: #f5d47e;
   --hl-comment: #c8b39a;
   --hl-name: #f8f2e6;
-  --hl-func: #f8f2e6;
+  /* 同上：深色版把 --hl-func 也单独分出来，取比浅色版亮一档的蓝（9.09:1），
+     让函数名在两套主题下都和正文奶油白区分得开。 */
+  --hl-func: #7cc0f5;
   --hl-builtin: #aed0ee;
   --hl-operator: #e0d5c2;
   --hl-punct: #e0d5c2;
@@ -112,6 +117,50 @@
   --hl-heading: #f8f2e6;
   --hl-diff-add: #b4e297;
   --hl-diff-del: #f7a899;
+  --hl-highlight-line: rgba(255, 255, 255, 0.07);
+}
+
+/* Bubble Tea 皮肤代码配色：charmbracelet 的 TUI 美学里代码块就是一块终端面板，
+   浅色主题下也是深的（--code-bg 恒为 #201f26 Pepper，深色主题再暗一档 #17161c），
+   所以两套语法色都是「浅色系」，跟 nes 浅色那套深色墨正好相反。
+   色值取自 CharmTone（tone/charmtone.go）：青色关键字、薄荷绿字符串、芥末黄数字、
+   灰紫注释、近白标识符、天蓝内建名、亮粉错误。深色主题底更暗，
+   把注释/运算符/标点这类中间调整体提亮一档。
+   各 token 与 --code-bg 的对比度由 scripts/check_tokens.py 校验。 */
+[data-skin="bubbletea"] .highlight {
+  --hl-keyword: var(--bt-turtle);
+  --hl-string: var(--bt-julep);
+  --hl-number: var(--bt-mustard);
+  --hl-comment: var(--bt-steam);
+  --hl-name: var(--bt-salt);
+  --hl-func: var(--bt-salt);
+  /* 内建名用天蓝 #4fbefe：压在 #201f26 上 7.9:1，比青色的关键字更偏蓝，
+     两类 token 摆在一起分得开（--bt-turtle 与 --bt-julep 已经够近了）。
+     这一档不在 bubbletea-tokens.md 的色表里，是照 CharmTone 的命名习惯补的。 */
+  --hl-builtin: #4fbefe;
+  --hl-operator: var(--bt-steep);
+  --hl-punct: var(--bt-smoke);
+  --hl-error: var(--bt-cherry);
+  --hl-heading: var(--bt-salt);
+  --hl-diff-add: var(--bt-julep);
+  --hl-diff-del: var(--bt-cherry);
+  --hl-highlight-line: rgba(255, 255, 255, 0.07);
+}
+
+[data-skin="bubbletea"][data-theme="dark"] .highlight {
+  --hl-keyword: #4df5f0;
+  --hl-string: var(--bt-julep);
+  --hl-number: var(--bt-mustard);
+  --hl-comment: var(--bt-smoke);
+  --hl-name: var(--bt-salt);
+  --hl-func: var(--bt-salt);
+  --hl-builtin: #4fbefe;
+  --hl-operator: var(--bt-sash);
+  --hl-punct: var(--bt-steep);
+  --hl-error: var(--bt-cherry);
+  --hl-heading: var(--bt-salt);
+  --hl-diff-add: var(--bt-julep);
+  --hl-diff-del: var(--bt-cherry);
   --hl-highlight-line: rgba(255, 255, 255, 0.07);
 }
 
@@ -311,6 +360,19 @@
   line-height: 1.7;
 }
 
+/* 行号开启时把行高还回 pre 的 strut 高度。
+   关掉行号时 .code-line 不存在（或仍是 inline），行盒由 pre 的 strut 兜底，
+   视觉正常；开了行号后 .code-line 变成 display:block，行盒高度改由它自己
+   （继承自 code）的 line-height 决定，而 code 上是 1.7 × 14px = 23.8px，
+   比 pre 的 strut（17px × 1.7 = 28.9px）矮一截，整个代码块会被压扁
+   （12 行块实测 389.6px → 317.6px）。
+   这里只在开启时让 code 显式继承 pre 的计算值：pre 的 line-height 写成
+   1.7em（见 style.css 的 .prose pre），计算值是长度 28.9px，inherit 拿到的
+   就是这个长度而不是纯数字 1.7。关掉行号时本规则不生效，视觉与原来完全一致。 */
+html[data-line-numbers="on"] .code-block pre code {
+  line-height: inherit;
+}
+
 [data-skin="nes"] .prose .code-block {
   border: 2px solid var(--ink);
   border-radius: 0;
@@ -377,14 +439,101 @@
   color: var(--island-mint);
 }
 
+/* 复制失败态：island 下没有这条规则，.is-failed 会被上面的 --code-muted 覆盖，
+   「复制失败」和常态长得一模一样（状态不可辨）。而直接放开
+   .prose .code-block__copy.is-failed 的 --accent 压在深棕代码底上只有 3.02:1，
+   也不行。改用语法色里的 --hl-error（7.27:1 代码底 / 6.49:1 工具条底）。
+   bubbletea 已经是这么写的，照抄。 */
+[data-skin="island"] .prose .code-block__copy.is-failed {
+  color: var(--hl-error);
+}
+
 /* 行内代码（.prose code）的底色也是 --code-bg，在 island 下同样是深棕，
    但 style.css 给它配的字色是 --accent-strong（浅底用的深色，压在深棕上几乎看不见）。
    这里只改字色、不动底色，用与代码块正文同一支奶油白。
    :not(pre code) 把 Pygments 的块内 <code> 排除掉，语法色仍由上面的 --hl-* 决定。
    注意 --hl-* 只在 .highlight 元素上定义，行内代码不在其中，所以必须给回落值；
-   回落值也要走 token（find_strays 不允许 token 块外出现裸色值）。 */
-[data-skin="island"] .prose code:not(pre code) {
-  color: var(--hl-name, var(--island-code-ink));
+   回落值也要走 token（find_strays 不允许 token 块外出现裸色值）。
+
+    只作用于屏幕（和下面 bubbletea 那条写法一致）：打印时 style.css 的 @media print
+    把 --code-bg 重钉成浅灰 --print-code-bg，而 --hl-name 在这里并未定义，
+    回落值 --island-code-ink 是奶油白，会变成「浅字印白底」（实测 1.04:1）。
+    包进 @media screen 后本条打印时不生效，字色交回 style.css 的基础规则
+    .prose code { color: var(--accent-strong) }，再被打印块重钉成
+    --print-accent-strong（9.73:1，check_tokens.py 的「打印行内代码 / 代码底」验的就是它）。 */
+@media screen {
+  [data-skin="island"] .prose code:not(pre code) {
+    color: var(--hl-name, var(--island-code-ink));
+  }
+}
+
+/* bubbletea：代码块 = 一块终端面板。圆角走 --radius（bubbletea 是 6px 的终端小圆角，
+   不是 island 的 20px 卡片圆角），1.5px 实线 --line 边框；立体感靠 2px 硬位移阴影
+   而不是柔和投影——Charm 的组件本来就是靠边框分层，不靠模糊。 */
+[data-skin="bubbletea"] .prose .code-block {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  box-shadow: 2px 2px 0 0 rgba(0, 0, 0, 0.35);
+}
+
+/* 语言角标条：比代码底亮一档的底（rgba 白 4%）+ --code-muted 文字。
+   工具条文字不能用 --muted，理由同 island：--code-bg 恒为深色，而 --muted
+   是给浅色纸面配的深色，压上去读不出来。--code-muted 由 style.css 的皮肤块提供。 */
+[data-skin="bubbletea"] .prose .code-block__bar {
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--code-muted);
+}
+
+/* 角标前半块光标 ▌：Charm 进度条/光标的标志字符（progress/progress.go:32），
+   用语法色里的青色点亮，是这条工具条上唯一的强调色。
+   --hl-keyword 定义在 .code-block 自身（它就是那个 .highlight 元素），会继承下来。 */
+[data-skin="bubbletea"] .prose .code-block__lang::before {
+  content: "▌";
+  margin-right: 0.45em;
+  color: var(--hl-keyword);
+}
+
+/* 复制按钮：方中带圆（--radius-xs），1px 实线边框。
+   基础规则的 hover 用 --ink 当文字色、--surface 当底色，两者在浅色主题下都是
+   浅色纸面那套值，压在深色代码底上要么看不见要么糊一块，这里整体换掉。 */
+[data-skin="bubbletea"] .prose .code-block__copy {
+  border: 1px solid var(--line);
+}
+
+[data-skin="bubbletea"] .prose .code-block__copy:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--hl-name);
+}
+
+/* 复制成功/失败同理：--pine / --accent 都是给浅色纸面配的深色，
+   改用同一套语法色里的薄荷绿与亮粉。 */
+[data-skin="bubbletea"] .prose .code-block__copy.is-copied {
+  color: var(--hl-string);
+}
+
+[data-skin="bubbletea"] .prose .code-block__copy.is-failed {
+  color: var(--hl-error);
+}
+
+/* 行内代码（.prose code）的底色也是 --code-bg，在 bubbletea 下同样是深色面板，
+   但 style.css 给它配的字色是 --accent-strong（浅底用的深紫，压在 #201f26 上
+   只有约 1.6:1）。这里只改字色、不动底色，用与代码块正文同一支近白。
+   :not(pre code) 把 Pygments 的块内 <code> 排除掉，语法色仍由上面的 --hl-* 决定。
+   注意 --hl-* 只在 .highlight 元素上定义，行内代码不在其中，所以必须给回落值；
+   回落值也要走 token（find_strays 不允许 token 块外出现裸色值）。
+
+   只作用于屏幕：打印时 --code-bg 被 style.css 的 @media print 重钉成浅灰
+   （--print-code-bg），而 --hl-name 在这里并未定义（行内代码不在 .highlight 里），
+   回落值 --bt-steep 是浅色，会变成「浅字印白底」。印在纸上时本条不生效，
+   交给 style.css 的基础规则 + 它自己的打印重钉（--accent-strong → --print-accent-strong，
+   check_tokens.py 的「打印行内代码 / 代码底」那一对验的就是它）。 */
+@media screen {
+  [data-skin="bubbletea"] .prose code:not(pre code) {
+    color: var(--hl-name, var(--bt-steep));
+  }
 }
 
 /* ---------- 打印 ---------- */
@@ -400,7 +549,9 @@
   [data-skin="nes"] .highlight,
   [data-skin="nes"][data-theme="dark"] .highlight,
   [data-skin="island"] .highlight,
-  [data-skin="island"][data-theme="dark"] .highlight {
+  [data-skin="island"][data-theme="dark"] .highlight,
+  [data-skin="bubbletea"] .highlight,
+  [data-skin="bubbletea"][data-theme="dark"] .highlight {
     --hl-keyword: var(--print-accent-strong);
     --hl-string: var(--print-pine);
     --hl-number: var(--print-number);

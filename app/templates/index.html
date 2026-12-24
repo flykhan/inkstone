@@ -41,36 +41,81 @@
 
   <div class="shell home">
     <div class="home__main">
+      {#- 精选区只在第 1 页出现，而且是**额外的高亮**：下面的「最新文章」列表
+          一条都不会少（旧版会把精选那篇从列表里摘走，于是列表第一条变成了它的上一篇）。
+          kicker 跟着策略走：手动标出来的写「精选」，按阅读量自动排的写「最热」——
+          两种东西长得一样、叫法也一样的话，读者会以为站长手工挑过。 -#}
       {% if pagination.page == 1 and featured %}
+        {% set feature_kicker = "最热" if featured_mode == "views" else "精选" %}
+        {% if featured|length == 1 %}
+        {#- 1 篇时沿用原来的单卡大版式：class 仍然是 .feature，
+            三套皮肤的既有覆盖（nes / island / bubbletea）一个字都不用改。 -#}
+        {% set hero = featured[0] %}
         <article class="feature">
           <div class="feature__text">
-            <p class="kicker">精选</p>
-            <h2 class="feature__title"><a href="/post/{{ featured.slug|urlencode }}">{{ featured.title }}</a></h2>
-            {% if featured.summary %}
-              <p class="feature__summary">{{ featured.summary|clean_summary }}</p>
+            <p class="kicker">{{ feature_kicker }}</p>
+            <h2 class="feature__title"><a href="/post/{{ hero.slug|urlencode }}">{{ hero.title }}</a></h2>
+            {% if hero.summary %}
+              <p class="feature__summary">{{ hero.summary|clean_summary }}</p>
             {% endif %}
             <p class="feature__meta">
-              <time datetime="{{ featured.published_at }}">{{ featured.published_at|recorded_date(featured.tz_offset) }}</time>
-              {% if featured.tz_offset %}
+              <time datetime="{{ hero.published_at }}">{{ hero.published_at|recorded_date(hero.tz_offset) }}</time>
+              {% if hero.tz_offset %}
               <span class="dot" aria-hidden="true"></span>
-              <span class="entry__tz">{{ featured.published_at|recorded_tz(featured.tz_offset) }}</span>
+              <span class="entry__tz">{{ hero.published_at|recorded_tz(hero.tz_offset) }}</span>
               {% endif %}
               <span class="dot" aria-hidden="true"></span>
-              <span>{{ featured.reading_time }} 分钟阅读</span>
+              <span>{{ hero.reading_time }} 分钟阅读</span>
             </p>
             {#- CTA 带上文章标题：与上面 h2、封面的链接指向同一篇，光写「阅读全文」
                 读屏列表里三个链接同名。标题截断到 18 字，避免长标题把首页第一屏顶高。 -#}
-            <a class="feature__cta" href="/post/{{ featured.slug|urlencode }}">
-              读《{{ featured.title|truncate(18, true, "…", 0) }}》
+            <a class="feature__cta" href="/post/{{ hero.slug|urlencode }}">
+              读《{{ hero.title|truncate(18, true, "…", 0) }}》
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
             </a>
           </div>
-          {% if featured.cover_url %}
-            <a class="feature__media" href="/post/{{ featured.slug|urlencode }}" tabindex="-1" aria-hidden="true">
-              <img src="{{ featured.cover_url }}" alt="">
+          {% if hero.cover_url %}
+            <a class="feature__media" href="/post/{{ hero.slug|urlencode }}" tabindex="-1" aria-hidden="true">
+              <img src="{{ hero.cover_url }}" alt="">
             </a>
           {% endif %}
         </article>
+        {% else %}
+        {#- 2–3 篇时排成网格：视觉语言沿用 .feature（同样的 kicker / 标题 / 摘要 /
+            元信息 / CTA），只是更紧凑。紧凑化的新规则全部写在 style.css 末尾
+            的 .feature-grid 里，没有改动任何一条已有的 .feature 规则。 -#}
+        <div class="feature-grid">
+          {% for item in featured %}
+          <article class="feature">
+            <div class="feature__text">
+              <p class="kicker">{{ feature_kicker }}</p>
+              <h2 class="feature__title"><a href="/post/{{ item.slug|urlencode }}">{{ item.title }}</a></h2>
+              {% if item.summary %}
+                <p class="feature__summary">{{ item.summary|clean_summary }}</p>
+              {% endif %}
+              <p class="feature__meta">
+                <time datetime="{{ item.published_at }}">{{ item.published_at|recorded_date(item.tz_offset) }}</time>
+                {% if item.tz_offset %}
+                <span class="dot" aria-hidden="true"></span>
+                <span class="entry__tz">{{ item.published_at|recorded_tz(item.tz_offset) }}</span>
+                {% endif %}
+                <span class="dot" aria-hidden="true"></span>
+                <span>{{ item.reading_time }} 分钟阅读</span>
+              </p>
+              <a class="feature__cta" href="/post/{{ item.slug|urlencode }}">
+                读《{{ item.title|truncate(18, true, "…", 0) }}》
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+              </a>
+            </div>
+            {% if item.cover_url %}
+              <a class="feature__media" href="/post/{{ item.slug|urlencode }}" tabindex="-1" aria-hidden="true">
+                <img src="{{ item.cover_url }}" alt="">
+              </a>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% endif %}
       {% endif %}
 
       <div class="section-head">
@@ -84,8 +129,8 @@
         <div class="entry-list">
           {% for post in posts %}{{ card(post) }}{% endfor %}
         </div>
-      {% elif featured %}
-        <p class="feed-tail">目前只有这一篇，<a href="/archive">去归档看看</a>或订阅 <a href="/feed.xml">RSS</a>。</p>
+      {#- 旧版这里有「只有这一篇」的分支，依赖 featured 是单篇且被从列表里摘走；
+          现在精选区是列表、且不再占用列表名额，posts 为空就只可能是没有已发布文章。 -#}
       {% elif pagination.page == 1 %}
         <div class="empty">
           <p class="empty__title">纸页还是空的</p>

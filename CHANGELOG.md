@@ -26,6 +26,63 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.13.0] - 2026-12-24
+
+### Added
+
+- **第四套皮肤「终端 / Bubble Tea」（`bubbletea`）**：外观菜单里写作「终端 · Bubble Tea」，后台「设置 → 外观 → 主题皮肤」里写作「终端（Bubble Tea）」。视觉语言照 [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) 的 examples 与配套库（bubbles / lipgloss / tone）用原生 CSS 重新实现，不打包上游任何代码：等宽字体贯穿全站、方中带圆（6px）的面板 + 1.5px 硬边框、**不用柔和阴影**、底部固定 key-hint 帮助条、`>` 游标表示当前项、`## ` / `### ` 标题前缀、`█` / `░` 块状阅读进度条、` • ` 元信息分隔、渐变进度条、跳变式动效（`steps(1, end)`）。四套皮肤 × 明暗 = **8 种组合**。
+- 终端皮肤的两个 token 块（`[data-skin="bubbletea"]` 与 `[data-skin="bubbletea"][data-theme="dark"]`）与配套组件覆盖：`app/static/style.css` 第 1 节与「24d. bubbletea 终端皮肤」、`app/static/highlight.css` 的两套终端代码配色、`app/static/admin.css` 的「21. 终端皮肤（Bubble Tea）覆盖」与登录页。配色取自 **charmbracelet/tone**（Charm™ 官方配色系统，Apache-2.0）：中性色 12 级 Pepper `#201f26` → Salt `#f7f6fb`、Charple ramp 五档（`Jelly` → `Hazy`）、状态色 Julep / Turtle / Mustard / Cherry 等，共 **36 个 `--bt-*`** token。
+- **代码行号开关**：页头「外观」菜单新增第三组「代码行号」（关闭 / 显示），偏好写 `localStorage["linenos"]` 并持久化。后台「设置 → 外观 → 代码」有「新访客默认显示代码行号」（`default_line_numbers`，`"0"` / `"1"`）。`<html>` 上同时带 `data-line-numbers="on|off"`（当前生效值）与 `data-default-line-numbers="0|1"`（站点默认），首屏内联脚本在样式表之前落定属性，不会先闪一下无行号。
+- **首页精选可配置**：新增 `featured_mode`（`manual` 手动 / `views` 按阅读量 / `off` 关闭，默认 `manual`）与 `featured_count`（1 / 2 / 3，默认 1）。后台三个入口：设置页 `?section=featured`（模式 + 篇数）、文章列表每行的星标切换（`POST /admin/posts/{id}/feature`）、编辑器里的「设为精选」复选框。数据库 `posts` 新增 `featured INTEGER NOT NULL DEFAULT 0`，`_migrate()` 给老库补列并建索引 `idx_posts_featured`。
+- **窄屏 / 手机端的文章目录**：`< 1100px` 时右下角出现 FAB「目录」，点开是底部抽屉；`≥ 1100px` 仍走原来的 sticky 侧栏，两套逻辑互斥。
+
+### Changed
+
+- `scripts/check_tokens.py` 从 6 种组合扩到 **8 种组合**（新增 `bubbletea-light` / `bubbletea-dark`），对比度断言从 119 对增到 **155 对**，声明的 token 块从 12 个增到 **16 个**（`style.css` 8 个 + `highlight.css` 8 个）。
+- 配色系统做了一次全量复审与校准。起点是 2.12.1 修掉的那个 island 代码块 bug（`.prose pre code` 把 `var(--ink)` 写死，深棕代码底上只有 1.98:1）：既然「皮肤自己的底色」和「正文墨色」能撞成那样，就不只修那一处了，而是把四套皮肤 × 明暗的所有文字色重新压了一遍。`--accent` / `--pine` 这类**文字色**现在的口径是：压在 `--bg` / `--surface` / `--surface-2` / `--bg-deep` 四种纸底上都要过 4.5:1，而不是只验其中一种。
+- 后台设置页从「五个 `<section>` 平铺在一页」改成**一级分组 + 二级分区**的层级导航，每个分区一个独立 URL（刷新、收藏、分享都停在当前这一节，且不依赖一行 JS）：
+
+  | 分组 | 分区 URL | 内容 |
+  |---|---|---|
+  | 站点 | `?section=basic`（默认） | 基本信息：标题、副标题、描述、页脚、项目地址 |
+  | 站点 | `?section=author` | 作者信息 |
+  | 站点 | `?section=about` | 关于页 Markdown |
+  | 内容 | `?section=list` | 列表与排序 |
+  | 内容 | `?section=featured` | 精选文章（模式 + 篇数） |
+  | 内容 | `?section=comments` | 评论开关 |
+  | 外观 | `?section=skin` | 主题皮肤（默认皮肤） |
+  | 外观 | `?section=code` | 代码块（新访客默认显示代码行号） |
+  | 账号 | `?section=password` | 修改密码（独立端点 `/admin/password`） |
+
+- `save_settings` 从「整页字段全量覆盖」改成**只覆盖本分区字段**：先读现值，按分区的字段白名单覆盖，`repo.update_settings` 只 upsert 传进来的键。复选框类字段（`allow_comments`、`default_line_numbers`）走「没提交 = 关」语义——浏览器不勾选时根本不提交这个键，若沿用文本字段「没出现就保持原值」的做法，评论开关永远关不掉。
+- 首页精选区从「自动拿最新一篇」改成按上面的策略取 1–3 篇，**并且不再从「最新文章」列表里摘文章**：精选是额外的高亮，不是替代第一条。首页第 1 页因此从 `per_page - 1` 条变回 `per_page` 条（分页总数仍来自 `count_published()`，不会因为多显示一篇而错页）。1 篇时保持原来的单卡大版式（`.feature`），2–3 篇用 `.feature-grid` 网格。kicker 文案跟着策略走：手动模式写「精选」，按阅读量模式写「最热」。
+- 外观菜单从「三选一」的皮肤组扩到四选一，并新增第三组「代码行号」；菜单底部提示改成「主题与代码行号偏好保存在本浏览器；未选择时使用站点默认设置」。
+- `scripts/verify_site.py` 的皮肤白名单 `SKIN_IDS` 扩到 `("ink", "nes", "island", "bubbletea")`，「外观」菜单断言从「三套皮肤 × 三种配色」扩到四套（检查项数不变，95 项）。
+- `scripts/smoke_test.sh` 的设置页断言改抓 `/admin/settings?section=skin`：分区化之后默认的 `/admin/settings` 落在 `basic` 分区、页面里没有 `default_skin`，照旧抓默认页会把「皮肤选项不见了」误报成 bug。断言同时补上 `value="bubbletea"`。
+- 文档同步：`README.md`、`SPEC.md`、`docs/DESIGN.md`、`docs/BACKLOG.md`、`DEPLOYMENT.md`。
+
+### Fixed
+
+- **「只改主题皮肤」会把关于页正文清空、并把评论静默关掉**：旧 `save_settings` 把 13 个设置键**无条件全量写库**，每个键都从表单里 `form.get()` 取值，没提交就按空值或默认值写。这个写法配上旧的「五个 section 平铺在一页」还勉强能跑（表单里什么都有），一旦设置页改成只渲染一个分区，提交「主题皮肤」那一节时表单里就只剩 `default_skin`——另外 12 个键会被一次性覆盖：**7 个清空成空串**（`site_subtitle` / `site_description` / `author_bio` / `author_avatar` / `footer_text` / `site_repo_url` / **`about_md`**），**5 个重置成默认值**（`site_title` / `author_name` → 「砚边」、`posts_per_page` → 8、`post_order` → `published`、**`allow_comments` → `0`，评论被静默关掉**）。这是分区化重构**顺手修掉的潜在事故**：现在每个分区只写自己白名单里的字段，`repo.update_settings` 只 upsert 传进来的键，越权写不到别人。
+- **首页「最新文章」的第一条被精选吃掉**：旧逻辑是 `featured = posts[0]` 再 `posts = posts[1:]`，等于「永远拿最新一篇当精选」，而且把它从列表里删掉了。读者在首页反而看不到刚发的那篇（除非点进精选卡片），列表第一条变成了它的上一篇。现在精选区是独立的一层，列表一条都不少。
+- **`manual` 模式下一篇都没标记时首页仍会显示精选区**：现在直接不渲染（无占位噪音）。升级后老库补出来的 `featured` 全是 0，首页精选区会空着——这是有意的：宁可空着，也不要再退回「最新一篇自动当精选」那个没有语义的行为。
+- **island 打印时行内代码几乎隐形（1.04:1）**：`--hl-name` 只在 `.highlight` 元素上定义，行内代码不在其中，只能回落到 `--island-code-ink`（奶油白）；而打印时 `--code-bg` 被 `@media print` 重钉成浅灰，于是「浅字印白底」。把 `[data-skin="island"] .prose code:not(pre code)` 这条规则包进 `@media screen`，打印时字色交回基础规则再被打印块重钉成 `--print-accent-strong`（9.73:1）。bubbletea 的同一条规则一开始就写在 `@media screen` 里。
+- **island 的复制失败态与常态同色**：`.is-failed` 没有 island 专属规则，会被 `--code-muted` 覆盖，点「复制」失败和成功前长得一模一样。直接放开 `--accent` 又压在深棕代码底上只有 3.02:1，改用语法色里的 `--hl-error`（7.27:1 代码底 / 6.49:1 工具条底），与 bubbletea 的写法一致。
+- **island 的 `--accent` / `--pine` 在部分纸底上差一点**：`--accent` `#0f7a6f` → `#0e7368`、`--pine` `#3d7a32` → `#39732f`。旧值在 `--bg` 上是 4.88:1（刚好过），但在 `--bg-deep` / `--surface-2` 上只有 **4.27 / 4.46:1**——链接落在页脚或次级块上就掉到 AA 以下。
+- **bubbletea 的 `--accent` 在 `--surface-2` 上不够**：浅色 `#6b50ff` → `#5741cf`、深色 `#8b75ff` → `#b397ff`。上游 CharmTone 的原始值压在本皮肤的 `--surface-2` 上只有 **3.37 / 3.30:1**（深色压 `--surface` 是 3.99:1）。
+- **ink 深色下后台品牌方块的白字只有 2.59:1**：`admin.css` 把品牌方块的字色硬编码成 `#fffdf8`，而只有 ink 皮肤没有别的皮肤覆盖这条规则；ink 深色下 `--accent` 是 `#e08a63`，白字压上去 2.59:1。改成 `var(--admin-on-accent)`（每个皮肤各自定义，深色下是墨色）。
+- **island 的函数名与标识符同色**：`--hl-func` 原来和 `--hl-name` 同值（都是 `#f4ecdc`），函数名只能靠 `font-weight: 600` 区分。改成上游 CodeBlock 同款的 `#61afef`（6.66:1），深色版取更亮一档的 `#7cc0f5`（9.09:1）。这是音色改动不是对比度改动。
+
+### 注意
+
+- **bubbletea 的深色才是主面貌**：经典终端 `#201f26`（Pepper 底）是这套皮肤的设计原点，浅色 `#f7f6fb` 是它的「反相」版本，不是另一套设计。两套主题的代码块面板**都是深的**（`#201f26` / `#17161c`），语法高亮色因此都是浅色系。
+- **`--accent` 是为过 AA 调过的版本，上游 CharmTone 原值保留在 `--bt-*`**：`--bt-charple` `#6b50ff`、`--bt-hazy` `#8b75ff` 等原值不动，只用于语法高亮与装饰；`--accent` 与它们分工不同，改皮肤时不要互相覆盖。理由记在 `docs/DESIGN.md` 的「与上游的刻意偏离」一节。
+- 上游 CharmTone 里**大量颜色本身不达 AA**（中性色 Oyster `#605f6b` 压在 Steep 上 4.25:1、Julep `#00ffb2` 压浅底过不了 4.5:1……）。本项目的做法是把它们当**装饰色**用（`--bt-*`），文字色一律另配压深/提亮的版本，四套皮肤 × 明暗的全部文字色都由 `check_tokens.py` 逐对断言。
+- **终端皮肤的帮助条、`>` 游标、`## ` 前缀、`█` 进度条都是本站按 examples 的渲染假设重画的**，不是上游的网页组件——上游是终端框架，没有「网页主题」这回事。`‹ 1/3 ›` 分页与 `=` 分隔线在 examples 里并不存在，因此没有实现。
+- **中文没有等宽字体可裁**：`--font-term` 是系统等宽栈（`ui-monospace` / `SFMono-Regular` / Menlo / Consolas / DejaVu Sans Mono / Liberation Mono / Noto Sans Mono CJK SC / Sarasa Mono SC），**不新增任何字体文件**，默认皮肤零额外字体请求。中文缺等宽字体时浏览器回落到系统 CJK 字体，那本来就是终端渲染中文的样子。
+- 代码行号默认**关闭**；行号是 CSS `counter()` + `.code-line::before` 画的，不在 DOM 文本里，所以复制按钮拿到的 `textContent` 与原文逐字节一致（拆行时行尾的 `\n` 会补回去），复制逻辑一行没改。
+- 窄屏目录的无 JS 兜底：禁用 JS 时目录变成**正文流里的内联目录**（`order: -1` 提到正文前、`max-height: 60vh` 可滚），不是直接消失。目录 DOM（`#post-aside` / `#post-toc` / `#toc-list`）复用同一份，没有复制第二份。
+
 ## [2.12.1] - 2026-12-24
 
 ### Fixed

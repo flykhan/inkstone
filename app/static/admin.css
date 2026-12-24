@@ -24,7 +24,9 @@
   --admin-active-bg: #ffffff;
   --admin-ok: #3f6353;
   --admin-ok-soft: rgba(63, 99, 83, 0.12);
-  --admin-warn: #8f6413;
+  /* 后台小字号多（.status-pill--pending 只有 11.5px），压 warn-soft 底要过 AA：
+     原 #8f6413 只有 4.42:1，压深一档到 #885f12 得 4.78:1。 */
+  --admin-warn: #885f12;
   --admin-warn-soft: rgba(143, 100, 19, 0.13);
   --admin-danger: #b34527;
   --admin-danger-soft: rgba(179, 69, 39, 0.1);
@@ -123,6 +125,92 @@
   --admin-on-accent: #1c1815;
   --admin-field-bg: #332b23;
   --admin-topbar-bg: rgba(36, 31, 26, 0.86);
+}
+
+/* 终端皮肤（Bubble Tea / CharmTone）：等宽字体 + 方中带圆 + 1.5px 硬边框，
+   不用柔和阴影，靠边框与底色分层。色值取自 charmbracelet/tone 的 CharmTone
+   中性色带（Pepper→Salt）与 Charple ramp；--bt-* 由 style.css 提供，
+   这里全部带兜底值，保证 style.css 尚未加载对应 token 时后台也不崩。 */
+[data-skin="bubbletea"] {
+  --admin-radius: var(--bt-radius, 6px);
+  --admin-radius-sm: var(--bt-radius, 6px);
+  /* 通用 token 走 style.css 的 bubbletea 块；这里全部带兜底（admin.css 后加载，
+     所以兜底值会赢过 style.css 的 --bt-* 缺省，但 style.css 一旦定义 --bt-*，
+     这里就跟着它走，不会和前台割裂）。 */
+  --bg: var(--bt-salt, #f7f6fb);
+  --bg-deep: var(--bt-soda, #f1f0f5);
+  --surface: var(--bt-sash, #ecebf0);
+  --surface-2: var(--bt-steep, #d6d3dc);
+  --ink: var(--bt-pepper, #201f26);
+  --ink-2: var(--bt-char, #3a3943);
+  --line: var(--bt-smoke, #bfbcc8);
+  --line-2: var(--bt-steep, #d6d3dc);
+  --pine: #00784f;
+  --code-bg: var(--bt-pepper, #201f26);
+  --code-muted: var(--bt-steam, #a2a0ad);
+  --grain: transparent;
+  --accent: #5741cf;   /* 与 style.css 的 bubbletea 浅色 --accent 一致（为过 AA 调深过，别换成 --bt-charple） */
+  --accent-strong: var(--bt-jelly, #4a30d9);
+  --accent-soft: rgba(107, 80, 255, 0.12);
+  --on-accent: #ffffff;
+  /* 终端网格：浅色用淡紫灰，避免抢正文；深色用一点点亮线 */
+  --bt-admin-grid: rgba(32, 31, 38, 0.05);
+  --bt-admin-panel: #f1f0f5;                     /* Soda */
+  --muted: #605f6b;                              /* Oyster */
+  --admin-side-bg: #ecebf0;                      /* Sash */
+  --admin-side-line: #bfbcc8;                    /* Smoke */
+  --admin-hover: rgba(32, 31, 38, 0.05);         /* Pepper 5% */
+  --admin-active-bg: #f7f6fb;                    /* Salt */
+  --admin-ok: #00784f;                           /* Pickle 压深 */
+  --admin-ok-soft: rgba(0, 164, 117, 0.12);
+  /* Mustard 压深：原 #8a7a00 在 --bg 上 4.01:1、在 warn-soft 上 3.86:1 都不过 AA，
+     压深到 #7c6e00 后 4.78 / 4.60:1。 */
+  --admin-warn: #7c6e00;                         /* Mustard 压深 */
+  --admin-warn-soft: rgba(245, 239, 52, 0.22);
+  --admin-danger: #ab2454;                       /* Pom */
+  --admin-danger-soft: rgba(171, 36, 84, 0.1);
+  --admin-on-accent: #f7f6fb;                    /* Salt */
+  --admin-field-bg: #f7f6fb;                     /* Salt */
+  --admin-topbar-bg: rgba(247, 246, 251, 0.86);
+}
+
+[data-skin="bubbletea"][data-theme="dark"] {
+  --admin-radius: var(--bt-radius, 6px);
+  --admin-radius-sm: var(--bt-radius, 6px);
+  --bg: var(--bt-pepper, #201f26);
+  --bg-deep: #1a1920;
+  --surface: var(--bt-bbq, #2d2c36);
+  --surface-2: var(--bt-char, #3a3943);
+  --ink: var(--bt-salt, #f7f6fb);
+  --ink-2: var(--bt-steep, #d6d3dc);
+  --line: var(--bt-iron, #5c5c5c);
+  --line-2: #3c3c3c;
+  --pine: #00ffb2;
+  --code-bg: #17161c;
+  --code-muted: #b0aeb8;
+  --grain: transparent;
+  --accent: #b397ff;   /* 与 style.css 的 bubbletea 深色 --accent 一致（为过 AA 调亮过，别换成 --bt-hazy） */
+  --accent-strong: #b3a4ff;
+  --accent-soft: rgba(139, 117, 255, 0.16);
+  --on-accent: #1a1920;
+  --bt-admin-grid: rgba(247, 246, 251, 0.045);
+  --bt-admin-panel: #2d2c36;                     /* BBQ */
+  --muted: #a6a4b0;                              /* 可访问性修正档 */
+  --admin-side-bg: #2d2c36;                      /* BBQ */
+  --admin-side-line: #5c5c5c;                    /* 可访问性修正档 */
+  --admin-hover: rgba(247, 246, 251, 0.06);      /* Salt 6% */
+  --admin-active-bg: #3a3943;                    /* Char */
+  --admin-ok: #00ffb2;                           /* Julep */
+  --admin-ok-soft: rgba(0, 255, 178, 0.13);
+  --admin-warn: #f5ef34;                         /* Mustard */
+  --admin-warn-soft: rgba(245, 239, 52, 0.14);
+  /* Cherry 原 #ff388b 压在 danger-soft(#56394d) 上只有 2.96:1（--admin-active-bg 上
+     也只有 3.35:1），提到同色系的浅粉 #ff8fbc 后 4.74 / 5.37:1。 */
+  --admin-danger: #ff8fbc;                       /* Cherry */
+  --admin-danger-soft: rgba(255, 56, 139, 0.14);
+  --admin-on-accent: #201f26;                    /* Pepper */
+  --admin-field-bg: #2d2c36;                     /* BBQ */
+  --admin-topbar-bg: rgba(32, 31, 38, 0.86);
 }
 
 /* ---------- 2. 骨架 ---------- */
@@ -254,7 +342,10 @@
   flex: none;
   border-radius: 8px;
   background: var(--accent);
-  color: #fffdf8;
+  /* 不能用硬编码 #fffdf8：只有 ink 没有别的皮肤覆盖这条规则，ink 深色下
+     --accent 是 #e08a63，白字压上去只有 2.59:1。走 --admin-on-accent 后
+     各皮肤都按自己的 accent 配对（ink 深色 #1a1714 on #e08a63 = 6.79:1）。 */
+  color: var(--admin-on-accent);
   font-family: var(--font-serif);
   font-size: 16px;
   font-weight: 600;
@@ -1367,6 +1458,127 @@
 
 .settings-form {
   margin: 0;
+}
+
+/* ---------- 12.5 设置页：分区导航 ----------
+   设置页从「五张卡片平铺」改成「左侧分区导航 + 单分区表单」。
+   导航复用后台侧栏的 .admin-nav__label / .admin-nav__link，
+   四套皮肤（nes / island / bubbletea / ink）的现成覆盖因此自动生效，
+   不用在这儿再抄一遍皮肤分支。 */
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: var(--admin-gap);
+  align-items: start;
+}
+
+.settings-nav {
+  position: sticky;
+  /* 工具条自己是 sticky top:0，这里让出的高度要盖过它，否则滚动时会被压住 */
+  top: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--admin-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.settings-nav__group {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 二级项比一级侧栏小一号，层级一眼能分出来 */
+.settings-nav .admin-nav__link {
+  min-height: 33px;
+  font-size: 13px;
+}
+
+.settings-panel {
+  min-width: 0;
+}
+
+/* 保存条做成卡片页脚：与卡片同宽同圆角，不再套一层独立的框 */
+.settings-card > .form-actions {
+  margin-top: 0;
+  border-width: 1px 0 0;
+  border-radius: 0 0 var(--admin-radius) var(--admin-radius);
+}
+
+.settings-placeholder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.settings-placeholder__title {
+  width: 100%;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.settings-placeholder__text {
+  flex: 1 1 260px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+@media (max-width: 880px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  /* 窄屏把左侧导航摊到上面：分组横向并排，组内仍是竖列表 */
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 22px;
+    padding: 12px 14px;
+  }
+
+  .settings-nav__group {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .settings-nav .admin-nav__label {
+    margin-top: 0;
+    padding: 0 2px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* 手机上分区太多，组内改成横向排列的小标签，避免导航比表单还长 */
+  .settings-nav__list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .settings-nav .admin-nav__link {
+    min-height: 30px;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
 }
 
 /* ---------- 13. 仪表盘 ---------- */
@@ -3976,6 +4188,673 @@ a.stat-card:hover {
   [data-skin="island"] .admin-btn:hover,
   [data-skin="island"] .admin-btn:active,
   [data-skin="island"] a.stat-card:hover {
+    transform: none;
+  }
+}
+
+/* ---------- 21. 终端皮肤（Bubble Tea）覆盖 ----------
+   与上面 island 那节逐条对应：nes = 0 圆角 + 像素硬阴影，island = 大圆角 pill
+   + 暖褐边框 + 柔和阴影，bubbletea = 等宽字体 + 6px 方中带圆 + 1.5px 硬边框
+   + 无阴影分层。签名细节：`>` 选中游标、表头 `─` 实线、`[✓]`/`[ ]` 状态标记、
+   虚线焦点环、steps(1, end) 跳变动效。 */
+
+/* 等宽是终端的第一签名：正文、标题、按钮、表格数字全部切到等宽栈 */
+[data-skin="bubbletea"] .admin-body,
+[data-skin="bubbletea"] .admin-login-body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--bt-admin-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bt-admin-grid) 1px, transparent 1px),
+    radial-gradient(760px 420px at 82% -260px, var(--accent-soft), transparent 72%);
+  background-size: 32px 32px, 32px 32px, auto;
+  background-position: 0 0, 0 0, 0 0;
+  background-attachment: fixed;
+  /* 等宽栈：优先 style.css 的 --font-term，其次 --font-mono，最后自带一份
+     CJK 等宽兜底（Sarasa / Noto Sans Mono CJK）。 */
+  --bt-admin-mono: var(--font-term, var(--font-mono, ui-monospace,
+    SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
+    "Liberation Mono", "Cascadia Mono", "Noto Sans Mono CJK SC",
+    "Sarasa Mono SC", "Noto Sans Mono", monospace));
+  font-family: var(--bt-admin-mono);
+  line-height: 1.5;
+}
+
+/* 表单控件与代码元素不会继承 font-family，必须显式拉回等宽 */
+[data-skin="bubbletea"] .admin-body button,
+[data-skin="bubbletea"] .admin-body input,
+[data-skin="bubbletea"] .admin-body select,
+[data-skin="bubbletea"] .admin-body textarea,
+[data-skin="bubbletea"] .admin-body code,
+[data-skin="bubbletea"] .admin-body kbd,
+[data-skin="bubbletea"] .admin-body pre,
+[data-skin="bubbletea"] .admin-body samp,
+[data-skin="bubbletea"] .admin-login-body button,
+[data-skin="bubbletea"] .admin-login-body input {
+  font-family: var(--bt-admin-mono);
+}
+
+/* 侧栏：比页面深一档的面板 + 一条 1.5px 硬分隔线（无阴影、无圆角贴纸） */
+[data-skin="bubbletea"] .admin-sidebar {
+  border-right: 1.5px solid var(--admin-side-line);
+  background-color: var(--admin-side-bg);
+  background-image: linear-gradient(var(--bt-admin-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bt-admin-grid) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--admin-side-line) transparent;
+}
+
+[data-skin="bubbletea"] .admin-sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+
+[data-skin="bubbletea"] .admin-sidebar::-webkit-scrollbar-thumb {
+  border-radius: var(--bt-radius, 6px);
+  background: var(--admin-side-line);
+}
+
+[data-skin="bubbletea"] .admin-topbar {
+  border-bottom: 1.5px solid var(--line);
+  background: var(--admin-topbar-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-skin="bubbletea"] .admin-foot {
+  border-top: 1.5px solid var(--line);
+  font-size: 11.5px;
+}
+
+/* 品牌标：方中带圆 + 硬边框，去掉柔和阴影 */
+[data-skin="bubbletea"] .admin-brand__mark,
+[data-skin="bubbletea"] .login-brand__mark {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-family: inherit;
+  box-shadow: none;
+}
+
+/* 标题字体统一等宽，字重压到 600（终端没有 700 的细腻层次） */
+[data-skin="bubbletea"] .admin-brand__name,
+[data-skin="bubbletea"] .login-brand__name,
+[data-skin="bubbletea"] .admin-card__title,
+[data-skin="bubbletea"] .login-card__title,
+[data-skin="bubbletea"] .admin-heading__title,
+[data-skin="bubbletea"] .stat-card__value,
+[data-skin="bubbletea"] .admin-card__meta,
+[data-skin="bubbletea"] .admin-nav__link,
+[data-skin="bubbletea"] .admin-btn,
+[data-skin="bubbletea"] .admin-tab,
+[data-skin="bubbletea"] .admin-table th,
+[data-skin="bubbletea"] .admin-table td,
+[data-skin="bubbletea"] .admin-crumbs,
+[data-skin="bubbletea"] .admin-foot,
+[data-skin="bubbletea"] .status-pill {
+  font-family: inherit;
+}
+
+[data-skin="bubbletea"] .admin-heading__title,
+[data-skin="bubbletea"] .admin-card__title,
+[data-skin="bubbletea"] .login-card__title,
+[data-skin="bubbletea"] .admin-brand__name,
+[data-skin="bubbletea"] .login-brand__name {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* 面包屑：`/` 分隔符用终端灰，不抢眼 */
+[data-skin="bubbletea"] .admin-crumbs__sep {
+  color: var(--line-2);
+}
+
+/* 导航当前项：`> ` 游标 + 面板底色，文字不位移（游标绝对定位在留白里） */
+[data-skin="bubbletea"] .admin-nav__link {
+  padding-left: 22px;
+  border-radius: var(--bt-radius, 6px);
+  font-size: 13.5px;
+  transition: background-color 0.12s var(--bt-ease, steps(1, end)),
+    color 0.12s var(--bt-ease, steps(1, end)),
+    border-color 0.12s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-nav__link.is-active {
+  border: 1.5px solid var(--line);
+  background: var(--admin-active-bg);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-nav__link.is-active::before {
+  content: ">";
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  color: var(--accent);
+  font-weight: 700;
+  line-height: 1;
+}
+
+[data-skin="bubbletea"] .admin-nav__link.is-active .admin-nav__icon {
+  color: var(--accent);
+}
+
+[data-skin="bubbletea"] .admin-nav__icon {
+  transition: color 0.12s var(--bt-ease, steps(1, end));
+}
+
+/* 导航计数：小方牌 + 硬边框，不做药丸 */
+[data-skin="bubbletea"] .admin-nav__badge {
+  min-width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-family: inherit;
+  font-size: 10.5px;
+}
+
+/* 按钮：实心主按钮无 3D 阴影，hover 走「加深 + 边框反色」 */
+[data-skin="bubbletea"] .admin-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: none;
+  transition: background-color 0.12s var(--bt-ease, steps(1, end)),
+    border-color 0.12s var(--bt-ease, steps(1, end)),
+    color 0.12s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-btn:hover {
+  border-color: var(--accent-strong, var(--accent));
+  background: var(--accent-strong, var(--accent));
+  color: var(--admin-on-accent);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-btn:active {
+  transform: none;
+  background: var(--accent-strong, var(--accent));
+  color: var(--admin-on-accent);
+}
+
+/* 幽灵按钮：面板底 + 硬边框，hover 才浮出主色边 */
+[data-skin="bubbletea"] .admin-btn--ghost {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-btn--ghost:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+[data-skin="bubbletea"] .admin-btn--danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-danger);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-btn--danger:hover {
+  border-color: var(--admin-danger);
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+[data-skin="bubbletea"] .admin-btn--sm {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+[data-skin="bubbletea"] .admin-btn--sm.admin-btn--danger {
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-btn--ghost.admin-btn--sm {
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-btn--block {
+  min-height: 40px;
+}
+
+/* 表格行内按钮：密集表格里压到 28px，仍是方中带圆 */
+[data-skin="bubbletea"] .row-actions .admin-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* 图标按钮：默认无边框，hover 才出现硬边框 */
+[data-skin="bubbletea"] .admin-icon-btn {
+  border: 1.5px solid transparent;
+  border-radius: var(--bt-radius, 6px);
+  transition: background-color 0.12s var(--bt-ease, steps(1, end)),
+    color 0.12s var(--bt-ease, steps(1, end)),
+    border-color 0.12s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-icon-btn:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--accent);
+}
+
+/* 卡片 / 统计卡：1.5px 硬边框 + 无阴影，靠边框分层 */
+[data-skin="bubbletea"] .admin-card,
+[data-skin="bubbletea"] .stat-card {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] a.stat-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: none;
+}
+
+/* 卡片头：面板色抬一档，深色下才和卡身分得开（对应表格表头的 surface-2） */
+[data-skin="bubbletea"] .admin-card__head {
+  border-bottom: 1.5px solid var(--line);
+  background: var(--surface-2);
+}
+
+[data-skin="bubbletea"] .admin-card__sub,
+[data-skin="bubbletea"] .admin-card__hint,
+[data-skin="bubbletea"] .admin-card__meta,
+[data-skin="bubbletea"] .admin-heading__sub {
+  color: var(--muted);
+  font-family: inherit;
+}
+
+/* 提示条 / 警告块：硬边框 + 3px 左色条 */
+[data-skin="bubbletea"] .admin-flash__item,
+[data-skin="bubbletea"] .admin-alert {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  font-family: inherit;
+}
+
+[data-skin="bubbletea"] .admin-alert {
+  border-left-width: 4px;
+}
+
+[data-skin="bubbletea"] .admin-pagination {
+  border-top: 1.5px solid var(--line);
+}
+
+[data-skin="bubbletea"] .admin-pagination__info {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表格：表头 surface-2 + 1.5px 下边线；行分隔 1px 实线（终端是 ─，不是虚线） */
+[data-skin="bubbletea"] .admin-table {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-skin="bubbletea"] .admin-table th {
+  border-bottom: 1.5px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+[data-skin="bubbletea"] .admin-table td {
+  border-bottom: 1px solid var(--line);
+  line-height: 1.35;
+}
+
+[data-skin="bubbletea"] .admin-table tbody tr {
+  transition: background-color 0.1s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-table tbody tr:hover {
+  background: var(--admin-hover);
+}
+
+[data-skin="bubbletea"] .cell-sub {
+  font-family: inherit;
+}
+
+/* 输入框：方中带圆 + 1.5px 硬边框，focus 用虚线焦点环（终端风，不用光晕） */
+[data-skin="bubbletea"] .admin-body .input {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--admin-field-bg);
+  color: var(--ink);
+  font-family: inherit;
+  caret-color: var(--accent);
+  box-shadow: none;
+  transition: border-color 0.12s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-body .input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+[data-skin="bubbletea"] .admin-body .input:hover {
+  border-color: var(--muted);
+}
+
+[data-skin="bubbletea"] .admin-body .input:focus,
+[data-skin="bubbletea"] .admin-body .input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* 标题输入：从「下划线」改成整块终端输入框 */
+[data-skin="bubbletea"] .admin-body .input--headline {
+  min-height: 46px;
+  padding: 8px 12px;
+  /* 基础规则的 border-width: 0 0 1px 是简写，优先级高于单个 border-width，
+     这里用 !important 把四边都拉回 1.5px 硬边框。 */
+  border: 1.5px solid var(--line) !important;
+  border-radius: var(--bt-radius, 6px);
+  background: var(--admin-field-bg);
+  font-family: inherit;
+  font-size: clamp(18px, 2.2vw, 23px);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .admin-body .input--headline:focus,
+[data-skin="bubbletea"] .admin-body .input--headline:focus-visible {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+/* 文本域 / 编辑器正文框：多行用同样的方中带圆，不用 pill */
+[data-skin="bubbletea"] .admin-body textarea.input,
+[data-skin="bubbletea"] .admin-body .editor-textarea {
+  border-radius: var(--bt-radius, 6px);
+}
+
+[data-skin="bubbletea"] .admin-body .editor-textarea {
+  border: 1.5px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+
+[data-skin="bubbletea"] .admin-body .input--mono {
+  font-family: inherit;
+}
+
+/* 复选框块 / 选项块：硬边框 + 6px 圆角 */
+[data-skin="bubbletea"] .checkbox-field {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+}
+
+[data-skin="bubbletea"] .order-options .checkbox-field:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+[data-skin="bubbletea"] .form-actions {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface-2);
+}
+
+/* 标签页：整条 tab bar 包一层硬边框盒，选中项变实心反色块 */
+[data-skin="bubbletea"] .admin-tabs {
+  gap: 2px;
+  padding: 4px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface-2);
+}
+
+[data-skin="bubbletea"] .admin-tab {
+  padding: 6px 12px;
+  /* 未选中项不画框（基础规则的 border-bottom 透明，保留占位防止选中时抖动） */
+  border: 1.5px solid transparent;
+  border-bottom-color: transparent;
+  border-radius: var(--bt-radius, 6px);
+  font-size: 12.5px;
+  transition: color 0.12s var(--bt-ease, steps(1, end)),
+    background-color 0.12s var(--bt-ease, steps(1, end)),
+    border-color 0.12s var(--bt-ease, steps(1, end));
+}
+
+[data-skin="bubbletea"] .admin-tab:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-skin="bubbletea"] .admin-tab.is-active {
+  border-color: var(--accent);
+  border-bottom-width: 1.5px;
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-weight: 600;
+}
+
+[data-skin="bubbletea"] .admin-tab__count {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+/* 选中项底色已是 --accent，计数方牌改成反色描边才分得出来 */
+[data-skin="bubbletea"] .admin-tab.is-active .admin-tab__count {
+  border-color: var(--admin-on-accent);
+  background: transparent;
+  color: var(--admin-on-accent);
+}
+
+/* 状态标记：`[✓]` / `[ ]` 前缀，颜色走 --admin-ok / --muted */
+[data-skin="bubbletea"] .status-pill {
+  gap: 0;
+  padding: 1px 7px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+[data-skin="bubbletea"] .status-pill::before {
+  content: "[ ] ";
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-weight: 700;
+  opacity: 1;
+}
+
+[data-skin="bubbletea"] .status-pill--published::before,
+[data-skin="bubbletea"] .status-pill--approved::before,
+[data-skin="bubbletea"] .status-pill--created::before,
+[data-skin="bubbletea"] .status-pill--updated::before {
+  content: "[✓] ";
+  color: var(--admin-ok);
+}
+
+[data-skin="bubbletea"] .status-pill--error::before {
+  content: "[!] ";
+  color: var(--admin-danger);
+}
+
+[data-skin="bubbletea"] .status-pill--pending::before {
+  content: "[…] ";
+  color: var(--admin-warn);
+}
+
+/* 设置页二级导航面板：沿用卡片语言（它复用 .admin-nav__link，游标自动生效） */
+[data-skin="bubbletea"] .settings-nav {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .settings-nav .admin-nav__link {
+  min-height: 32px;
+  padding-left: 20px;
+  font-size: 12.5px;
+}
+
+[data-skin="bubbletea"] .settings-card > .form-actions {
+  border: 1.5px solid var(--line);
+  border-width: 1.5px 0 0;
+  border-radius: 0 0 var(--bt-radius, 6px) var(--bt-radius, 6px);
+  background: var(--surface-2);
+}
+
+/* 空状态插画框：硬边框方框 */
+[data-skin="bubbletea"] .empty-state__art {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+/* 登录卡：无阴影、硬边框、方中带圆 */
+/* 登录卡：浅色下比页面深一档（Steep），深色下比页面浅一档，浮得起来 */
+[data-skin="bubbletea"] .login-card {
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--bt-admin-panel, #f1f0f5);   /* Soda：比 Salt 深一档 */
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .login-card .input {
+  background: var(--admin-field-bg);
+}
+
+[data-skin="bubbletea"] .login-card__sub,
+[data-skin="bubbletea"] .login-alt__hint,
+[data-skin="bubbletea"] .login-foot,
+[data-skin="bubbletea"] .field__hint,
+[data-skin="bubbletea"] .field__label {
+  font-family: inherit;
+}
+
+[data-skin="bubbletea"] .login-alt {
+  border-top: 1.5px solid var(--line);
+}
+
+/* 头像：方中带圆 + 硬边框，不做圆形 */
+[data-skin="bubbletea"] .admin-user__avatar,
+[data-skin="bubbletea"] .avatar {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--accent));
+  font-family: inherit;
+}
+
+/* 外观面板：硬边框方盒，选项同语言 */
+[data-skin="bubbletea"] .appearance--admin .appearance__trigger {
+  border: 1.5px solid transparent;
+  border-radius: var(--bt-radius, 6px);
+}
+
+[data-skin="bubbletea"] .appearance--admin:hover .appearance__trigger,
+[data-skin="bubbletea"] .appearance--admin[open] .appearance__trigger {
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .appearance--admin .appearance__panel,
+[data-skin="bubbletea"] .appearance--login .appearance__panel {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="bubbletea"] .appearance__option {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--admin-field-bg);
+}
+
+[data-skin="bubbletea"] .appearance__option:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+[data-skin="bubbletea"] .appearance__option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+}
+
+[data-skin="bubbletea"] .appearance--login .appearance__trigger {
+  border: 1.5px solid var(--line);
+  border-radius: var(--bt-radius, 6px);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+/* 焦点环：终端风虚线，不用圆角光晕 */
+[data-skin="bubbletea"] :focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+[data-skin="bubbletea"] .admin-icon-btn:focus-visible,
+[data-skin="bubbletea"] .admin-btn:focus-visible,
+[data-skin="bubbletea"] .admin-nav__link:focus-visible,
+[data-skin="bubbletea"] .admin-tab:focus-visible,
+[data-skin="bubbletea"] .import-file__remove:focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+/* 动效：steps(1, end) 跳变，去掉平滑缓动 */
+[data-skin="bubbletea"] .admin-btn,
+[data-skin="bubbletea"] .admin-icon-btn,
+[data-skin="bubbletea"] .admin-nav__link,
+[data-skin="bubbletea"] .admin-tab,
+[data-skin="bubbletea"] .admin-table tbody tr,
+[data-skin="bubbletea"] .admin-body .input {
+  transition-timing-function: var(--bt-ease, steps(1, end));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="bubbletea"] .admin-btn,
+  [data-skin="bubbletea"] .admin-icon-btn,
+  [data-skin="bubbletea"] .admin-nav__link,
+  [data-skin="bubbletea"] .admin-tab,
+  [data-skin="bubbletea"] .admin-table tbody tr,
+  [data-skin="bubbletea"] .admin-body .input {
+    transition: none;
+  }
+
+  [data-skin="bubbletea"] .admin-btn:hover,
+  [data-skin="bubbletea"] .admin-btn:active,
+  [data-skin="bubbletea"] a.stat-card:hover {
     transform: none;
   }
 }

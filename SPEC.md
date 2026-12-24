@@ -9,7 +9,7 @@
 
 - **形态**：服务端渲染的多页应用（无需 Node 构建、无 CDN 依赖、可完全离线运行）
 - **技术栈**：Python 3.12 (Docker) / 3.9+ (本地) + FastAPI + Jinja2 + SQLite（标准库 sqlite3）
-- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、三套皮肤（纸墨 / NES 像素 / 海岛）与深浅色、响应式
+- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置（按 `?section=` 分区）、四套皮肤（纸墨 / NES 像素 / 海岛 / 终端）与深浅色、代码行号开关、首页精选策略、响应式
 - **交付**：多阶段 Dockerfile + docker-compose，一条 `docker compose up -d --build` 启动
 
 ## 2. 目录结构
@@ -66,9 +66,12 @@ posts(id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE,
       title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
       content_md TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'draft', views INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT)
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT,
+      tz_offset TEXT,                       -- 导入时原样记录的 UTC 偏移，NULL = 未记录
+      featured INTEGER NOT NULL DEFAULT 0)  -- 手动精选标记，见 §17.3
 -- status ∈ 'draft' | 'published'
 CREATE INDEX idx_posts_status_published ON posts (status, published_at DESC);
+CREATE INDEX idx_posts_featured ON posts (status, featured, published_at DESC);
 
 post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
           tag TEXT NOT NULL, PRIMARY KEY (post_id, tag))
@@ -96,7 +99,8 @@ settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)
 
 标签页、标签索引、侧栏标签都只查 `post_tags`，不再对 `posts.tags` 做 `LIKE` 扫描。
 
-默认设置键共 9 个：`site_title, site_subtitle, site_description, author_name, author_bio, footer_text, about_md, posts_per_page, allow_comments`。
+默认设置键共 16 个：`site_title, site_subtitle, site_description, author_name, author_bio, author_avatar, footer_text, about_md, site_repo_url, posts_per_page, post_order, featured_mode, featured_count, default_skin, default_line_numbers, allow_comments`。
+其中 `featured_mode` / `featured_count` / `default_line_numbers` 是 2.13.0 新增的（见 §17.3、§17.2）；`author_avatar` / `site_repo_url` / `post_order` 是更早已有的键。
 `footer_text` 中的 `{year}` 由后端替换为当前年份。
 
 ## 4. 全局模板上下文与过滤器
@@ -161,8 +165,9 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 ### 各公共模板上下文
 
 **index.html**
-- `posts`: list[dict]，每项为 `posts` 全字段 + `reading_time:int` + `tag_list:list[str]` + `cover_url:str`（正文首图，相对路径原样返回）；第 1 页不含被提为精选的那篇
-- `featured`: dict \| None，仅第 1 页且有文章时存在，字段同上
+- `posts`: list[dict]，每项为 `posts` 全字段 + `reading_time:int` + `tag_list:list[str]` + `cover_url:str`（正文首图，相对路径原样返回）；**第 1 页不再剔除精选文章**（2.13.0 起精选是额外的高亮，见 §17.3）
+- `featured`: list[dict]，仅第 1 页且策略未关闭、且确实取到文章时存在（否则为空列表），元素字段同上，长度 = `featured_count`（1–3）；`featured_mode == "views"` 时按阅读量取，否则按手动标记取
+- `featured_mode`: `"manual"|"views"|"off"`，模板用它决定精选区 kicker 文案（手动写「精选」、按阅读量写「最热」）
 - `sidebar`: `{post_count:int, tag_count:int, view_count:int, tags:list[{name,count}]（最多 12）, recent:list[post]（最多 5）, last_updated:str|None}`
 - `pagination`: `{page:int, total_pages:int, total_items:int, prev_url:str|None, next_url:str|None, page_urls:dict[int,str]}`
 - `page_title`: `"首页"` 或 `"第 2 页"`
@@ -199,7 +204,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 未登录访问任何 `/admin/*`（除 login）→ 303 到 `/admin/login`。
 
-本轮设计改造只重做后台界面：路由、表单字段、CSRF 校验与 flash 码均未变，下列契约继续有效。后台布局与类名以 `app/static/admin.css` 为准，本文不展开。
+本轮设计改造只重做后台界面；2.13.0 起路由、表单字段与 flash 码有增量（`/admin/posts/{id}/feature`、`featured_mode` / `featured_count` / `default_line_numbers`、`featured_set` / `featured_cleared`，见 §17），其余契约继续有效。后台布局与类名以 `app/static/admin.css` 为准，本文不展开。
 
 | 方法 | 路径 | 模板 | 说明 |
 |---|---|---|---|
@@ -213,11 +218,12 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 | POST | `/admin/posts/save` | — | 新建/更新（`id` 为空则新建） |
 | POST | `/admin/posts/{id}/delete` | — | 删除（级联删评论） |
 | POST | `/admin/posts/{id}/toggle` | — | 草稿↔发布切换 |
+| POST | `/admin/posts/{id}/feature` | — | 精选星标切换（`featured_set` / `featured_cleared`，见 §17.3）；字段 `csrf_token`、`back`（回到原筛选与页码） |
 | GET | `/admin/comments` | admin/comments.html | `?status=pending\|approved\|all&page=N` |
 | POST | `/admin/comments/{id}/approve` | — | 通过 |
 | POST | `/admin/comments/{id}/delete` | — | 删除 |
-| GET | `/admin/settings` | admin/settings.html | 站点设置 |
-| POST | `/admin/settings` | — | 保存站点设置 |
+| GET | `/admin/settings` | admin/settings.html | 站点设置；`?section=` 选分区（见 §17.4），缺失或拼错回落到 `basic` |
+| POST | `/admin/settings` | — | 保存站点设置；只覆盖 `section` 对应分区的字段，见 §17.4 |
 | POST | `/admin/password` | — | 修改密码 |
 | POST | `/admin/preview` | JSON | `{"html": "..."}`，编辑页实时预览 |
 | GET | `/admin/import` | admin/import.html | Markdown 批量导入页 |
@@ -259,12 +265,13 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `status_filter`: `"pending"|"approved"|"all"`
 - `counts`: `{pending:int, approved:int}`
 
-**settings.html**：全局 `site` 即当前设置（字段见 §3）；`error`: str|None。密码表单独立提交到 `/admin/password`。
+**settings.html**：全局 `site` 即当前设置（字段见 §3）；`error`: str|None。2.13.0 起额外注入 `settings_groups`（分区表）、`current_section`（当前分区 key）、`current_section_meta`（`{key,label,title,sub,fields,standalone?}`）、`settings_editable`（当前分区是否有可保存字段——改密分区是 `standalone`，顶栏不放「保存设置」）。密码表单独立提交到 `/admin/password`。
 
 ### 表单字段名（必须完全一致）
 - 文章：`id,title,slug,summary,tags,content_md,status,csrf_token`；status 为 `draft|published`
 - 文章（发布时间）：`published_at`（`datetime-local`，站点时区；留空即用保存时刻，未来时间会被拉回保存时刻）
-- 设置：`site_title,site_subtitle,site_description,author_name,author_bio,footer_text,about_md,posts_per_page,allow_comments,csrf_token`；`allow_comments` 复选框 value=`1`（不勾选即关闭）
+- 设置：`section` + 该分区的字段 + `csrf_token`。分区字段白名单：`basic` = `site_title,site_subtitle,site_description,footer_text,site_repo_url`；`author` = `author_name,author_bio,author_avatar`；`about` = `about_md`；`list` = `posts_per_page,post_order`；`featured` = `featured_mode,featured_count`；`comments` = `allow_comments`；`skin` = `default_skin`；`code` = `default_line_numbers`。复选框 `allow_comments` / `default_line_numbers` 的 value=`1`，**不提交即视为关**（`_SETTINGS_CHECKBOX_FIELDS`）
+- 精选：`featured_mode`（`manual|views|off`，非法值回落 `manual`）、`featured_count`（`1|2|3`，非法值回落 `1`）；文章保存时另有 `featured`（`1|on|true|yes` = 标记为精选）
 - 密码：`current_password,new_password,confirm_password,csrf_token`
 - 登录：`username,password,csrf_token`
 
@@ -281,7 +288,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 迁移/导入后的图片存放在数据目录的 `uploads/`，通过 `GET /uploads/<path>` 只读提供（`/data/uploads`，随数据卷持久化）。
 
 ### 状态码语义（flash 码）
-`?ok=`：`saved`(已保存) `saved_future`(已保存，但发布时间晚于当前时间、已按保存时刻记录) `deleted`(已删除) `published`(已发布) `unpublished`(已转为草稿) `approved` `comment_deleted` `settings_saved` `password_changed` `login` `logged_out` `comment`(评论已提交，待审核)
+`?ok=`：`saved`(已保存) `saved_future`(已保存，但发布时间晚于当前时间、已按保存时刻记录) `deleted`(已删除) `published`(已发布) `unpublished`(已转为草稿) `featured_set`(已设为精选) `featured_cleared`(已取消精选) `approved` `comment_deleted` `settings_saved` `password_changed` `login` `logged_out` `comment`(评论已提交，待审核)
 `?err=`：`notfound` `invalid`(表单有误) `wrong_password` `rate_limited` `comment_closed` `comment_invalid` `forbidden` `bad_request` `empty`
 后端负责把码转成中文文案放进 `flash`；模板只需循环渲染 `flash`。
 
@@ -289,7 +296,9 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 完整规范在 [docs/DESIGN.md](docs/DESIGN.md)：颜色、字阶、间距、断点、组件、命名、可访问性、新增页面步骤。这里只锁住变量名与取值，改 token 时两处同步。
 
-`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖深色，`[data-skin="nes"]` / `[data-skin="nes"][data-theme="dark"]` 覆盖 NES 皮肤颜色、圆角与阴影，`[data-skin="island"]` / `[data-skin="island"][data-theme="dark"]` 覆盖海岛皮肤颜色、圆角与阴影。`admin.css` 直接用这些变量，不重复声明颜色。
+`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖深色，`[data-skin="nes"]` / `[data-skin="nes"][data-theme="dark"]` 覆盖 NES 皮肤颜色、圆角与阴影，`[data-skin="island"]` / `[data-skin="island"][data-theme="dark"]` 覆盖海岛皮肤，`[data-skin="bubbletea"]` / `[data-skin="bubbletea"][data-theme="dark"]` 覆盖终端皮肤（颜色、圆角、阴影、`--font-term` 与 36 个 `--bt-*`，见 §17.1 与 `docs/DESIGN.md` §2.3）。`admin.css` 直接用这些变量，不重复声明颜色。
+
+下面这段是**核心 token 的节选**，不是逐字副本：`--font-pixel` / `--font-math` / `--on-accent` / `--on-overlay` / `--print-*`（一族 12 个）与四套皮肤的覆盖块都省略了，完整清单以 `app/static/style.css` 第 1 节为准。
 
 ```css
 :root{
@@ -300,7 +309,8 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --bg:#fbf9f5; --bg-deep:#f4f0e7; --surface:#ffffff; --surface-2:#f7f3ec;
-  --ink:#1a1815; --ink-2:#47423a; --muted:#7d766a;
+  --ink:#1a1815; --ink-2:#47423a; --muted:#6f685c;
+  --code-muted:#6f685c;   /* 代码块工具条文字与代码行号，压在 --code-bg 上 */
   --line:#e9e2d6; --line-2:#d8cfbf;
   --accent:#b34527; --accent-strong:#8d3319; --accent-soft:#f6eae2;
   --pine:#3f6353; --code-bg:#f5f1e8; --grain:rgba(26,24,21,.028);
@@ -309,7 +319,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
   --shadow-1:0 1px 2px rgba(26,24,21,.05);
   --shadow-2:0 2px 4px rgba(26,24,21,.04), 0 14px 32px -18px rgba(26,24,21,.28);
 
-  --shell:1120px; --reading:700px; --header-h:68px;
+  --shell:1120px; --reading:680px; --header-h:68px;
   --ease:cubic-bezier(.22,.68,.32,1);
   --fs-xs:.75rem; --fs-sm:.8125rem; --fs-base:1rem; --fs-lg:1.0625rem;
 }
@@ -324,9 +334,9 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 }
 ```
 
-主题约定：`<html data-skin="ink|nes|island" data-default-skin="ink|nes|island" data-theme="light|dark">`；皮肤与明暗是两个独立维度，三套皮肤 × 浅色/深色共 6 种组合。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`，可选 `ink` / `nes` / `island`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme` 与 `theme-color`；页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单（三种皮肤 × 三种配色）。
+主题约定：`<html data-skin="ink|nes|island|bubbletea" data-default-skin="ink|nes|island|bubbletea" data-theme="light|dark" data-line-numbers="on|off" data-default-line-numbers="0|1">`；皮肤与明暗是两个独立维度，四套皮肤 × 浅色/深色共 8 种组合。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`，可选 `ink` / `nes` / `island` / `bubbletea`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme`、`theme-color` 与 `data-line-numbers`；页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单（四种皮肤 × 三种配色 + 代码行号开关，见 §17.2）。
 
-前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 700px，断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
+前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 `var(--reading)`（680px），断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
 
 后台沿用同一套 token，只做界面重设计；功能与路由见 §6。
 
@@ -349,7 +359,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `posts.html`：状态筛选 tabs（全部/已发布/草稿，带计数）、表格（标题/状态/浏览/更新时间/操作）、分页、新建按钮。
 - `editor.html`：标题、slug（placeholder 提示留空自动生成）、标签（逗号分隔）、摘要（可空自动生成）、Markdown textarea（`#content-md`）、状态 select、保存按钮；右侧实时预览 `#preview`（JS debounce 300ms POST `/admin/preview`，`FormData: content_md`，渲染返回 HTML）；字数统计；`Ctrl/Cmd+S` 保存；删除按钮（`confirm` 二次确认）；`post.status == "published"` 时提供"查看"链接 `/post/{slug}`；`error` 展示。
 - `comments.html`：tabs（待审/已通过/全部 + 计数）、评论卡片（作者、邮箱、时间、文章链接、内容、通过/删除按钮）、分页、空状态。
-- `settings.html`：两组表单（站点设置 / 关于页 Markdown）+ 主题设置（默认皮肤 `default_skin`）+ 修改密码表单；展示当前值到 `site.*`；保存成功 flash（全局 `flash` 已渲染在 base）。
+- `settings.html`：2.13.0 起改成「一级分组 + 二级分区」的层级导航（左侧 `.settings-nav`，右侧只渲染当前分区），分区清单与字段白名单在 `routes_admin.py` 的 `SETTINGS_SECTION_GROUPS` 里，模板与 `save_settings` 共用同一份数据；每个分区一个独立 URL（`?section=basic` 等，见 §17.4），保存后重定向回同一分区。修改密码是独立分区（`standalone`，走 `/admin/password`）。展示当前值到 `site.*`；保存成功 flash（全局 `flash` 已渲染在 base）。
 - `admin.js`：皮肤与明暗切换、预览请求（失败时显示错误提示而非崩溃）、Ctrl/Cmd+S、字数统计、删除确认（`data-confirm` 通用）、移动端导航折叠。
 - 所有按钮/输入框 label、`aria`、`:focus-visible` 齐备。
 
@@ -393,7 +403,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - 全部 HTML 通过 Jinja2 语法解析；临时验证脚本放 `/tmp`，渲染每个模板时用 `StrictUndefined` + 样例上下文（可 stub 过滤器），确保 0 错误。常驻的巡检脚本放 `scripts/` 并在 §2 登记。
 - 无外部网络依赖：不得引用任何 CDN、在线字体、第三方 JS/CSS。
 - 响应式：390px、768px、1024px、1440px 四档检查（可用 CSS 逻辑自查，断点说明见 §7 与 `docs/DESIGN.md`）。
-- 主题：所有新增组件都要在**三套皮肤 × 浅色/深色共 6 种组合**下验证表现（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`）。`scripts/check_tokens.py` 的 `TOKEN_BLOCKS` 声明了哪几块，就要求哪几块存在且非空：缺一块直接报错失败，不会静默回落到 ink 的配色。
+- 主题：所有新增组件都要在**四套皮肤 × 浅色/深色共 8 种组合**下验证表现（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`、`[data-skin="bubbletea"]`、`[data-skin="bubbletea"][data-theme="dark"]`）。`scripts/check_tokens.py` 的 `TOKEN_BLOCKS` 声明了哪几块（两份样式表各 8 块，共 16 块），就要求哪几块存在且非空：缺一块直接报错失败，不会静默回落到 ink 的配色。
 - 代码整洁：CSS 用 2 空格缩进、按区块注释；JS 用 `const/let`、严格模式、无内联事件处理器（除主题防闪烁脚本）。
 - 完成后：`team_task_update` 标记自己的任务 `complete`，并用 `send_message` 向 `lead` 汇报（列出交付文件、自检结果、遗留问题/假设）。
 
@@ -664,7 +674,7 @@ def _split_tags(raw: str | None) -> list[str]
 ### 15.3 代码高亮
 
 - `pymdownx.highlight` 用 Pygments 服务端着色，输出 `<div class="language-python highlight">`；
-- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，三套皮肤 × 浅色/深色共 6 种组合各自一份覆盖，自动跟随；
+- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，四套皮肤 × 浅色/深色共 8 种组合各自一份覆盖，自动跟随；
 - 语言角标与「复制」按钮由 `app.js` 注入：如果 `<pre>` 的父元素是 `.highlight`，直接把工具条挂进去，不再套一层（避免内边距翻倍）。
 
 ### 15.4 新增路由与模块
@@ -773,4 +783,94 @@ curl -sI http://<站点>/og/<slug>.png                     # HEAD 也 200
 .venv/bin/python scripts/check_og.py    # 折行禁则 + 页脚域名 + 真图，60 项（缺 Pillow 时退出码 2 跳过）
 ```
 
-再加上 §12 的五套脚本：`check_markdown.py` 136 项、`check_tokens.py` 119 对（三套皮肤 × 明暗 6 种组合）、`check_time.py` 40 项、`verify_site.py` 95 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 35 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。
+再加上 §12 的五套脚本：`check_markdown.py` 136 项、`check_tokens.py` 155 对（四套皮肤 × 明暗 8 种组合、16 个 token 块）、`check_time.py` 40 项、`verify_site.py` 95 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 35 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。
+
+---
+
+## 17. 2.13.0 增量：终端皮肤、代码行号、精选策略、设置分区、窄屏目录
+
+本节记录 2.13.0 新增或改动的实现细节。视觉规范见 [docs/DESIGN.md](docs/DESIGN.md) §2.3（终端皮肤）、§6（设置分区、窄屏目录、代码行号）。
+
+### 17.1 终端皮肤（`bubbletea`）
+
+- 皮肤 id `bubbletea`，外观菜单显示「终端 · Bubble Tea」，后台「设置 → 外观 → 主题皮肤」显示「终端（Bubble Tea）」。
+- 四套皮肤 × 明暗 = **8 种组合**：`light` / `dark` / `nes-light` / `nes-dark` / `island-light` / `island-dark` / `bubbletea-light` / `bubbletea-dark`。`check_tokens.py` 的 `TOKEN_BLOCKS` 在 `style.css` 与 `highlight.css` 里各声明 8 块，共 **16 块**，缺一块即失败。
+- token 块：`[data-skin="bubbletea"]`（浅色终端 = Salt 底 + Pepper 字）与 `[data-skin="bubbletea"][data-theme="dark"]`（经典终端 = Pepper 底，**主面貌**）。深色与浅色都完整定义颜色，浅色不是「另一个设计」而是反相版本。
+- 配色来源是 **charmbracelet/tone**（Charm™ 官方配色系统，Apache-2.0）：中性色 12 级（Pepper `#201f26` → Salt `#f7f6fb`）、Charple ramp 五档、状态色（Julep / Turtle / Mustard / Cherry / Pickle / Pom）等，共 **36 个 `--bt-*`** token，供 `highlight.css` / `admin.css` / `style.css` 的「24d.」节引用。
+- **`--accent` 不是上游原值**：上游 `--bt-charple` `#6b50ff`（浅色）/ `--bt-hazy` `#8b75ff`（深色）压在 `--surface-2` 上只有 3.37 / 3.30:1，过不了 AA。`--accent` 分别压深/提亮成 `#5741cf` / `#b397ff`；`--bt-*` 保持上游原值不动，两者分工不同（`--accent` 是文字色，`--bt-*` 是装饰色与语法色）。
+- 字体：`--font-term` 是系统等宽栈，**不新增字体文件**。中文缺等宽字体时浏览器回落到系统 CJK 字体。
+
+### 17.2 代码行号开关
+
+| 项 | 约定 |
+|---|---|
+| 前台开关 | 页头「外观」菜单第三组「代码行号」（关闭 / 显示），按钮类名 `js-linenos-option`，值 `data-linenos-value="off"\|"on"` |
+| 本地偏好 | `localStorage["linenos"]`，只认 `"on"` / `"off"`，其余值当作「没选过」 |
+| 站点默认 | 后台设置 `default_line_numbers`（`"0"` / `"1"`，默认 `"0"` = 关闭），后台「设置 → 外观 → 代码」 |
+| `<html>` 属性 | `data-line-numbers="on\|off"`（当前生效值）+ `data-default-line-numbers="0\|1"`（站点默认）；`_theme_init.html` 在样式表之前落定 `data-line-numbers`，不闪 |
+| DOM | JS 把每个 `.prose .code-block pre code` 按行拆成 `<span class="code-line">`（`app.js` 的「5.5 代码块按行拆分」） |
+| CSS | `style.css` 第 18 节：`[data-line-numbers="on"]` 下 `.code-line` 才 `display: block`，行号由 `counter(code-line)` + `.code-line::before` 画，颜色 `--code-muted`，不在 DOM 文本里 |
+| 复制 | 拆行时行尾的 `\n` 会补回每个 `.code-line` 内部，`code.textContent` 与原文逐字节一致，复制按钮逻辑不变 |
+| 幂等 | 拆过的 `code` 打 `data-lines-ready="1"`；已经含 `.code-line` 的直接认领标记后跳过 |
+| 关行号 | 不拆 DOM，只把 `.code-line` 退回 `inline`，反复开关不会重复拆 |
+| 默认 | **关闭** |
+
+拆行必须递归遍历 DOM 而不是 `innerHTML.split("\n")`：Pygments 的多行字符串 / 多行注释会把 `\n` 包在 token `<span>` 里，直接切字符串会把标签切成两半。遍历时维护 `lines` / `current` / `tail` / `stack` 四样东西，换行时按祖先栈各 clone 一个空壳接到新行行首，语法着色不丢。
+
+### 17.3 首页精选策略
+
+| 设置键 | 取值 | 默认 | 说明 |
+|---|---|---|---|
+| `featured_mode` | `manual` / `views` / `off` | `manual` | 手动标记 / 按阅读量 / 关闭精选区；非法值回落 `manual` |
+| `featured_count` | `1` / `2` / `3` | `1` | 精选区最多几篇；非法值回落 `1` |
+
+- 数据库：`posts.featured INTEGER NOT NULL DEFAULT 0`。`db._migrate()` 给老库 `ALTER TABLE` 补列（历史文章默认 0 = 一篇都没标，升级后精选区空着，这是有意的），并在补列之后建索引 `idx_posts_featured ON posts (status, featured, published_at DESC)`。索引不能写进 `SCHEMA`：`executescript` 一次性跑完，老库在 ALTER 之前没有这一列，会把迁移整段跑失败。
+- 取数：`repo.list_featured(limit)`（`status='published' AND featured=1`，按 `julianday(COALESCE(published_at, created_at)) DESC, id DESC`）、`repo.list_top_viewed(limit)`（按 `views DESC` 再按时间、id 兜底，保证同一份数据顺序稳定——首页带 ETag，顺序抖动会让校验值无谓变化）、`repo.set_featured(post_id, value) -> bool`。
+- `_featured_posts()`：`off` 或取不到文章时返回 `[]`，模板不渲染精选区（不显示「暂无精选」占位）。
+- **精选不再从「最新文章」列表里移除**：旧逻辑 `featured = posts[0]` + `posts = posts[1:]` 等于「最新一篇自动当精选」，还把它从列表里摘走，于是列表第一条变成了它的上一篇。现在 `posts` 一条都不少（首页第 1 页因此是 `per_page` 条，不是 `per_page - 1`；分页总数仍来自 `count_published()`）。
+- 三个入口：设置页 `?section=featured`（模式 + 篇数）、文章列表每行的星标切换 `POST /admin/posts/{id}/feature`（字段 `csrf_token`、`back`；flash `featured_set` / `featured_cleared`）、编辑器里的「设为精选」复选框（随 `POST /admin/posts/save` 一起提交，字段 `featured`）。
+- 非 `manual` 策略下星标仍然可点（写了库），但文章列表顶部会用 `.admin-alert` 提示「当前策略不是手动精选，星标不改变首页」，避免作者以为点了没反应。
+- 版式：1 篇走原来的单卡大版式 `.feature`；2–3 篇用 `.feature-grid` 网格（`style.css` 末尾，`auto-fit + minmax(min(100%, 13rem), 1fr)`，打印退回单列并按卡片分页）。kicker 文案：`manual` 写「精选」，`views` 写「最热」。
+
+### 17.4 设置页分区
+
+`SETTINGS_SECTION_GROUPS`（`routes_admin.py`）是唯一的分区表，模板与 `save_settings` 共用同一份数据，不会漂移：
+
+| 分组 | 分区 key | 字段 | 端点 |
+|---|---|---|---|
+| 站点 | `basic`（默认） | `site_title, site_subtitle, site_description, footer_text, site_repo_url` | `/admin/settings` |
+| 站点 | `author` | `author_name, author_bio, author_avatar` | `/admin/settings` |
+| 站点 | `about` | `about_md` | `/admin/settings` |
+| 内容 | `list` | `posts_per_page, post_order` | `/admin/settings` |
+| 内容 | `featured` | `featured_mode, featured_count` | `/admin/settings` |
+| 内容 | `comments` | `allow_comments` | `/admin/settings` |
+| 外观 | `skin` | `default_skin` | `/admin/settings` |
+| 外观 | `code` | `default_line_numbers` | `/admin/settings` |
+| 账号 | `password` | （无，`standalone: True`） | `/admin/password` |
+
+- `_resolve_section(raw)`：`?section=` 缺失 / 拼错 / 手改一律回落到 `SETTINGS_DEFAULT_SECTION = "basic"`。
+- `save_settings` **只覆盖本分区字段**：`form["section"]`（缺省读 query）→ 白名单字段 → `repo.update_settings` 只 upsert 传进来的键。完全没有 `section` 时按老式整页表单处理（`_ALL_SETTINGS_FIELDS`），兼容旧书签与外部脚本。
+- 复选框字段走「没提交 = 关」：`_SETTINGS_CHECKBOX_FIELDS = {"allow_comments", "default_line_numbers"}`，`_read_checkbox()` 把 `1/on/true/yes` 记成 `"1"`，其余（含缺键）记成 `"0"`。文本字段则是「没出现就保持原值」——两者不能混用，否则评论开关永远关不掉。
+- 保存后 `303 /admin/settings?section=<当前分区>&ok=settings_saved`（改密走 `?section=password&ok=password_changed`）。
+- 顶部「保存设置」按钮只在 `settings_editable`（分区有字段且非 `standalone`）时渲染，否则点下去会提交一个不存在的表单。
+
+### 17.5 窄屏目录（FAB + 底部抽屉）
+
+- 断点与 `.article__layout` 的两列断点严格对齐：`≥1100px` 走原来的 sticky 侧栏（`.article__aside`），`<1100px` 才启用 FAB + 抽屉。两套逻辑互斥。
+- DOM 复用同一份（`#post-aside` / `#post-toc` / `#toc-list`），没有复制第二份；新增的只有 FAB `#toc-fab`、遮罩 `#toc-scrim`、抽屉头 `.toc__sheet-head`（小横杠 + 关闭按钮 `#toc-close`）。FAB 与遮罩放在 `.article__layout` 外面，避免多占一个 grid item。
+- 状态机只有「收起 / 打开」两个状态，所有入口（FAB、遮罩、Esc、关闭按钮、点目录项、视口变宽）都收敛到 `openToc()` / `closeToc()`，两者幂等。`openToc` 里还有一道 `matchMedia("(max-width: 1099.98px)")` 宽度闸：宽屏下 aside 是 sticky 侧栏，绝不能进模态状态（否则整页 inert + 锁滚动，页面直接卡死）。
+- a11y：`aria-expanded` / `aria-controls="post-aside"`；打开时给 aside 加 `role="dialog"` + `aria-modal="true"`（**只在有 JS 且真的打开时加**，无 JS 时它是内联普通区域）；焦点隔离用 `inert`（把 aside 祖先链上每一层的兄弟节点全部 `inert`），关闭后统一 `removeAttribute`；焦点进抽屉优先当前高亮项、其次第一项、最后关闭按钮；关闭后焦点还给触发元素；Esc 挂在 `document` 上（焦点可能落在抽屉内任意一项）。
+- 滚动锁：`html.toc-open, html.toc-open body { overflow: hidden }`。点目录项时**先关抽屉再滚动**，顺序反了会被 `overflow:hidden` 吃掉 `scrollIntoView`。
+- 视口从窄变宽时必须收尾（本方案最容易漏、后果最重的一条）：`closeToc()` + 摘 `is-open`，否则宽屏侧栏会带着 `role=dialog` / 背景 inert / `overflow:hidden`，整页点不动滚不动。
+- 无 JS 兜底：`_theme_init.html` 给 `<html>` 加 `has-js`（在样式表之前，避免先渲染成内联目录再被 JS 改成抽屉的闪烁）。没有 `has-js` 时目录变成正文流里的内联目录（`order: -1` 提到正文前、`max-height: 60vh` 可滚、关掉内层 `.toc__list` 的滚动以免两层滚动打架）。
+- 文章没有小节时 `app.js` 给 `<html>` 加 `toc-empty`，CSS 藏掉 FAB（不出现「点了只弹空盒子」的按钮）；同时目录项补 `aria-current="location"` 给读屏。
+- `prefers-reduced-motion: reduce` 下抽屉过渡降到 1ms（不是 0——0 会让 `transitionend` 不触发）。
+
+### 17.6 验收命令
+
+```bash
+.venv/bin/python scripts/check_tokens.py --list    # 155 对对比度、16 个 token 块、8 种组合
+.venv/bin/python scripts/verify_site.py --base <站点>   # 全站 95 项（皮肤白名单含 bubbletea）
+BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 35 项
+python3 scripts/check_version.py                   # CHANGELOG 顶部 ↔ docker-compose.release.yml 默认标签
+```

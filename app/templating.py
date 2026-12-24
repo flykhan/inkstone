@@ -143,12 +143,23 @@ def base_context(request: Request) -> dict:
     session_user = getattr(request.state, "user", None)
     site = repo.get_settings()
     default_skin = site.get("default_skin", "ink")
-    if default_skin not in ("ink", "nes", "island"):
+    if default_skin not in ("ink", "nes", "island", "bubbletea"):
         default_skin = "ink"
+    # 代码行号默认值：只认 "0" / "1"，其余（手改数据库、老库缺键）一律回落到关闭。
+    # 前台 _theme_init.html 与 app.js 都按「1 才是显示」解释这个值。
+    default_line_numbers = site.get("default_line_numbers", "0")
+    if default_line_numbers not in ("0", "1"):
+        default_line_numbers = "0"
+    # 精选策略：前台模板据此决定精选区的 kicker 文案（手动写「精选」、按阅读量写「最热」），
+    # 后台文章列表据此提示「当前策略不是手动，星标不生效」。
+    # 只认白名单值：手改数据库写错时回落到 manual，模板里不会出现第三种文案。
+    featured_mode = repo.featured_mode()
     return {
         "request": request,
         "site": site,
         "default_skin": default_skin,
+        "default_line_numbers": default_line_numbers,
+        "featured_mode": featured_mode,
         "user": session_user,
         "csrf": getattr(request.state, "csrf", "") or "",
         "flash": build_flash(

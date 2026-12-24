@@ -38,19 +38,19 @@
 - **完整 Markdown 扩展**：表格（列对齐）、围栏代码（Pygments 服务端着色）、脚注、定义列表、缩写、属性列表、`[TOC]` 与标题锚点、提示块、任务列表、折叠块、删除线 / 高亮 / 上下标；逐条对照见 [docs/MARKDOWN.md](docs/MARKDOWN.md)
 - **数学公式**：行内 `$…$` / `\(…\)`、块级 `$$…$$` / `\[…\]`，服务端渲染成 MathML——页面不带公式 JS、断网可用、屏幕阅读器能读，RSS 的 `content:encoded` 里也是结构化数学而不是 TeX 原文
 - **草稿 / 发布**：草稿仅后台可见，发布后进入首页、归档、标签、RSS 与 sitemap；发布时间留空即用保存时刻，填成未来时间会被拉回保存时刻（容差 120 秒）并提示作者
-- **首页**：站点报头 + 精选大卡片（自动取正文首图作封面）+ 最新文章列表 + 侧栏（作者统计、热门标签、最近更新）
+- **首页**：站点报头 + 精选区（策略可配：手动标记 / 按阅读量 / 关闭，1–3 篇，自动取正文首图作封面，2 篇以上排成网格）+ 最新文章列表（**精选文章不会被从这里摘走**）+ 侧栏（作者统计、热门标签、最近更新）
 - **标签与归档**：标签索引按文章数排序并画出权重条、按年/月归档、按标签翻页
 - **站内搜索**：多关键词（空白分隔、最多 6 个）按 AND 匹配，命中权重按标题 > 摘要 > 标签 > 正文排序，结果带正文上下文摘要；搜索页输入即出结果并高亮关键词，`/` 或 `⌘K` 打开命令面板；无 JS 时退回普通表单提交
 - **Markdown 导入**：后台上传多个 `.md`（支持 YAML frontmatter），可批量导入、保留原始日期（含 UTC 偏移）与草稿状态；日期落在未来时按导入时刻保存
 - **RSS 与 sitemap**：`/feed.xml` 输出全文（`content:encoded`）、文章分类与 `atom:self` 自引用；`/sitemap.xml` 收录首页、归档、标签索引、每个标签页与文章；另生成 `/robots.txt`
-- **文章阅读体验**：桌面侧栏目录（≥1100px，滚动高亮当前小节）、阅读进度条、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
+- **文章阅读体验**：桌面侧栏目录（≥1100px，滚动高亮当前小节）、**窄屏目录**（<1100px 是右下角 FAB「目录」+ 底部抽屉，无 JS 时退成正文流里的内联目录）、**代码行号开关**（页头「外观」菜单里开关，默认关闭；行号由 CSS 画，不在 DOM 文本里，复制不含行号）、阅读进度条、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
 - **关于页**：作者卡（头像首字、简介、文章/标签统计）+ 独立 Markdown 正文
 - **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；**每篇文章自动生成 1200×630 分享卡**（`/og/<slug>.png`，按 slug + 修改时间缓存，改文章就换新图），文章页 `og:image` 指向它，抓取器不支持时退回正文首图 / `/static/og-default.png`；卡片依赖 Pillow，可关、缺失即降级
 - **评论系统**：匿名评论，**默认需要后台审核**后才公开；内置蜜罐字段防垃圾评论
-- **后台管理**：登录、仪表盘、文章管理、评论审核、Markdown 导入、站点设置、修改密码；功能与路由未变，界面已同步重设计
-- **站点设置**：标题、副标题、描述、作者信息、页脚、关于页、每页文章数、评论开关、默认主题
-- **三套皮肤**：纸墨（`ink`，默认）、NES 像素（`nes`）与海岛（`island`，菜单里写作「海岛 · 治愈系」）三套并存，各支持浅色 / 深色，共 6 种组合。海岛那套照 [animal-island-ui](https://github.com/guokaigdg/animal-island-ui) 的动森风重做：暖奶油羊皮纸底 + 大地棕文字 + 薄荷青点缀，大圆角 pill、带 3D 按压感的游戏按键主按钮、波点墙纸与燕尾飘带标题；它的深色是本项目自行扩展的（上游只有浅色）。访客在页头「外观」菜单本地切换，后台「设置 → 主题」定站点默认值，`localStorage` 持久化，首屏内联脚本防闪烁
-- **像素与圆体字体**：NES 皮肤的 Press Start 2P（4.4 KB）与 island 皮肤的 Nunito（三个字重共约 40 KB）都只自带拉丁子集，均 SIL OFL，只在对应 `data-skin` 下通过 `--font-pixel` / `--font-rounded` 引用，ink / nes 皮肤不会下载；默认纸墨主题零额外字体请求。中文没有圆体可裁（中文字体裁到常用字集单字重就 1.1 MB 上下，比拉丁子集大两个数量级），回落到系统字体栈，圆体风味主要靠拉丁字母、数字和圆角/3D 按钮体现
+- **后台管理**：登录、仪表盘、文章管理（含精选星标）、评论审核、Markdown 导入、层级导航的站点设置、修改密码；界面已同步重设计
+- **站点设置（层级导航）**：一级分组（站点 / 内容 / 外观 / 账号）+ 二级分区，每个分区一个独立 URL（`?section=basic` / `author` / `about` / `list` / `featured` / `comments` / `skin` / `code` / `password`），保存后回到同一分区、且**只覆盖本分区的字段**——不会像旧版那样「只改主题皮肤就把关于页正文清空」。字段包括标题、副标题、描述、作者信息、头像、页脚、关于页、项目地址、每页文章数、排序方式、精选策略、评论开关、默认主题、代码行号默认值
+- **四套皮肤**：纸墨（`ink`，默认）、NES 像素（`nes`）、海岛（`island`，菜单里写作「海岛 · 治愈系」）与终端（`bubbletea`，菜单里写作「终端 · Bubble Tea」）四套并存，各支持浅色 / 深色，共 8 种组合。海岛那套照 [animal-island-ui](https://github.com/guokaigdg/animal-island-ui) 的动森风重做：暖奶油羊皮纸底 + 大地棕文字 + 薄荷青点缀，大圆角 pill、带 3D 按压感的游戏按键主按钮、波点墙纸与燕尾飘带标题；它的深色是本项目自行扩展的（上游只有浅色）。终端那套照 [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) 的 TUI 全家桶（bubbles / lipgloss / tone）重做：等宽字体贯穿全站、方中带圆（6px）的面板 + 1.5px 硬边框、不用柔和阴影、底部固定 key-hint 帮助条、`>` 游标表示当前项、`## ` / `### ` 标题前缀、`█` / `░` 块状阅读进度条、` • ` 元信息分隔，配色取自 Charm™ 官方配色系统 tone；**深色（经典终端 `#201f26`）才是它的主面貌**，浅色是「浅色终端」。访客在页头「外观」菜单本地切换，后台「设置 → 外观 → 主题皮肤」定站点默认值，`localStorage` 持久化，首屏内联脚本防闪烁
+- **像素、圆体与终端字体**：NES 皮肤的 Press Start 2P（4.4 KB）与 island 皮肤的 Nunito（三个字重共约 40 KB）都只自带拉丁子集，均 SIL OFL，只在对应 `data-skin` 下通过 `--font-pixel` / `--font-rounded` 引用，其它皮肤不会下载；终端皮肤用系统等宽栈 `--font-term`，**不新增字体文件**。默认纸墨主题零额外字体请求。中文没有圆体或等宽可裁（中文字体裁到常用字集单字重就 1.1 MB 上下，比拉丁子集大两个数量级），回落到系统字体栈：圆体风味主要靠拉丁字母、数字和圆角/3D 按钮体现，终端风味则靠字符本身——中文缺等宽字体时浏览器回落到系统 CJK 字体，那本来就是终端渲染中文的样子
 - **响应式**：360px 起自适应，断点 700 / 960 / 1100px
 - **性能**：GZip 压缩（≥800 字节的响应）、带 `?v=` 的静态资源 `immutable` 长缓存、设置表进程内缓存（30 秒 TTL，写入即失效）、访问日志带耗时
 - **可访问性**：跳转正文链接、`:focus-visible` 焦点环、`aria-current`、`prefers-reduced-motion`、评论表单蜜罐
@@ -197,7 +197,9 @@ sha256:60a02e72939f23a3a73b20004c6ecf522565c7a02a69a72bc0de87740e29014e
 
 | Tag | 说明 |
 |---|---|
-| `2.12.0` | 固定版本（当前最新：海岛皮肤 + 圆体字体 + 6 种组合配色校验） |
+| `2.13.0` | 固定版本（当前最新：终端皮肤 + 代码行号 + 精选可配置 + 设置分层级 + 8 种组合配色校验） |
+| `2.12.1` | 海岛皮肤的代码块字色修正（`.prose pre code` 不再跟着正文墨色走） |
+| `2.12.0` | 固定版本（海岛皮肤 + 圆体字体 + 6 种组合配色校验） |
 | `2.11.2` | 发布时间晚于当前时刻时拉回保存时刻 |
 | `2.11.1` | 像素字体 MIME 修正 |
 | `2.11.0` | 双主题皮肤 + 后台默认主题 |
@@ -215,7 +217,7 @@ sha256:60a02e72939f23a3a73b20004c6ecf522565c7a02a69a72bc0de87740e29014e
 | `latest` | 最新构建 |
 
 ```bash
-docker pull flykhan/inkstone:2.12.0
+docker pull flykhan/inkstone:2.13.0
 
 # 使用仓库内 release compose（不构建，直接拉镜像）
 docker compose -f docker-compose.release.yml up -d
@@ -237,7 +239,7 @@ INKSTONE_VERSION=2.6.0 docker compose -f docker-compose.release.yml up -d
 | 路径 | 命令 |
 |---|---|
 | 从源码构建 | `cp .env.example .env` → 改 `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
-| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:2.0.0` |
+| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:2.13.0` |
 | 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/inkstone.service](deploy/inkstone.service) |
 
 不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
@@ -309,7 +311,7 @@ DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
 
 前台样式集中在 `app/static/style.css`，设计规范写在 [docs/DESIGN.md](docs/DESIGN.md)。改界面前先看那份文档，里面有：
 
-- 纸／墨／朱、NES 像素与海岛三套皮肤的颜色 token 取值、实测对比度（三套皮肤 × 浅色/深色共 6 种组合）
+- 纸／墨／朱、NES 像素、海岛与终端四套皮肤的颜色 token 取值、实测对比度（四套皮肤 × 浅色/深色共 8 种组合）
 - 字体栈、字号层级、间距、圆角、阴影、动效时长
 - 三个 `min-width` 断点（700 / 960 / 1100px）加一个 `max-width: 699px` 移动端覆盖下各组件的变化
 - 组件清单（类名、关键元素、修饰与状态类）与对应的模板文件
@@ -318,9 +320,9 @@ DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
 
 约定三条：
 
-1. 颜色、字体、圆角、断点只从 token 块取值，新增颜色时三套皮肤 × 浅色/深色共六个块一起补（`check_tokens.py` 缺任一块会直接报错）。
-2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN；像素字体与圆体都随仓库自托管（各只带拉丁子集），只在对应皮肤下加载。
-3. 后台 `/admin` 先加载 `style.css` 再加载 `admin.css`，沿用同一套 token；后台的功能和路由没有变化，只是界面跟着重做。
+1. 颜色、字体、圆角、断点只从 token 块取值，新增颜色时四套皮肤 × 浅色/深色共八个块一起补（`check_tokens.py` 缺任一块会直接报错）。
+2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN；像素字体与圆体都随仓库自托管（各只带拉丁子集），只在对应皮肤下加载，终端皮肤走系统等宽栈、不加载字体。
+3. 后台 `/admin` 先加载 `style.css` 再加载 `admin.css`，沿用同一套 token；界面跟着重做，设置页从 2.13.0 起按 `?section=` 分区，路由与字段契约见 [SPEC.md](SPEC.md) §6 与 §17。
 
 ---
 
@@ -411,7 +413,7 @@ myblog/
 │   ├── dev.sh               # make dev 的入口：venv + .env + 演示数据 + 热重载
 │   ├── smoke_test.sh        # 端到端冒烟测试（bash + curl，会写入数据）
 │   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
-│   ├── check_markdown.py    # Markdown/数学渲染断言（81 项）
+│   ├── check_markdown.py    # Markdown/数学渲染断言（136 项）
 │   ├── check_tokens.py      # 配色对比度与硬编码颜色检查（离线，不起服务）
 │   ├── check_og.py          # 分享卡折行禁则/页脚域名/真图断言（需要 Pillow）
 │   ├── build_og_font.py     # 裁剪分享卡字体子集（构建期用，需要 fontTools）
@@ -650,9 +652,9 @@ make verify BASE_URL=http://127.0.0.1:8099
 .venv/bin/python scripts/check_tokens.py --list   # 顺带打印每对配色的比值
 ```
 
-纸墨 / NES 像素 / 海岛三套皮肤 × 浅色 / 深色共 **6 种组合**各算一遍，合计 119 对对比度（含打印配色 11 对）：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1；装饰分隔线只打印比值，不计入失败。`TOKEN_BLOCKS` 里声明的 12 个 token 块必须都存在且非空——缺一套皮肤的块会直接报错，而不是静默回落到 ink 的配色（那样对比度断言照样全绿，等于「声明了但一点没生效」也没人发现）。token 块之外出现十六进制颜色、字体栈没走 `--font-*` token，同样报行号并失败——颜色与字体只能有一个出处。CI 的 test job 会跑它。
+纸墨 / NES 像素 / 海岛 / 终端四套皮肤 × 浅色 / 深色共 **8 种组合**各算一遍，合计 155 对对比度（含打印配色 11 对）：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1，其中 `--accent` / `--pine` 这类文字色要在 `--bg` / `--surface` / `--surface-2` / `--bg-deep` 四种纸底上都达标；装饰分隔线只打印比值，不计入失败。`TOKEN_BLOCKS` 里声明的 16 个 token 块（`style.css` 8 个 + `highlight.css` 8 个）必须都存在且非空——缺一套皮肤的块会直接报错，而不是静默回落到 ink 的配色（那样对比度断言照样全绿，等于「声明了但一点没生效」也没人发现）。token 块之外出现十六进制颜色、字体栈没走 `--font-*` token，同样报行号并失败——颜色与字体只能有一个出处。CI 的 test job 会跑它。
 
-检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取、主题皮肤标记与外观菜单——三套皮肤 × 三种配色都要在）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`、像素字体文件）。有失败项时退出码为 `1`。
+检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取、主题皮肤标记与外观菜单——四套皮肤 × 三种配色都要在）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`、像素字体文件）。有失败项时退出码为 `1`。
 
 ---
 

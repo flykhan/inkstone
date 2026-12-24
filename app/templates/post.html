@@ -111,13 +111,32 @@
           {% endif %}
         </div>
 
+        {#- 窄屏时这个 aside 会被 CSS 变成「底部抽屉」，抽屉头（小横杠 + 关闭）
+            就是在那条分支里显示出来的。桌面端和无 JS 时它由 CSS 藏掉，所以这里
+            不需要写 hidden 属性（hidden 会被 CSS 的 display 覆盖，两套开关打架）。 -#}
         <aside class="article__aside" id="post-aside" aria-label="文章目录">
           <nav class="toc" id="post-toc" aria-label="目录">
+            <div class="toc__sheet-head">
+              <span class="toc__grip" aria-hidden="true"></span>
+              <button class="toc__close" id="toc-close" type="button" aria-label="关闭目录">✕</button>
+            </div>
             <p class="toc__title">目录</p>
             <ol class="toc__list" id="toc-list"></ol>
           </nav>
         </aside>
       </div>
+
+      {#- 触发器 + 遮罩放在 .article__layout 外面：两者都是 position:fixed，
+          放进 grid 里会多占一个 grid item（就算 fixed 定位不参与布局，也难免
+          让 .article__body 的 :nth-child / gap 计算变脆）。 -#}
+      <button class="toc-fab" id="toc-fab" type="button"
+              aria-expanded="false" aria-controls="post-aside">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z"/>
+        </svg>
+        <span class="toc-fab__label">目录</span>
+      </button>
+      <div class="toc-scrim" id="toc-scrim" aria-hidden="true"></div>
     </article>
 
     {% if related_posts %}

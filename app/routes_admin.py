@@ -301,6 +301,11 @@ async def save_post(request: Request):
     status = str(form.get("status") or "draft")
     if status not in ("draft", "published"):
         status = "draft"
+    # 编辑器里的「设为精选」复选框。没勾选时浏览器根本不提交这个键，
+    # 所以「没出现」一律按「关」处理（和设置页的复选框同一套规矩）。
+    # views / off 策略下这一项不影响首页，但仍然照常写库：策略随时可能切回
+    # manual，那时作者标的精选应该还在，不该因为「当前用不上」就偷偷清掉。
+    featured_flag = str(form.get("featured") or "") in ("1", "on", "true", "yes")
     published_at_input = _field(form, "published_at", 40)
     published_at = local_input_to_utc_iso(published_at_input) if published_at_input else None
     # 后台的「发布时间」按站点时区填写，所以写库时把该时刻的站点偏移一并记下，
@@ -322,6 +327,9 @@ async def save_post(request: Request):
             "content_md": "",
             "status": "draft",
             "tz_offset": "",
+            # 新建文章还没进库时也要有这个键：模板开着 StrictUndefined，
+            # 少一个键就是 500，而不是「复选框显示成未勾选」。
+            "featured": 0,
         }
         post.update(
             {
@@ -331,6 +339,7 @@ async def save_post(request: Request):
                 "tags": tags,
                 "content_md": content_md,
                 "status": status,
+                "featured": 1 if featured_flag else 0,
             }
         )
         return render_admin(
@@ -356,6 +365,8 @@ async def save_post(request: Request):
     )
     if saved_id is None:
         raise HTTPException(status_code=404)
+    # 精选标记和文章一起保存：编辑器里勾了就标上，取消勾选就摘掉。
+    repo.set_featured(saved_id, featured_flag)
     flash_code = "saved_future" if future_date else "saved"
     return RedirectResponse(
         f"/admin/posts/{saved_id}/edit?ok={flash_code}", status_code=303
@@ -388,6 +399,33 @@ async def toggle_post(request: Request, post_id: int):
         raise HTTPException(status_code=404)
     code = "published" if new_status == "published" else "unpublished"
     return RedirectResponse(f"/admin/posts?ok={code}", status_code=303)
+
+
+@router.post("/admin/posts/{post_id:int}/feature")
+async def toggle_post_feature(request: Request, post_id: int):
+    """文章列表里的星标：切换精选标记，然后回到列表原来的筛选与页码。"""
+    if not _current_user(request):
+        return _login_redirect()
+    form = await request.form()
+    if not _csrf_ok(request, form):
+        return PlainTextResponse("CSRF 校验失败", status_code=400)
+    _ensure_valid_id(post_id)
+    post = repo.get_post_by_id(post_id)
+    if post is None:
+        raise HTTPException(status_code=404)
+    new_value = not bool(post.get("featured"))
+    if not repo.set_featured(post_id, new_value):
+        raise HTTPException(status_code=404)
+
+    # 回到列表原来的筛选与页码：翻到第 3 页点一下星标就被扔回第 1 页，
+    # 看起来像「文章自己跑了」。back 是表单里带回来的，用户能改，
+    # 所以只认 /admin/posts 开头的相对地址 —— 放开就成了开放重定向。
+    back = str(form.get("back") or "").strip()
+    if not re.fullmatch(r"/admin/posts(?:\?[A-Za-z0-9=&%._-]*)?", back):
+        back = "/admin/posts"
+    code = "featured_set" if new_value else "featured_cleared"
+    separator = "&" if "?" in back else "?"
+    return RedirectResponse(f"{back}{separator}ok={code}", status_code=303)
 
 
 # ---------------------------------------------------------------- 评论
@@ -450,17 +488,259 @@ async def delete_comment(request: Request, comment_id: int):
 # ---------------------------------------------------------------- 设置 / 密码
 
 
+# 设置页的分区表：一级分组 → 二级分区，顺序就是左侧导航的顺序。
+#
+# 为什么把「分区 → 字段」的映射放在 Python 而不是模板里：
+#   1) save_settings 是唯一能写库的地方，白名单必须跟它待在一起 ——
+#      模板里少写一个 input 也越不了权，改不到本分区之外的字段。
+#   2) 导航和表单读同一份数据，不会出现「导航有这一项、点进去是空的」。
+#   3) 每个分区一个独立 URL（?section=xxx），能收藏、能分享、刷新不丢，
+#      而且不依赖一行 JS —— 这个项目是服务端渲染，能不用 JS 就不用。
+# 新增一个分区：往 groups 里加一项，再往 _SETTINGS_FIELD_READERS 补取值函数。
+SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
+    {
+        "key": "site",
+        "label": "站点",
+        "sections": (
+            {
+                "key": "basic",
+                "label": "基本信息",
+                "title": "基本信息",
+                "sub": "标题、副标题、描述、页脚与项目地址",
+                "fields": (
+                    "site_title",
+                    "site_subtitle",
+                    "site_description",
+                    "footer_text",
+                    "site_repo_url",
+                ),
+            },
+            {
+                "key": "author",
+                "label": "作者",
+                "title": "作者信息",
+                "sub": "署名、简介与头像，展示在文章页与关于页",
+                "fields": ("author_name", "author_bio", "author_avatar"),
+            },
+            {
+                "key": "about",
+                "label": "关于页",
+                "title": "关于页",
+                "sub": "Markdown · 展示在 /about",
+                "fields": ("about_md",),
+            },
+        ),
+    },
+    {
+        "key": "content",
+        "label": "内容",
+        "sections": (
+            {
+                "key": "list",
+                "label": "列表与排序",
+                "title": "列表与排序",
+                "sub": "首页、标签页与文章流怎么排",
+                "fields": ("posts_per_page", "post_order"),
+            },
+            {
+                # 精选区策略。两种自动程度不同的做法放在同一节，让作者自己选：
+                # manual 是作者手工挑（文章列表的星标 / 编辑器的复选框），
+                # views 是按阅读量自动取，off 干脆不显示这一块。
+                "key": "featured",
+                "label": "精选文章",
+                "title": "精选文章",
+                "sub": "首页顶部那一块放什么：手动挑、按阅读量，或者不显示",
+                "fields": ("featured_mode", "featured_count"),
+            },
+            {
+                "key": "comments",
+                "label": "评论",
+                "title": "评论",
+                "sub": "访客能不能在文章页留言",
+                "fields": ("allow_comments",),
+            },
+        ),
+    },
+    {
+        "key": "appearance",
+        "label": "外观",
+        "sections": (
+            {
+                "key": "skin",
+                "label": "主题皮肤",
+                "title": "主题皮肤",
+                "sub": "新访客未保存本地偏好时显示的默认主题",
+                "fields": ("default_skin",),
+            },
+            {
+                # 代码块相关的默认开关。字段接线两步：① 把字段名加进这个 fields；
+                # ② 在 _SETTINGS_FIELD_READERS 里加一行取值函数。缺第二步只会
+                # 「不保存」，不会写错值。
+                "key": "code",
+                "label": "代码",
+                "title": "代码块",
+                "sub": "代码块在新访客那边的默认表现",
+                "fields": ("default_line_numbers",),
+            },
+        ),
+    },
+    {
+        "key": "account",
+        "label": "账号",
+        "sections": (
+            {
+                # 独立端点：密码不混在设置表单里 —— 改完要轮换 session，
+                # 所以这一节走 /admin/password，不进 /admin/settings 的保存逻辑。
+                "key": "password",
+                "label": "修改密码",
+                "title": "修改密码",
+                "sub": "修改后需要重新登录",
+                "fields": (),
+                "standalone": True,
+            },
+        ),
+    },
+)
+
+# 没写 ?section= 时落在这一节。选「基本信息」是因为它最常改，
+# 而且站点标题是必填项，落在这一节能第一时间看到「站点叫什么」。
+SETTINGS_DEFAULT_SECTION = "basic"
+
+# 扁平索引：分区 key → 分区字典。模块导入时算一次，之后只读。
+_SETTINGS_SECTIONS: dict[str, dict] = {
+    section["key"]: section
+    for group in SETTINGS_SECTION_GROUPS
+    for section in group["sections"]
+}
+
+# 所有分区认得的字段并集。只在「老式全量表单」回落时用到，见 save_settings。
+_ALL_SETTINGS_FIELDS: tuple[str, ...] = tuple(
+    dict.fromkeys(
+        key for section in _SETTINGS_SECTIONS.values() for key in section["fields"]
+    )
+)
+
+
+def _resolve_section(raw: object) -> str:
+    """把 ?section= 收敛到白名单内：缺失 / 拼错 / 手改一律回落到默认分区。"""
+    key = str(raw or "").strip()
+    return key if key in _SETTINGS_SECTIONS else SETTINGS_DEFAULT_SECTION
+
+
+def _settings_context(section_key: str, error: str | None = None) -> dict:
+    """设置页两个渲染入口（GET 与「改密失败」重绘）共用的上下文。
+    模板开着 StrictUndefined，少一个键就是 500，所以必须收在一处。"""
+    meta = _SETTINGS_SECTIONS[section_key]
+    # 独立端点的分区（改密）没有 settings-form，顶栏那颗「保存设置」不能出现，
+    # 否则点下去提交一个不存在的表单，看起来像「保存没反应」。
+    return {
+        "settings_groups": SETTINGS_SECTION_GROUPS,
+        "current_section": section_key,
+        "current_section_meta": meta,
+        "settings_editable": bool(meta["fields"]) and not meta.get("standalone"),
+        "error": error,
+        "page_title": "设置",
+    }
+
+
 @router.get("/admin/settings", response_class=HTMLResponse)
 def settings_page(request: Request):
     if not _current_user(request):
         return _login_redirect()
+    # 每个分区一个独立 URL：刷新、收藏、分享都停在当前这一节。
+    section = _resolve_section(request.query_params.get("section"))
     return render_admin(
         request,
         "admin/settings.html",
         active_nav="settings",
-        error=None,
-        page_title="设置",
+        **_settings_context(section),
     )
+
+
+# 主题白名单：与 templating.base_context 里那份保持一致（前台也只认这四个值）。
+_SKIN_CHOICES = ("ink", "nes", "island", "bubbletea")
+
+# 复选框专属：没勾选时浏览器根本不提交这个键，所以「没出现」必须按「关」处理，
+# 不能像文本字段那样「没出现就保持原值」—— 否则评论开关永远关不掉。
+_SETTINGS_CHECKBOX_FIELDS = frozenset({"allow_comments", "default_line_numbers"})
+
+
+def _read_checkbox(form, key: str) -> str:
+    return "1" if str(form.get(key) or "") in ("1", "on", "true", "yes") else "0"
+
+
+def _read_posts_per_page(form, key: str) -> str:
+    try:
+        value = int(str(form.get(key) or "8"))
+    except ValueError:
+        value = 8
+    return str(max(1, min(50, value)))
+
+
+def _read_post_order(form, key: str) -> str:
+    value = str(form.get(key) or "published")
+    return value if value in repo.POST_ORDERS else "published"
+
+
+def _read_featured_mode(form, key: str) -> str:
+    # 只认 manual / views / off：手改表单 posted 值也写不进非法策略，
+    # 否则前台模板的 kicker 文案会落到第三种分支上。
+    value = str(form.get(key) or repo.DEFAULT_FEATURED_MODE)
+    return value if value in repo.FEATURED_MODES else repo.DEFAULT_FEATURED_MODE
+
+
+def _read_featured_count(form, key: str) -> str:
+    value = str(form.get(key) or repo.DEFAULT_FEATURED_COUNT)
+    return value if value in repo.FEATURED_COUNTS else repo.DEFAULT_FEATURED_COUNT
+
+
+def _read_default_skin(form, key: str) -> str:
+    value = str(form.get(key) or "ink")
+    return value if value in _SKIN_CHOICES else "ink"
+
+
+def _read_site_title(form, key: str) -> str:
+    # 站点标题是必填项，被绕过校验清空时回落到默认名，而不是往库里写一个空标题。
+    return _field(form, key, 80) or "砚边"
+
+
+def _read_author_name(form, key: str) -> str:
+    return _field(form, key, 80) or "砚边"
+
+
+def _read_text(limit: int):
+    """文本字段的取值函数工厂：读出来、去首尾空白、截断到 limit。"""
+
+    def read(form, key: str) -> str:
+        return _field(form, key, limit)
+
+    return read
+
+
+# 字段 → 取值函数。保存时只对本分区 fields 里的键逐个调用，
+# 每个函数只负责「把自己那个键读成合法字符串」，不关心别的字段。
+# 为什么不用一个通用的 form.get() 循环：不同字段的语义不一样 ——
+# 复选框没勾要写 "0"、排序方式要认白名单、每页篇数要夹在 1..50。
+_SETTINGS_FIELD_READERS = {
+    "site_title": _read_site_title,
+    "site_subtitle": _read_text(120),
+    "site_description": _read_text(300),
+    "footer_text": _read_text(200),
+    "site_repo_url": _read_text(200),
+    "author_name": _read_author_name,
+    "author_bio": _read_text(300),
+    "author_avatar": _read_text(300),
+    "about_md": _read_text(50000),
+    "posts_per_page": _read_posts_per_page,
+    "post_order": _read_post_order,
+    "featured_mode": _read_featured_mode,
+    "featured_count": _read_featured_count,
+    "default_skin": _read_default_skin,
+    "allow_comments": _read_checkbox,
+    # 复用复选框取值函数：没勾选时浏览器不提交这个键，这里统一归一成 "0" / "1"，
+    # 与前台 _theme_init.html / app.js 的解释（"1" 才是显示）保持一致。
+    "default_line_numbers": _read_checkbox,
+}
 
 
 @router.post("/admin/settings")
@@ -471,39 +751,44 @@ async def save_settings(request: Request):
     if not _csrf_ok(request, form):
         return PlainTextResponse("CSRF 校验失败", status_code=400)
 
-    try:
-        per_page = int(str(form.get("posts_per_page") or "8"))
-    except ValueError:
-        per_page = 8
-    per_page = max(1, min(50, per_page))
+    # 这一节保存哪个分区：表单里的隐藏字段优先（模板一定带），查询参数兜底
+    # （有人把 ?section=xxx 收藏了直接 POST 也认）。
+    raw_section = form.get("section") or request.query_params.get("section")
+    if raw_section is None or not str(raw_section).strip():
+        # 完全没有 section：按老做法整页保存，兼容旧书签和外部脚本直接 POST
+        # 全量表单。这条分支不会把没提交的字段刷成空 —— 下面那条
+        # 「没出现就保持原值」的规矩对两种分支同样生效。
+        section = ""
+        fields = _ALL_SETTINGS_FIELDS
+    else:
+        section = _resolve_section(raw_section)
+        fields = _SETTINGS_SECTIONS[section]["fields"]
 
-    values = {
-        "site_title": _field(form, "site_title", 80) or "砚边",
-        "site_subtitle": _field(form, "site_subtitle", 120),
-        "site_description": _field(form, "site_description", 300),
-        "author_name": _field(form, "author_name", 80) or "砚边",
-        "author_bio": _field(form, "author_bio", 300),
-        "author_avatar": _field(form, "author_avatar", 300),
-        "footer_text": _field(form, "footer_text", 200),
-        "site_repo_url": _field(form, "site_repo_url", 200),
-        "about_md": str(form.get("about_md") or "")[:50000],
-        "posts_per_page": str(per_page),
-        "post_order": (
-            str(form.get("post_order") or "published")
-            if str(form.get("post_order") or "published") in repo.POST_ORDERS
-            else "published"
-        ),
-        "default_skin": (
-            str(form.get("default_skin") or "ink")
-            if str(form.get("default_skin") or "ink") in ("ink", "nes", "island")
-            else "ink"
-        ),
-        "allow_comments": "1"
-        if str(form.get("allow_comments") or "") in ("1", "on", "true", "yes")
-        else "0",
-    }
-    repo.update_settings(values)
-    return RedirectResponse("/admin/settings?ok=settings_saved", status_code=303)
+    updates: dict[str, str] = {}
+    for key in fields:
+        # 文本 / 下拉 / 数字字段：表单里没出现就保持现值。
+        # 这是「只改主题皮肤不会清空站点标题」的关键一条：每个分区只渲染自己
+        # 那几个 input，没渲染的字段压根不会出现在表单里，无脑 form.get()
+        # 会把它们读成 None 再写成空串 / 默认值，而且是静默的（页面看起来一切正常）。
+        # 模板改漏了 input，顶多这一项没保存，绝不会把用户填好的数据刷掉。
+        if key not in form and key not in _SETTINGS_CHECKBOX_FIELDS:
+            continue
+        reader = _SETTINGS_FIELD_READERS.get(key)
+        if reader is None:
+            # 白名单里有、取值函数没有：接线漏了一半。宁可不写，也不写错值。
+            logger.warning("设置字段 %s 缺少取值函数，已跳过", key)
+            continue
+        updates[key] = reader(form, key)
+
+    # repo.update_settings 是「按 key upsert」，只传进来的键才会被写，
+    # 其余键在 settings 表里原样不动 —— 合并式保存成立的前提就在这里。
+    if updates:
+        repo.update_settings(updates)
+
+    # 回到来的那一节：保存后不会跳回第一页，连续调几项设置不用反复点导航。
+    back = {"section": section} if section else {}
+    back["ok"] = "settings_saved"
+    return RedirectResponse(f"/admin/settings?{urlencode(back)}", status_code=303)
 
 
 @router.post("/admin/password")
@@ -537,15 +822,17 @@ async def change_password(request: Request):
             request,
             "admin/settings.html",
             active_nav="settings",
-            error=error,
-            page_title="设置",
             status_code=400,
+            **_settings_context("password", error=error),
         )
 
     new_version = repo.update_user_password(
         int(user["id"]), auth.hash_password(new_password)
     )
-    response = RedirectResponse("/admin/settings?ok=password_changed", status_code=303)
+    # 回到「账号 / 修改密码」这一节，而不是设置页第一屏。
+    response = RedirectResponse(
+        "/admin/settings?section=password&ok=password_changed", status_code=303
+    )
     if new_version is not None:
         token = auth.create_session(
             int(user["id"]), str(user["username"]), new_version

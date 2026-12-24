@@ -31,6 +31,10 @@ SITE_SETTINGS: dict[str, str] = {
     "author_bio": "白天写代码，晚上写字。偶尔跑步，读得比写得多。",
     "footer_text": "© {year} 砚边 · 慢一点写，慢慢看",
     "posts_per_page": "6",
+    # 演示站默认走「手动精选」，并标两篇（见 FEATURED_SLUGS）。
+    # 不标的话，全新演示库在 manual 策略下精选区是空的 —— 功能本身看不出来。
+    "featured_mode": "manual",
+    "featured_count": "2",
     "allow_comments": "1",
     "about_md": (
         "# 关于\n"
@@ -51,9 +55,17 @@ SITE_SETTINGS: dict[str, str] = {
         "\n"
         "## 站本身\n"
         "\n"
-        "用 FastAPI 与 SQLite 手工搭的，没有前端框架，样式是一份 CSS。"
+    "用 FastAPI 与 SQLite 手工搭的，没有前端框架，样式是一份 CSS。"
     ),
 }
+
+# 演示站点的精选文章：刻意挑两篇「不是最新」的带封面文章。
+# 这样演示库一开出来就能看到精选区的网格版式，而且一眼能看出
+# 「精选 ≠ 最新一篇」—— 正是这次要修掉的旧行为（旧版永远拿最新一篇当精选）。
+FEATURED_SLUGS: tuple[str, ...] = (
+    "python-douban-export-cleanup",
+    "sqlite-concurrency-notes",
+)
 
 # 四张封面图：暖赭/米白配色，每张一种几何构图。
 COVER_SPECS: list[dict[str, str]] = [
@@ -229,6 +241,18 @@ def _seed_comments(new_ids: list[int]) -> int:
     return total
 
 
+def _seed_featured() -> int:
+    """给演示文章打上精选标记；幂等，重复执行结果一样。"""
+    marked = 0
+    for slug in FEATURED_SLUGS:
+        post = repo.get_post_by_slug(slug)
+        if post is None:
+            continue
+        if repo.set_featured(int(post["id"]), True):
+            marked += 1
+    return marked
+
+
 def main() -> int:
     db_path = Path(settings.db_path).expanduser().resolve()
     uploads_dir = db_path.parent / "uploads"
@@ -238,6 +262,7 @@ def main() -> int:
     covers = _write_covers(uploads_dir)
     added, skipped, new_ids = _seed_posts()
     comment_count = _seed_comments(new_ids)
+    featured_count = _seed_featured()
     repo.update_settings(SITE_SETTINGS)
 
     print(f"数据库：{db_path}")
@@ -248,6 +273,7 @@ def main() -> int:
         f"，库内已发布 {repo.count_published()} 篇"
     )
     print(f"评论：新增 {comment_count} 条（均置为 approved），库内共 {repo.count_comments()} 条")
+    print(f"精选：标记 {featured_count} 篇（{'、'.join(FEATURED_SLUGS)}），策略 manual / 显示 2 篇")
     print(f"封面图：{len(covers)} 张 → {uploads_dir}")
     for cover in covers:
         print(f"  - {cover.name} {cover.stat().st_size} 字节")

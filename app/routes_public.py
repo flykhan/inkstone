@@ -84,6 +84,21 @@ def _post_url(slug: str) -> str:
     return f"/post/{quote(slug)}"
 
 
+def _featured_posts() -> list[dict]:
+    """首页精选区：按设置里的策略取 1–3 篇；关闭策略或一篇都没标时返回空列表。
+
+    返回空列表 = 模板不渲染精选区（不显示「暂无精选」占位）：手动模式下作者一篇
+    都没标，说明他现在不想高亮任何东西，弹一个空盒子只是噪音。
+    """
+    mode = repo.featured_mode()
+    if mode == "off":
+        return []
+    limit = repo.featured_limit()
+    if mode == "views":
+        return repo.list_top_viewed(limit)
+    return repo.list_featured(limit)
+
+
 # ---------------------------------------------------------------- 分享 / SEO 辅助
 
 # Markdown 内联图片：![alt](url) 或 ![alt](<url with space> "title")
@@ -285,11 +300,18 @@ def _index_page(request: Request, page: int):
         return RedirectResponse(target, status_code=301)
     page = clamped
     posts = _with_covers(repo.list_published(per_page, (page - 1) * per_page))
-    featured = None
-    if page == 1 and posts:
-        # 首页第一屏：第一篇为精选 Hero，其余作为最新文章列表；第 2 页起不带 featured。
-        featured = posts[0]
-        posts = posts[1:]
+    # 精选区只在第 1 页出现，且是**额外的高亮**，不从 posts 里摘文章。
+    #
+    # ⚠️ 这里刻意删掉了旧代码的 `posts = posts[1:]`（以及 `featured = posts[0]`）。
+    # 旧逻辑等于「最新一篇自动当精选」，有两个问题：
+    #   1) 精选没有任何语义 —— 作者没标过任何东西，首页却每次把刚发的那篇供在最上面；
+    #   2) 更糟的是它被从「最新文章」里摘走了，列表第一条变成了它的上一篇，
+    #      读者在首页反而看不到刚发的那篇（除非点进精选卡片）。
+    # 现在精选是独立的一层：manual 取作者标的、views 取阅读量最高的、off 不显示；
+    # 无论哪种策略，文章该出现在「最新文章」里还是出现在里面，精选区只是把它再摆一次。
+    # 首页第 1 页因此会从 per_page - 1 条变成 per_page 条 —— 这是修正后的正确行为，
+    # 不是重复渲染；分页总数仍然来自 count_published()，不会因为多显示一篇而错页。
+    featured = _with_covers(_featured_posts()) if page == 1 else []
     page_title = "首页" if page == 1 else f"第 {page} 页"
     # 分页描述把「第几页」放在最前面：截断是从尾部开始的，放后面会被省略号吃掉。
     site_description = repo.get_setting("site_description", "")

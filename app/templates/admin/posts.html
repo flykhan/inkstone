@@ -18,6 +18,16 @@
 {% endblock %}
 
 {% block content %}
+{#- 星标只在「手动精选」策略下有意义：另外两种策略下首页精选区由阅读量决定
+    或者干脆不显示，此时点星标写了库也不生效，必须当场说清楚，否则作者会以为
+    「点了没反应」或者「精选坏了」。这里用中性色 .admin-alert（不带 --err）。 -#}
+{% if featured_mode != "manual" %}
+<div class="admin-alert" role="status">
+  当前精选策略是「{% if featured_mode == "views" %}按阅读量{% else %}不显示精选区{% endif %}」，
+  下面的星标不会改变首页精选区。想让星标生效，请到
+  <a href="/admin/settings?section=featured">设置 → 内容 → 精选文章</a> 切成「手动精选」。
+</div>
+{% endif %}
 <div class="admin-card">
   <div class="admin-card__head admin-card__head--tabs">
     <nav class="admin-tabs" aria-label="按状态筛选文章">
@@ -57,6 +67,27 @@
           <td class="cell-updated"><span class="cell-label">更新于</span><time datetime="{{ p.updated_at }}">{{ p.updated_at|date }}</time></td>
           <td class="cell-actions">
             <div class="row-actions">
+              {#- 精选星标：aria-pressed 表达「按下去 / 没按下去」两种状态，
+                  光靠颜色或文案变化读屏是读不出来的。 -#}
+              <form class="inline-form" action="/admin/posts/{{ p.id }}/feature" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                {#- 回到原来的筛选与页码：翻到第 3 页点一下星标就被扔回第 1 页，
+                    看起来像文章自己跑了。 -#}
+                <input type="hidden" name="back"
+                       value="/admin/posts?status={{ status_filter }}{% if pagination.page > 1 %}&amp;page={{ pagination.page }}{% endif %}">
+                <button type="submit"
+                        class="admin-btn admin-btn--ghost admin-btn--sm{% if p.featured %} is-featured{% endif %}"
+                        aria-pressed="{{ 'true' if p.featured else 'false' }}"
+                        aria-label="{{ '取消精选' if p.featured else '设为精选' }}：{{ p.title }}"
+                        title="{{ ('取消精选' if p.featured else '设为精选') ~ ('（当前策略不是手动精选，首页暂不显示星标结果）' if featured_mode != 'manual' else '') }}">
+                  <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                       aria-hidden="true" focusable="false">
+                    <path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/>
+                  </svg>
+                  <span>{{ '已精选' if p.featured else '精选' }}</span>
+                </button>
+              </form>
               <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/admin/posts/{{ p.id }}/edit">编辑</a>
               {% if p.status == 'published' %}
               <a class="admin-btn admin-btn--ghost admin-btn--sm" href="/post/{{ p.slug }}" target="_blank" rel="noopener">查看</a>

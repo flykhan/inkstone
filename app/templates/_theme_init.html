@@ -2,7 +2,7 @@
   (function () {
     try {
       var root = document.documentElement;
-      var skins = ["ink", "nes", "island"];
+      var skins = ["ink", "nes", "island", "bubbletea"];
       var storedSkin = window.localStorage.getItem("skin");
       var siteSkin = root.getAttribute("data-default-skin") || "ink";
       var skin = skins.indexOf(storedSkin) !== -1
@@ -18,10 +18,23 @@
       root.setAttribute("data-theme", theme);
       root.style.colorScheme = theme;
 
+      // 代码行号：localStorage 里的手动偏好优先，没有就用站点默认。
+      // 站点默认由后台「设置 → 外观 → 代码」写成 data-default-line-numbers（1=显示）。
+      // 这段脚本在 <head> 里、样式表之前执行，属性先于首屏渲染落定，不会先闪一下无行号。
+      var storedLineNumbers = window.localStorage.getItem("linenos");
+      var siteLineNumbers = root.getAttribute("data-default-line-numbers") === "1" ? "on" : "off";
+      root.setAttribute(
+        "data-line-numbers",
+        storedLineNumbers === "on" || storedLineNumbers === "off"
+          ? storedLineNumbers
+          : siteLineNumbers
+      );
+
       var colors = {
         ink: { light: "#fbf9f5", dark: "#131210" },
         nes: { light: "#f2efe4", dark: "#14161c" },
-        island: { light: "#f8f8f0", dark: "#241f1a" }
+        island: { light: "#f8f8f0", dark: "#241f1a" },
+        bubbletea: { light: "#f7f6fb", dark: "#201f26" }
       };
       var themeMeta = document.getElementById("theme-color");
       if (themeMeta) {

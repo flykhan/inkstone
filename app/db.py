@@ -39,12 +39,19 @@ CREATE TABLE IF NOT EXISTS posts (
     updated_at   TEXT NOT NULL,
     published_at TEXT,
     -- 导入时原样记录下来的 UTC 偏移（`+05:30`）；NULL 表示没有记录，展示按站点时区。
-    tz_offset    TEXT
+    tz_offset    TEXT,
+    -- 手动精选标记：1 = 作者手工挑中，首页精选区在 manual 策略下只认这个值。
+    -- 默认 0 而不是 1：精选是「作者显式表达过」的事，不能靠默认值替作者做决定。
+    featured     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_status_published
     ON posts (status, published_at DESC);
 
+-- 手动精选的索引（idx_posts_featured）故意不写在这里：SCHEMA 是
+-- executescript 一次性跑完的，而老库的 featured 列要等 _migrate() 里的
+-- ALTER TABLE 才补上 —— 把索引放这里会让老库在「建索引」这一步就报
+-- no such column: featured，迁移直接失败。索引改在 _migrate() 末尾建。
 -- 标签索引：标签页 / 标签云走这张表，避免对 posts.tags 做 LIKE 全表扫描。
 CREATE TABLE IF NOT EXISTS post_tags (
     post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -96,7 +103,15 @@ DEFAULT_SETTINGS = {
     "site_repo_url": "https://github.com/flykhan/inkstone",
     "posts_per_page": "8",
     "post_order": "published",
+    # 首页精选区策略：manual（作者手动标记）/ views（按阅读量自动取）/ off（不显示）。
+    # 默认 manual 而不是 views：按阅读量自动排会把「最新一篇」以外的文章顶上去，
+    # 而旧代码那种「最新一篇自动当精选」恰恰是这次要修掉的无语义行为 ——
+    # 精选要么是作者手工标的，要么明确按阅读量排，不能「谁最新谁精选」。
+    "featured_mode": "manual",
+    # 精选区最多放几篇。默认 1 篇（原来首页 Hero 就是一篇的版式）。
+    "featured_count": "1",
     "default_skin": "ink",
+    "default_line_numbers": "0",
     "allow_comments": "1" if settings.allow_comments else "0",
 }
 
@@ -198,6 +213,22 @@ def _migrate(con: sqlite3.Connection) -> None:
     if "tz_offset" not in post_columns:
         con.execute("ALTER TABLE posts ADD COLUMN tz_offset TEXT")
         logger.info("已为旧库补上 posts.tz_offset（历史文章的偏移保持 NULL）")
+
+    # 精选标记：老库补列后所有文章 featured = 0，也就是「一篇都没有手动精选」。
+    # 升级后首页精选区会空着，这是有意的：宁可空着，也不要再退回
+    # 「最新一篇自动当精选」那个没有语义的行为（见 routes_public._index_page 的注释）。
+    if "featured" not in post_columns:
+        con.execute(
+            "ALTER TABLE posts ADD COLUMN featured INTEGER NOT NULL DEFAULT 0"
+        )
+        logger.info("已为旧库补上 posts.featured（历史文章默认 0，精选区暂空）")
+
+    # 手动精选的取数路径：status + featured 过滤后按发布时间倒序。
+    # 必须放在补列之后：老库在 ALTER 之前是没有 featured 这一列的。
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_posts_featured "
+        "ON posts (status, featured, published_at DESC)"
+    )
 
     _backfill_post_tags(con)
     _normalize_timestamps(con)

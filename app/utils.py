@@ -428,6 +428,10 @@ OK_MESSAGES = {
     "deleted": "文章已删除",
     "published": "文章已发布",
     "unpublished": "已转为草稿",
+    # 文章列表的精选星标：两个方向各给一句话，否则点下去只有页面刷新，
+    # 看不出标记到底加上了还是摘掉了。
+    "featured_set": "已设为精选",
+    "featured_cleared": "已取消精选",
     "approved": "评论已通过，现已公开",
     "comment_deleted": "评论已删除",
     "settings_saved": "设置已保存",

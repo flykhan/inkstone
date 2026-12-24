@@ -44,6 +44,20 @@ POST_ORDERS = {
 DEFAULT_POST_ORDER = "published"
 COMMENT_STATUSES = ("pending", "approved")
 
+# 首页精选区策略：值写到 settings.featured_mode，后台「设置 → 内容 → 精选文章」用。
+# manual = 作者手工标记（posts.featured = 1）；views = 按阅读量自动取；off = 不显示。
+FEATURED_MODES = {
+    "manual": "手动精选（在文章列表里点星标）",
+    "views": "按阅读量（自动取最高的几篇）",
+    "off": "不显示精选区",
+}
+DEFAULT_FEATURED_MODE = "manual"
+
+# 精选篇数只给 1 / 2 / 3：再多首页第一屏就被精选区占满，
+# 读者反而看不到「最新文章」列表的开头了。
+FEATURED_COUNTS = ("1", "2", "3")
+DEFAULT_FEATURED_COUNT = "1"
+
 
 _MAX_SQLITE_INT = 9223372036854775807
 
@@ -179,6 +193,71 @@ def list_published(
             (limit, offset),
         ).fetchall()
     return [_post_dict(row) for row in rows]
+
+
+def featured_mode() -> str:
+    """当前精选策略；手改数据库写错值时回落到默认值（manual）。"""
+    value = (get_setting("featured_mode", DEFAULT_FEATURED_MODE) or "").strip()
+    return value if value in FEATURED_MODES else DEFAULT_FEATURED_MODE
+
+
+def featured_limit() -> int:
+    """精选区最多几篇（1–3）；非法值一律按 1 篇处理。"""
+    raw = (get_setting("featured_count", DEFAULT_FEATURED_COUNT) or "").strip()
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return int(DEFAULT_FEATURED_COUNT)
+    return value if str(value) in FEATURED_COUNTS else int(DEFAULT_FEATURED_COUNT)
+
+
+def list_featured(limit: int) -> list[dict]:
+    """手动精选：posts.featured = 1 的已发布文章，按发布时间倒序取前 limit 篇。
+
+    排序键与列表页保持一致（julianday(COALESCE(published_at, created_at))）：
+    历史数据里混过带 +08:00 偏移的 ISO 串，直接按字符串排序会把不同时区的时间排错。
+    """
+    limit = max(0, min(int(limit), 20))
+    if limit == 0:
+        return []
+    with db.get_conn() as con:
+        rows = con.execute(
+            "SELECT * FROM posts WHERE status = 'published' AND featured = 1 "
+            "ORDER BY julianday(COALESCE(published_at, created_at)) DESC, id DESC "
+            "LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [_post_dict(row) for row in rows]
+
+
+def list_top_viewed(limit: int) -> list[dict]:
+    """按阅读量取前 limit 篇已发布文章（views 模式用）。
+
+    阅读量相同时按发布时间倒序、再按 id 兜底，保证同一份数据每次排出来的顺序一样
+    （首页带 ETag 缓存，顺序不稳定会让校验值无谓地变化）。
+    """
+    limit = max(0, min(int(limit), 20))
+    if limit == 0:
+        return []
+    with db.get_conn() as con:
+        rows = con.execute(
+            "SELECT * FROM posts WHERE status = 'published' "
+            "ORDER BY views DESC, "
+            "julianday(COALESCE(published_at, created_at)) DESC, id DESC "
+            "LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [_post_dict(row) for row in rows]
+
+
+def set_featured(post_id: int, value: bool) -> bool:
+    """把文章标记为精选 / 取消精选；文章不存在时返回 False。"""
+    with db.get_conn() as con:
+        cur = con.execute(
+            "UPDATE posts SET featured = ? WHERE id = ?",
+            (1 if value else 0, post_id),
+        )
+        return cur.rowcount > 0
 
 
 def get_post_by_slug(slug: str) -> dict | None:
