@@ -314,6 +314,85 @@
     window.addEventListener("scroll", onScroll, { passive: true });
   }
 
+  /* ------------------------------------------------- 2b. 锚点跳转的顶栏偏移
+   *
+   * 症状：手机上点目录项跳过去，目标标题的上半截被吸顶导航栏盖住。
+   *
+   * 根因：CSS 里那条 html { scroll-padding-top: calc(var(--header-h) + 20px) } 用的是一个
+   * **写死**的 --header-h（style.css 里 68px），可顶栏在窄屏下会换成两行 ——
+   * style.css 的 @media (max-width:699px) 让 .topbar__inner 换行、把 .nav 挪到第二行，
+   * 实测高度 108px。于是偏移只有 88px，比顶栏底边少 20px，标题正好被盖住 20px。
+   * 桌面端顶栏 69px，偏移 89px 反而多出 19px 空隙，所以只有手机出问题。
+   * 同一个根因还会咬到 #comments、#comment-<id> 这类评论永久链接和跳正文的 #main：
+   * 那些目标元素上都没有 scroll-margin-top，只能吃 html 这一条全局偏移。
+   *
+   * 为什么用 JS 量真实高度，而不是在窄屏断点里把偏移写死成更大的值：
+   * 顶栏高度不是断点的函数，是**内容**的函数。它随品牌行是否换行、导航项在窄屏下要不要
+   * 横向滚动、用户字号（rem 基准、浏览器放大字体）、以及皮肤而变 —— 光四套皮肤给
+   * .topbar 的 border-bottom 就不一样（ink 1px 透明 / nes 3px / island 1px /
+   * bubbletea 1.5px），高度天然差好几 px。写死断点只能修好「今天这一个视口」，
+   * 换个皮肤、改个字号、文案变长就又失准，而且失准的方向永远是「留不够」，
+   * 正好是用户会撞上的那一侧。量顶栏真实高度则对上面每一条变化都自动跟随。
+   *
+   * 偏移量取「顶栏高度 + 20px」：这 20px 是标题与导航栏之间的呼吸空间，沿用 CSS 原本
+   * 写的 +20px，这样桌面端 69 + 20 = 89px 和原来的 88px 几乎没差别，不会把已经正常的
+   * 宽屏行为改坏；20px 也落在建议的 16–24px 区间中段，实测手机上标题顶边完整露出、
+   * 上方留白不显空。
+   *
+   * 降级：没有 JS 时写不进这条 inline style，退回 CSS 的 88px（手机上仍会被挡 20px）。
+   * 这是渐进增强的代价 —— 目录跳转本身照样可用，只是落点偏上；而且 app.js 一旦挂掉，
+   * 窄屏目录本来就会退化成内联目录（见开头 has-js 的注释），不会更难用。
+   */
+  var ANCHOR_BREATH = 20;
+
+  function syncAnchorOffset() {
+    if (!topbar) {
+      return;
+    }
+    // 量 .topbar 的外框高度（含边框），不是那个写死的 min-height token。
+    // 用 getBoundingClientRect 而不是 offsetHeight：前者带小数，配合下面的 round
+    // 不会因为亚像素布局在 107.5 / 108 之间来回抖。
+    var height = topbar.getBoundingClientRect().height;
+    if (!height) {
+      // 顶栏还没参与布局（display:none、隐藏页签里初始化、打印预览）时不要写 0：
+      // 那会把偏移压成 20px，标题直接顶到视口上沿，比不修还糟。
+      return;
+    }
+    // 写 inline style 是为了盖住 style.css 里那条 html { scroll-padding-top }，
+    // 本次不动 CSS 文件（另一个会话在改）。inline 的优先级足够压过它。
+    root.style.scrollPaddingTop = Math.round(height + ANCHOR_BREATH) + "px";
+  }
+
+  // resize / 转屏会连着触发几十次，防抖一下：偏移只决定「下一次跳转落在哪」，
+  // 不需要逐帧跟着，晚 120ms 生效完全感知不到。
+  var anchorTimer = 0;
+  function scheduleAnchorOffset() {
+    window.clearTimeout(anchorTimer);
+    anchorTimer = window.setTimeout(syncAnchorOffset, 120);
+  }
+
+  if (topbar) {
+    syncAnchorOffset();
+
+    // ResizeObserver 盯着顶栏本身，比 window.resize 稳：字体加载完、皮肤切换、
+    // 导航项增减、用户改字号都会让顶栏变高，却都不会触发 window.resize。
+    // 有它之后，下面几个监听基本只是兜底（给没有 RO 的老浏览器）。
+    if (typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(syncAnchorOffset).observe(topbar);
+    }
+
+    window.addEventListener("resize", scheduleAnchorOffset);
+    // 转屏：现代浏览器转屏也会发 resize，但 iOS Safari 上时序偏早（布局还没 settle），
+    // 单独再收一次；配合防抖，多这一次没有额外开销。
+    window.addEventListener("orientationchange", scheduleAnchorOffset);
+
+    // 中文字体（本站自托管，见 app/static/fonts）加载完顶栏高度可能变，字体一到位
+    // 就重量一次。更晚才加载的字体由上面的 ResizeObserver 兜住。
+    if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === "function") {
+      doc.fonts.ready.then(syncAnchorOffset);
+    }
+  }
+
   // 页头品牌链接的可访问名：模板给它写了 aria-label="<站点名> · 首页"，可副标题
   // .brand__sub 是「窄屏 display:none、宽屏才显示」，于是「可见文字」随断点变化，
   // 固定写死的标签迟早对不上——宽屏下可见「砚边 写字的地方」，标签却只有「砚边 · 首页」，
