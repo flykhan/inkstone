@@ -628,6 +628,83 @@ def contribution_calendar(
     }
 
 
+def _local_day_key(published_at, created_at, tz_offset) -> str | None:
+    """把一条发布记录换算成「作者当地那天」的 YYYY-MM-DD；脏数据返回 None。
+
+    为什么值得单独抽一个函数：activity_by_day()（贡献图上格子的数字）和
+    posts_on_day()（点开某天列出来的文章）必须用同一套换算口径。两边只要差
+    一天，读者就会看到「格子上写着 2 篇，点开只有 1 篇」—— 这种对不上的数字
+    比干脆不做这个功能更伤信任。
+
+    口径与 activity_by_day() 里那段内联换算一字不差（本次改动不许动它的现有
+    代码，所以这里是同一份逻辑的镜像；改这边时请顺手核对那边）：
+      * published_at 落库时统一成 UTC（`Z` 结尾，见 utils.to_utc_iso），
+        直接切字符串前 10 位拿到的是 UTC 的日子 —— 北京时间凌晨发的文章会被
+        算到前一天，图和归档页差一天；
+      * 所以先按「记录下来的偏移」换算成本地时刻（导入的文章保留作者原时区），
+        没记偏移的老数据再回落到站点时区。
+    """
+    dt = parse_iso(published_at or created_at)
+    if dt is None:  # 脏数据：宁可少一格，也不要让整页 500
+        return None
+    tz = tzinfo_from_offset(tz_offset) or settings.timezone
+    return dt.astimezone(tz).date().isoformat()
+
+
+def posts_on_day(day: str) -> list[dict]:
+    """某一天（YYYY-MM-DD，作者当地日期）发布的文章，按发布时刻倒序。
+
+    给关于页「点热力图上的某一天，在下面列出那天的文章」用。日期口径与
+    contribution_calendar() 走的是同一个 _local_day_key()，所以格子上写的
+    「N 篇」和这里列出来的篇数必然对得上。
+
+    为什么分两次查：content_md 是整篇文章的正文，而判断「哪篇落在这天」只需要
+    三个时间字段。先按时间字段筛出当天那几篇，再只取这几篇的正文算阅读时长 ——
+    否则每点一次格子就要把全站正文读进内存，文章多了以后这个接口会比整页渲染
+    还慢。
+    """
+    with db.get_conn() as con:
+        rows = con.execute(
+            "SELECT id, slug, title, tags, published_at, created_at, tz_offset "
+            "FROM posts WHERE status = 'published'"
+        ).fetchall()
+
+        matched = [
+            row
+            for row in rows
+            if _local_day_key(row["published_at"], row["created_at"], row["tz_offset"])
+            == day
+        ]
+        if not matched:
+            return []
+
+        # 同一天多篇时按发布时刻倒序（新发的排前面），与归档页的读法一致。
+        # 落库的 published_at 已被 to_utc_iso 统一成 Z 结尾的 UTC，字符串比较是
+        # 安全的；万一老数据带着 +08:00 偏移，也只影响同一天内部的先后，不影响对错。
+        matched.sort(
+            key=lambda row: str(row["published_at"] or row["created_at"]), reverse=True
+        )
+
+        placeholders = ",".join("?" * len(matched))
+        bodies = {
+            item["id"]: item["content_md"]
+            for item in con.execute(
+                f"SELECT id, content_md FROM posts WHERE id IN ({placeholders})",
+                [row["id"] for row in matched],
+            )
+        }
+
+    return [
+        {
+            "slug": row["slug"],
+            "title": row["title"],
+            "reading_time": reading_time(bodies.get(row["id"]) or ""),
+            "tags": taglist(row["tags"] or ""),
+        }
+        for row in matched
+    ]
+
+
 # ---------------------------------------------------------------- 文章：后台
 
 

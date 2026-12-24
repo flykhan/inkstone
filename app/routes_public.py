@@ -6,6 +6,7 @@ import html
 import json
 import math
 import re
+from datetime import date
 from urllib.parse import quote
 # 仅用于输出转义（不是解析），不存在 XXE 风险。
 from xml.sax.saxutils import escape as xml_escape  # nosec B406
@@ -562,6 +563,100 @@ def about(request: Request):
         calendar=repo.contribution_calendar(year=year),
         page_title="关于",
         description=description,
+    )
+
+
+# ---------------------------------------------------------------- 关于页：热力图的局部刷新接口
+
+
+def _heatmap_title(calendar: dict) -> str:
+    """热力图标题（「2026 年 42 次更新」/「过去一年 42 次更新」）。
+
+    文案在服务端拼、不让前端拼：about.html 里的 <h2> 与这里的 JSON 必须逐字
+    一致，否则局部刷新前后标题会「跳一下字」（前端少个空格、多个「年」都看得出来）。
+    改 about.html 里那句时，这里要同步改。
+    """
+    scope = f"{calendar['year']} 年 " if calendar["year"] else "过去一年 "
+    return f"{scope}{calendar['total']} 次更新"
+
+
+def _day_label(day: str) -> str:
+    """`2026-12-06` → `2026年12月6日`；不补零，与格子 title 的写法保持一致。"""
+    parsed = date.fromisoformat(day)
+    return f"{parsed.year}年{parsed.month}月{parsed.day}日"
+
+
+@router.get("/api/about/calendar")
+def api_about_calendar(request: Request):
+    """贡献热力图的 JSON 数据：?year=2026 看某一年，不传则是最近 52 周的滚动窗口。
+
+    与 /about 的服务端渲染走的是同一个 repo.contribution_calendar()，所以
+    「局部刷新换过来的图」和「整页刷新看到的图」必然一模一样 —— 前端只负责把
+    weeks / months 铺成 DOM，不自己算任何日期，也就不会算出第二套口径。
+
+    weeks 给的是完整网格（含窗口外的补白格与 0 档），因为前端要拿它重绘整张图；
+    days 只列「有活动」的日子，给只想知道「哪些天写过东西」的调用方，
+    不必自己过滤 371 个格子。
+    """
+    raw_year = (request.query_params.get("year") or "").strip()
+    year = int(raw_year) if raw_year.isdigit() else None
+    calendar = repo.contribution_calendar(year=year)
+    return JSONResponse(
+        {
+            # year=None 表示滚动窗口。前端据此把 URL 改回 /about，而不是留下一个
+            # 服务端根本不认识的 ?year=1999（contribution_calendar() 会把它回落成
+            # 滚动窗口，但地址栏上那个 1999 会一直骗人）。
+            "year": calendar["year"],
+            "years": calendar["years"],
+            "total": calendar["total"],
+            "title": _heatmap_title(calendar),
+            "range_label": calendar["range_label"],
+            "start": calendar["start"],
+            "end": calendar["end"],
+            "months": calendar["months"],
+            "weeks": calendar["weeks"],
+            "days": [
+                {"date": day["date"], "count": day["count"]}
+                for week in calendar["weeks"]
+                for day in week
+                if not day["blank"] and day["count"]
+            ],
+        }
+    )
+
+
+@router.get("/api/about/day")
+def api_about_day(request: Request):
+    """某一天的已发布文章：关于页点热力图格子时用。
+
+    date 的口径与 contribution_calendar() 完全一致（作者当地日期，见
+    repo._local_day_key），所以格子上写的「N 篇」和这里列出来的篇数必然对得上。
+    当天一篇都没有不算错误：返回 count=0 + 空数组，由前端显示「这天没有更新」。
+    """
+    raw_day = (request.query_params.get("date") or "").strip()
+    # 格式先卡死。这个值本身是参数化查询（不拼 SQL，注入无从谈起），但
+    # `2026-1-1` 这类写法会让「日期对不上」变成一场猜谜 —— 宁可 400 说清楚。
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_day):
+        raise HTTPException(status_code=400, detail="date 需要 YYYY-MM-DD 格式")
+    posts = repo.posts_on_day(raw_day)
+    return JSONResponse(
+        {
+            "date": raw_day,
+            "label": _day_label(raw_day),
+            "count": len(posts),
+            "posts": [
+                {
+                    "title": post["title"],
+                    "slug": post["slug"],
+                    # 复用 _post_url()（模板里写的是 /post/{{ post.slug|urlencode }}）：
+                    # 前端不自己拼链接，slug 里的中文与空格由服务端统一转义。
+                    "url": _post_url(post["slug"]),
+                    "reading_time": post["reading_time"],
+                    "tags": post["tags"],
+                }
+                for post in posts
+            ],
+        }
     )
 
 

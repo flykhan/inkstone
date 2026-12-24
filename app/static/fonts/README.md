@@ -108,8 +108,7 @@ curl -o /tmp/unifont-18.0.01.otf \
   'https://unifoundry.com/pub/unifont/unifont-18.0.01/font-builds/unifont-18.0.01.otf'
 
 # 口径与 xzos.net 的 latin 子集一致：拉丁 + 常用标点 + 货币 + 字母符号 +
-# 箭头 + 制表符方块。CJK 不在里面 —— Unifont 全量 58911 字形 / 5.3 MB，
-# 中文字形继续走系统字体回退，绝不为它打包。
+# 箭头 + 制表符方块。CJK 不在这份里，见下面「中文子集」那一节。
 pyftsubset /tmp/unifont-18.0.01.otf \
   --unicodes='U+0000-036F,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2500-25FF,U+FFFD' \
   --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize \
@@ -126,6 +125,99 @@ print(f['name'].getDebugName(4), f['maxp'].numGlyphs, len(f.getBestCmap()))
 "
 # Unifont 1490 1489
 ```
+
+### 中文子集
+
+`unifont-cjk-common-18.0.01.woff2` 是同一款字体的中文子集：**3780 个 cmap 映射 /
+3781 个字形 / 99.2 KB**。没有它的时候，访客把「外观 → 字体」切成「等宽」只有
+拉丁字母变成 Unifont，中文照样回落到系统黑体 —— 视觉上只变了一半。xzos.net
+的中文也是走 Unifont 的（它自托管 `unifont-18.0.01-cjk-common.woff2`，103 536 B），
+这里按同样的口径自己裁一份。
+
+字符集取两者并集，共 **3780 字**：
+
+| 来源 | 字数 | 说明 |
+| --- | --- | --- |
+| GB2312 一级字库 | 3755 | 区 16–55（`0xB0A1`–`0xD7F9`），覆盖现代中文绝大多数用法 |
+| 本站实际用到的 CJK 字符 | 1102 | `data/preview-verify.db` 的 `posts` 表（`title` / `summary` / `content_md`）+ `app/templates/*.html` |
+| 其中不在一级字库里的 | 25 | 中文标点 `、。《》「」（），：；？` 与生僻字 `叨扉斐昵浏渲瘾禅羲荞阱饸饹` |
+
+体积口径：目标 < 250 KB，实测 99.2 KB，还有余量。若哪天文章变多把体积顶上去，
+先砍「本站实际用到的字」这一项（保留 GB2312 一级），再考虑缩到 1000 个最常用字。
+
+上游来源与许可同上面那节（同一个 `unifont-18.0.01.otf`，SIL OFL 1.1，
+许可全文见 `OFL-Unifont.txt`）。
+
+重新生成（需要 `fonttools` 与 `brotli`，在仓库根目录执行）：
+
+```bash
+curl -o /tmp/unifont-18.0.01.otf \
+  'https://unifoundry.com/pub/unifont/unifont-18.0.01/font-builds/unifont-18.0.01.otf'
+
+# 0. 上游 OTF 的 OS/2 ulUnicodeRange4 带了 bit 27（全局 bit 123），超出
+#    OpenType 规范的 0–122 位。fontTools ≥ 4.69 的 --prune-unicode-ranges
+#    会因此抛 ValueError: expected 0 <= int <= 122，先清掉这一位再裁。
+python - <<'PY'
+from fontTools.ttLib import TTFont
+f = TTFont('/tmp/unifont-18.0.01.otf')
+f['OS/2'].ulUnicodeRange4 &= ~(1 << 27)
+f.save('/tmp/unifont-cjk-src.otf')
+PY
+
+# 1. 字符集 = GB2312 一级 ∪ 本站实际用到的 CJK 字符
+python - <<'PY' > /tmp/cjk_unicodes.txt
+import glob, sqlite3
+
+def cjk(ch):
+    o = ord(ch)
+    return (0x2E80 <= o <= 0x9FFF) or (0xF900 <= o <= 0xFAFF) \
+        or (0xFE30 <= o <= 0xFE4F) or (0xFF00 <= o <= 0xFFEF)
+
+chars = set()
+con = sqlite3.connect('data/preview-verify.db')
+for row in con.execute('select title, summary, content_md from posts'):
+    for value in row:
+        if value:
+            chars |= {c for c in value if cjk(c)}
+for path in glob.glob('app/templates/*.html'):
+    chars |= {c for c in open(path, encoding='utf-8').read() if cjk(c)}
+for hi in range(0xB0, 0xD8):        # GB2312 一级：区 16–55
+    for lo in range(0xA1, 0xFF):    # 位 01–94
+        try:
+            chars.add(bytes([hi, lo]).decode('gb2312'))
+        except UnicodeDecodeError:
+            pass
+print(','.join('U+%04X' % ord(c) for c in sorted(chars)))
+PY
+
+# 2. 裁子集
+pyftsubset /tmp/unifont-cjk-src.otf \
+  --unicodes-file=/tmp/cjk_unicodes.txt \
+  --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize \
+  --output-file=unifont-cjk-common-18.0.01.woff2
+```
+
+验证（`3781 3780` 是字形数与 cmap 映射数）：
+
+```bash
+python -c "
+from fontTools.ttLib import TTFont
+f = TTFont('unifont-cjk-common-18.0.01.woff2')
+print(f['name'].getDebugName(4), f['maxp'].numGlyphs, len(f.getBestCmap()))
+for ch in '砚边文章的一':
+    assert ord(ch) in f.getBestCmap(), ch
+print('砚边文章的一 全覆盖')
+"
+```
+
+两次裁出来的文件字节不完全一样（`head` 里的 `created` / `modified` 时间戳会被
+fontTools 刷成当前时间），字形与 cmap 是一致的，比对时请用 cmap 而不是 sha256。
+
+与拉丁那份的分工写在 `app/static/style.css` 的两条 `@font-face` 上：同族
+`"Unifont"`，靠 `unicode-range` 切开 —— 拉丁那份管 `U+0000-036F` 等区段，
+中文这份管 `U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF`。
+`unicode-range` 同时是浏览器的下载触发器：页面上没出现某段码位，对应文件
+就不会被请求（纯英文页面只下 15.6 KB 的拉丁子集）。
 
 ---
 

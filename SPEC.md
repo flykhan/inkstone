@@ -900,7 +900,7 @@ python3 scripts/check_version.py                   # CHANGELOG 顶部 ↔ docker
 | 版式 `appearance--layout` | 三栏栅格 | 版式 | 正文宽度 | `.js-width-option` `data-width-value="narrow\|normal\|wide"`（3 个） | 本轮新增 |
 | 版式 | | 版式 | 章节侧栏 | `.js-toc-option` `data-toc-value="1\|0"`（显示 / 隐藏，2 个） | 本轮新增 |
 | 版式 | | 代码行号 | 代码行号 | `.js-linenos-option` `data-linenos-value="off\|on"`（2 个） | 2.13.0 |
-| 阅读 `appearance--reading` | 翻开的书 | 评论区 | 评论区 | `.js-comments-option` `data-comments-value="1\|0"`（显示评论 / 隐藏评论，2 个） | 本轮新增 |
+| 阅读 `appearance--reading` | 滑块 / 拨杆 | 评论区 | 评论区 | `.js-comments-option` `data-comments-value="1\|0"`（显示评论 / 隐藏评论，2 个） | 本轮新增 |
 | 阅读 | | Vim 按键 | Vim 键绑定（标题旁有问号说明浮层） | `.js-vim-option` `data-vim-value="0\|1"`（关 / 开，2 个） | 本轮新增 |
 
 共 **6 组 / 18 个选项按钮**（`.appearance__option`，全部走 `aria-pressed`，与前三组共用同一套样式；「Vim 按键」组标题旁那个问号说明按钮 `.appearance__keys-help` 不计入）。

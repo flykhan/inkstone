@@ -46,21 +46,46 @@
   src: url("/static/fonts/nunito-latin-900-normal.woff2") format("woff2");
 }
 
-/* 终端字体 GNU Unifont 18.0.01 的拉丁子集（SIL OFL 1.1，随仓库自托管，
-   15.6 KB / 1490 字形）。用户给的参考站 xzos.net 用的就是这一款 ——
-   页脚写着 Font: GNU Unifont 18.0.01，它自托管 latin + CJK 两组子集；
-   这里只取拉丁那一份（xzos 的 latin 子集 15.7 KB，口径一致）。
+/* 终端字体 GNU Unifont 18.0.01（SIL OFL 1.1，随仓库自托管）。用户给的参考站
+   xzos.net 用的就是这一款 —— 页脚写着 Font: GNU Unifont 18.0.01，它自托管也是
+   latin + CJK 两份；这里按同样的口径自己从上游重裁，中文也走 Unifont。
+   同一族拆成两条 @font-face，各管一段码位：
+     拉丁 15.6 KB / 1490 字形（U+0000–036F 那一组，见下面的 unicode-range）
+     中文 99.2 KB / 3781 字形（GB2312 一级字库 3755 字 ∪ 本站实际用到的字）
    只有访客把「外观 → 字体」切成「等宽」时才通过 --font-unifont 引用，
-   auto 档一个字都不下载。CJK 不在子集里，中文自动落到栈里后面的系统字体。 */
+   auto 档一个字都不下载。
+
+   两条都写 unicode-range，不是为了「选字形」（子集里有什么，字体自然就覆盖
+   什么），而是因为 unicode-range 是浏览器的**下载触发器**：只有当页面上真的
+   出现了这个范围内的字符，浏览器才会去请求对应的字体文件。不写的话，两条
+   @font-face 的覆盖范围都等于「全部字符」，访客一选「等宽」就会把 15.6 KB 和
+   99.2 KB 一起拉下来 —— 哪怕他打开的是一篇纯英文的代码笔记。写上之后：
+   页面只有拉丁 → 只下拉丁那份；只有中文 → 只下中文那份；两边都有 → 两份都下。
+   代价是范围按「字体的实际 cmap」写死，重裁子集时 --unicodes 与这里必须同步
+   改，漏一处就会静默少一段字形。 */
 @font-face {
   font-family: "Unifont";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  /* 不写 unicode-range：子集里有什么字形，这张 @font-face 就自然只覆盖什么；
-     下次重裁换了码位范围也不用回来改 CSS。xzos 那边是手写 unicode-range，
-     码位表与 CSS 两处必须同时改，漏一处就静默掉字形。 */
+  /* 拉丁子集的真实覆盖，读 woff2 的 cmap 得出：U+0000–036F、U+2000–206F、
+     U+20A0–20CF、U+2100–214F、U+2190–21FF、U+2500–25FF，外加 U+FFFD。 */
+  unicode-range: U+0000-036F, U+2000-206F, U+20A0-20CF,
+    U+2100-214F, U+2190-21FF, U+2500-25FF, U+FFFD;
   src: url("/static/fonts/unifont-latin-18.0.01.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Unifont";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  /* CJK 符号与部首（U+2E80–2EFF、U+3000–303F 中文标点）、汉字（U+3400–4DBF
+     扩展 A、U+4E00–9FFF 基本区）、兼容字（U+F900–FAFF）、全角（U+FF00–FFEF）。
+     与拉丁那段唯一重叠的是 U+FFFD（替换字符）—— 中文子集里没有这个字形，
+     实际由拉丁那份提供，不影响渲染。 */
+  unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF;
+  src: url("/static/fonts/unifont-cjk-common-18.0.01.woff2") format("woff2");
 }
 
 /* 「跟随皮肤（auto）」档的正文字体。为什么写成 html 上的 --font-body、
@@ -90,8 +115,10 @@ html[data-skin="bubbletea"] {
      body 的 font-family 只认 --font-body，皮肤与访客偏好各自改这个 token，
      两者是「同一个变量的两个写入方」，不存在选择器特异性打架。 */
   --font-body: var(--font-sans);
-  /* 终端字体（xzos 同款）：GNU Unifont 拉丁子集。中文不在子集里，
-     所以后面必须跟一串 CJK 回退，否则 mono 档的中文会掉回浏览器默认衬线。
+  /* 终端字体（xzos 同款）：GNU Unifont。同一族拆成拉丁 + 中文两个子集，
+     各自按 unicode-range 按需下载（见上面两条 @font-face）。后面的 CJK 回退
+     仍然必须留着：中文子集只覆盖 GB2312 一级字 + 本站用到的字，更冷的字、
+     扩展区汉字、emoji 还是会落到系统字体上。
      刻意不复用 --font-mono：这一档要的是那个具体的字形（用户原话
      「它这个字体我比较喜欢」），而代码块仍走 --font-mono 的系统栈 ——
      Unifont 是 16px 位图字体，塞进 13px 的代码块里笔画会发虚。 */
@@ -7767,4 +7794,202 @@ button.admin-btn.is-featured:hover {
 
 .heatmap__legend-label {
   margin-inline: 0.25rem;
+}
+
+
+/* ---------- 26c. 关于页 · 贡献热力图的交互 ----------
+
+   26b 是「静态图」的样式（禁用 JS 也生效）；这一节全部是「脚本把格子升级成
+   按钮之后」才用到的形态。为什么分开写：将来若想把热力图退回纯静态（或者脚本
+   404 / 被 CSP 拦掉），只要看 26b 就够，不会被这一节的规则干扰。
+
+   两个交互都在 static/about.js 里：
+     1. 点年份 → 只重绘热力图（月份标签 / 格子 / 标题里的「N 次更新」），
+        页面其余部分不动、滚动位置不变；
+     2. 点某天 → 在图例下面展开那天的文章列表，再点同一天收起。 */
+
+/* 格子升级成 <button> 之后的形态复位。浏览器默认的 button 带内边距、边框与
+   自己的字体，不重置会把 9px 的方块撑大 —— 而 53 列 × 7 行的对齐全靠每个格子
+   严格的 9px 撑着，撑大一个整张图就散了。
+
+   这里刻意**不重声明 background**：.author 规则里的 `.heatmap__cell` /
+   `.heatmap__cell--N` 本来就是作者来源，优先级高于 UA 样式表里 button 的
+   底色（来源优先级高于选择器权重）。在这里抄一遍底色，反而要跟着把五档颜色
+   再抄一遍，两处迟早会飘。 */
+button.heatmap__cell {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* hover：描边而不是放大。GitHub 上悬停的格子会放大一点，但在 53 列这么密的
+   网格里放大，相邻格子会跟着「跳」，看着像渲染出错。用 outline（不占布局）
+   也不会推动周围的格子。
+   描边色取 --ink-2 而不是 --accent：档位 3 / 4 的底色本身就是强调色，
+   拿强调色去描强调色等于没描。 */
+button.heatmap__cell:hover {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--ink-2);
+  outline-offset: 0;
+}
+
+/* 键盘焦点环：方向键走到某一格时必须看得见，否则整张图对键盘用户等于不存在。
+   比 hover 粗一号、用强调色，跟鼠标悬停区分开（读者能看出「这是键盘走的」）。 */
+button.heatmap__cell:focus-visible {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+/* 状态行（「正在加载…」/ 错误提示）。默认被 hidden 属性关掉，这里只管有内容时
+   的长相。错误态的左边框沿用 .notice--ok 的写法：--accent 表示「出错」、
+   --pine 表示「成功」，与 .flash--err / .flash--ok 是同一套约定。 */
+.heatmap__status {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.heatmap__status.is-error {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--accent);
+  color: var(--ink-2);
+}
+
+/* 错误态里的「重试」：做成文字按钮而不是默认按钮 —— 卡片里冒出一个带底色的
+   方块会跟主操作抢注意力，而它只是「再点一次」的出口。 */
+.heatmap__retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 展开的文章列表。默认靠 hidden 属性关掉，下面这条是保险：只要给 .heatmap__day
+   设了别的 display，UA 那条 [hidden] { display: none } 就可能被顶掉，
+   展开/收起会直接失灵（表现是「收起了但还占着地方」）。 */
+.heatmap__day[hidden] {
+  display: none;
+}
+
+.heatmap__day {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.heatmap__day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.heatmap__day-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmap__day-close {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.heatmap__day-close:hover {
+  border-color: var(--line-2);
+  color: var(--accent);
+}
+
+.heatmap__day-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 每条文章左边一条竖线：一天可能有好几篇，竖线让读者一眼看出「这几条是
+   同一天的一组」，而不是散在页面上的独立链接。 */
+.heatmap__day-item {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--line-2);
+}
+
+.heatmap__day-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.heatmap__day-link:hover {
+  text-decoration: underline;
+}
+
+.heatmap__day-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* 标签做成小胶囊，配色沿用 .heatmap__year.is-current 那一对
+   （--accent-soft 底 + --accent-strong 字），不另起一套。
+   不复用站点的 .tag 类：那套类名带着列表页的间距与悬停位移，
+   搬进 9px 方块下面的列表里会跟图抢注意力。 */
+.heatmap__day-tag {
+  padding: 0 0.4rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.heatmap__day-empty {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+/* 展开动效：只淡入 + 轻轻上移 4px。位移给得这么小是因为这块就在热力图正下方，
+   动多了会带着整张卡片一起「浮」，读者刚点的那个格子看着像跑掉了。 */
+.heatmap__day.is-open {
+  animation: heatmap-day-in 160ms var(--ease) both;
+}
+
+@keyframes heatmap-day-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 减少动效：动画整个关掉（不是调快）。对前庭敏感的人，几像素的位移也足以
+   造成不适，而这里的动效纯粹是装饰 —— 关掉不损失任何信息。 */
+@media (prefers-reduced-motion: reduce) {
+  .heatmap__day.is-open {
+    animation: none;
+  }
 }

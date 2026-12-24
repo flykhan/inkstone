@@ -176,12 +176,17 @@
     syncChoiceButtons(".js-font-option", "data-font-value", root.getAttribute("data-font"));
   }
 
-  function closeAppearance(element) {
-    var menu = element && element.closest ? element.closest("details.appearance") : null;
-    if (menu) {
-      menu.open = false;
-    }
-  }
+  /* 这里原来有个 closeAppearance()，每点一个选项就把它所在的那层
+     <details class="appearance"> 关掉。已经删掉，因为那是打断思路的体验：
+     用户改完主题还想接着挑配色、再看看字体 —— 这些开关本来就长在同一个
+     面板里，每点一次就收起来，等于把「连续调」切成「点一次 → 重新打开 →
+     再点一次」，调三项要开三次门。所以点选项只负责应用设置，一律不碰
+     details.open；收起只留给三种明确意图：
+       ① 点面板外面（下面 doc 的 click 监听，靠 menu.contains() 排除内部）；
+       ② 按 Esc（每个 menu 自己的 keydown）；
+       ③ 再点一次触发器 <summary>（<details> 原生行为，这里不拦）。
+     删掉之后，点面板内部任意位置（含面板空白处、组标题、提示文字）都不会
+     收起 —— 这正是想要的行为。 */
 
   function applySkin(skin, options) {
     var settings = options || {};
@@ -235,7 +240,6 @@
   $$(".js-skin-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applySkin(button.getAttribute("data-skin-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
@@ -247,14 +251,12 @@
       } else {
         applyTheme(value, { persist: true });
       }
-      closeAppearance(button);
     });
   });
 
   $$(".js-linenos-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyLineNumbers(button.getAttribute("data-linenos-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
@@ -281,6 +283,11 @@
     });
   });
 
+  /* 「点外面收起」是面板唯一还留着的点击关闭路径（选项自己不再关面板了，
+     见上面那段说明）。判断必须用 menu.contains() —— 只要点中的元素还在
+     <details> 里（面板空白处、组标题、提示文字都算），就不关。
+     <summary> 自己也在 menu 里，所以点触发器不会被这里抢掉，交给 <details>
+     的原生 toggle 处理。 */
   doc.addEventListener("click", function (event) {
     appearanceMenus.forEach(function (menu) {
       if (menu.open && !menu.contains(event.target)) {
@@ -511,28 +518,24 @@
   $$(".js-comments-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyShowComments(button.getAttribute("data-comments-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
   $$(".js-width-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyLayoutWidth(button.getAttribute("data-width-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
   $$(".js-toc-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyLayoutToc(button.getAttribute("data-toc-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
   $$(".js-vim-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyVimKeys(button.getAttribute("data-vim-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
@@ -612,7 +615,6 @@
   $$(".js-font-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyFontFamily(button.getAttribute("data-font-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 

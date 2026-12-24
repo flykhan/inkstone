@@ -159,10 +159,14 @@
     });
   };
 
-  const closeAppearance = (element) => {
-    const menu = element && element.closest ? element.closest("details.appearance") : null;
-    if (menu) menu.open = false;
-  };
+  /* 这里原来有个 closeAppearance()，每点一个选项就把它所在的那层
+     <details class="appearance"> 关掉。已经删掉，理由与前台 app.js 里那段
+     一模一样：用户改完皮肤还想接着挑配色、再看看字体，每点一次就收起来
+     等于把「连续调」切成「点一次 → 重新打开 → 再点一次」。后台侧栏只有
+     「外观」一个菜单，被这个行为打断的频次反而更高，所以一并改掉。
+     收起只留给三种明确意图：① 点面板外面（下面 document 的 click 监听）；
+     ② 按 Esc（每个 menu 自己的 keydown）；③ 再点一次触发器 <summary>
+     （<details> 原生行为，这里不拦）。 */
 
   const applySkin = (skin, options = {}) => {
     const next = SKINS.includes(skin) ? skin : "ink";
@@ -222,7 +226,6 @@
   document.querySelectorAll(".js-skin-option").forEach((button) => {
     button.addEventListener("click", () => {
       applySkin(button.getAttribute("data-skin-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
@@ -234,21 +237,18 @@
       } else {
         applyTheme(value, { persist: true });
       }
-      closeAppearance(button);
     });
   });
 
   document.querySelectorAll(".js-linenos-option").forEach((button) => {
     button.addEventListener("click", () => {
       applyLineNumbers(button.getAttribute("data-linenos-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
   document.querySelectorAll(".js-font-option").forEach((button) => {
     button.addEventListener("click", () => {
       applyFontFamily(button.getAttribute("data-font-value"), { persist: true });
-      closeAppearance(button);
     });
   });
 
@@ -269,6 +269,11 @@
     });
   });
 
+  // 「点外面收起」是面板唯一还留着的点击关闭路径（选项自己不再关面板了，
+  // 见上面那段说明）。判断必须用 menu.contains() —— 只要点中的元素还在
+  // <details> 里（面板空白处、组标题、提示文字都算），就不关。
+  // <summary> 自己也在 menu 里，所以点触发器不会被这里抢掉，交给 <details>
+  // 的原生 toggle 处理。
   document.addEventListener("click", (event) => {
     appearanceMenus.forEach((menu) => {
       if (menu.open && !menu.contains(event.target)) menu.open = false;

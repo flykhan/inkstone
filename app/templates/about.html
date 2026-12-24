@@ -37,30 +37,48 @@
     {#- 贡献热力图：GitHub 个人主页那种 53 列 × 7 行的小方块。
         格子的颜色档位、月份标签、总数全部由 repo.contribution_calendar() 在服务端
         算好，模板只负责按「一周 7 天」的顺序铺格子，所以整块图是静态 HTML + CSS：
-        禁用 JS 也照样看得见，hover 提示走原生 title 属性，不引入 tooltip 库。 -#}
-    <section class="heatmap" aria-labelledby="heatmap-title">
+        禁用 JS 也照样看得见，hover 提示走原生 title 属性，不引入 tooltip 库。
+
+        交互（换年份、点某天列出那天的文章）由页面自己的脚本 static/about.js 做
+        **局部刷新**：服务端只多两个只读 JSON 接口（/api/about/calendar 与
+        /api/about/day）。这一层 HTML 是「禁用 JS 也能用」的那一层 —— 年份是
+        货真价实的 <a href>，格子是带 title 的 <span>；脚本加载后才把格子升级成
+        <button> 并接管年份链接的点击（见 about.js 的 upgradeSsrGrid / bindEvents）。 -#}
+    <section class="heatmap" aria-labelledby="heatmap-title" data-heatmap>
       <div class="heatmap__head">
-        <h2 class="heatmap__title" id="heatmap-title">{% if calendar.year %}{{ calendar.year }} 年 {% else %}过去一年 {% endif %}{{ calendar.total }} 次更新</h2>
+        {#- data-heatmap-title：换年份时脚本只改这一句的文字，不重建整个头部。
+            文案由服务端拼好放在 JSON 里（见 routes_public._heatmap_title），
+            前端不自己拼中文 —— 否则局部刷新前后标题会「跳一下字」。 -#}
+        <h2 class="heatmap__title" id="heatmap-title" data-heatmap-title>{% if calendar.year %}{{ calendar.year }} 年 {% else %}过去一年 {% endif %}{{ calendar.total }} 次更新</h2>
         {% if calendar.years|length > 1 %}
-          {#- 年份切换用链接而不是 <select>：前台脚本（app/static/app.js）不归本次改动管，
-              下拉框没有地方挂 change 事件，只能写内联 onchange；链接天然无 JS 可用，
-              而且当前年份能一眼看出来。 -#}
+          {#- 年份切换用链接而不是 <select>：链接天然无 JS 可用 —— 点了就是一次
+              整页跳转，服务端照 ?year= 渲染出那一年的图，这条降级路径必须留着
+              （脚本被拦掉时读者至少还能换年份）。有 JS 时 about.js 拦下点击，
+              改成 fetch + 只重绘热力图，滚动位置不变。
+              data-year 为空串 = 「最近 52 周」（不带 ?year=）。 -#}
           <nav class="heatmap__years" aria-label="选择年份">
             <a class="heatmap__year{% if not calendar.year %} is-current{% endif %}"
-               href="/about">最近 52 周</a>
+               href="/about" data-heatmap-year data-year="">最近 52 周</a>
             {% for value in calendar.years %}
               <a class="heatmap__year{% if calendar.year == value %} is-current{% endif %}"
-                 href="/about?year={{ value }}">{{ value }}</a>
+                 href="/about?year={{ value }}" data-heatmap-year data-year="{{ value }}">{{ value }}</a>
             {% endfor %}
           </nav>
         {% endif %}
       </div>
+
+      {#- 状态行：加载提示与错误提示共用一行，默认 hidden，脚本要说话时才显示。
+          role="status" + aria-live="polite" 让读屏器把变化念出来；错误态另加
+          .is-error 换配色（不新增颜色 token，沿用站点的 --accent，与 .flash--err
+          同一个用法）。 -#}
+      <p class="heatmap__status" data-heatmap-status role="status" aria-live="polite" hidden></p>
 
       <div class="heatmap__scroll">
         <div class="heatmap__inner">
           {#- 月份标签行：列宽必须和下面的方块阵完全一致，标签才压在自己那一列正上方。
               只有「这一列里含某月 1 号」的列才输出标签，避免每个月份重复出现。 -#}
           <div class="heatmap__months"
+               data-heatmap-months
                style="grid-template-columns: repeat({{ calendar.weeks|length }}, var(--heatmap-cell))">
             {% for month in calendar.months %}
               <span style="grid-column: {{ month.col + 1 }}">{{ month.label }}</span>
@@ -72,7 +90,15 @@
             <div class="heatmap__weekdays" aria-hidden="true">
               <span></span><span>周一</span><span></span><span>周三</span><span></span><span>周五</span><span></span>
             </div>
+            {#- data-start = 网格第 0 格的日期（常常是上一年 12 月：网格总是从
+                「含 1 月 1 日那一周」的周日开始）。格子本身刻意不带 data-date ——
+                371 个格子各写一遍日期会让 HTML 白白胖一截，而整张网格是连续的
+                一段日子，第 i 格 = data-start + i 天，脚本算得出来（about.js）。
+                role="img" 是禁用 JS 时的形态（整张图 = 一张图，念一句总览）；
+                脚本把格子升级成按钮后会换成 role="group"，否则按钮在无障碍树里
+                会被 role="img" 当成装饰吞掉。 -#}
             <div class="heatmap__grid" role="img"
+                 data-heatmap-grid data-start="{{ calendar.weeks[0][0].date }}"
                  aria-label="{{ calendar.range_label }}，共 {{ calendar.total }} 次更新">
               {#- 外层按周、内层按周日→周六铺格子（正好是 CSS grid 的列优先顺序）。
                   整段刻意写成一行：371 个格子如果每个都换行缩进，光空白字符就能让页面胖一圈。 -#}
@@ -91,6 +117,11 @@
         <span class="heatmap__cell heatmap__cell--4"></span>
         <span class="heatmap__legend-label">多</span>
       </p>
+
+      {#- 选中某天后，那天的文章列在这里。默认隐藏，内容全部由脚本插入
+          （标题 + 链接 + 阅读时长 + 标签）。放在卡片内部、图例下面：它是「这一天」
+          的展开，跟图是一体的，不该另起一个盒子。id 给格子上的 aria-controls 用。 -#}
+      <div class="heatmap__day" id="heatmap-day" data-heatmap-day hidden></div>
     </section>
 
     <div class="prose about__body">
@@ -102,4 +133,12 @@
     </div>
    </div>
   </div>
+  {#- 关于页自己的交互脚本（年份局部刷新 + 点某天列出那天的文章）。
+      为什么是外部文件而不是内联 <script>：项目里页面级脚本的既有先例就是外部
+      文件 —— admin-extra.js 只在 admin/media.html、admin/tools.html 里按需引入。
+      唯一的内联先例 _theme_init.html 是特例：它必须在 <head> 里、样式表之前跑完
+      才能消掉首屏闪烁。这段脚本没有那种时序要求，外部文件反而能靠
+      ?v={{ asset_version }} 吃到 main.py 里那份永久缓存（IMMUTABLE_CACHE）。
+      defer 保证 DOM 解析完再执行，且不阻塞渲染。 -#}
+  <script src="/static/about.js?v={{ asset_version }}" defer></script>
 {% endblock %}

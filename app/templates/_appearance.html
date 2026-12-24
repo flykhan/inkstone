@@ -158,10 +158,26 @@
 <details class="appearance appearance--{{ appearance_variant }} appearance--reading" id="appearance-menu-reading">
   <summary class="appearance__trigger {{ appearance_trigger_class }}"
            aria-label="阅读设置" title="阅读设置">
-    {#- 翻开的书：读作「怎么读」。同样沿用 24 视图 / 1.7 描边 / round 线帽。 -#}
+    {#- 滑块 / 拨杆：三条横轨 + 三个圆点手柄，读作「这里是若干开关」。
+        原来用的是「翻开的书」，用户反馈表意不准 —— 这个菜单里装的是
+        评论区（显示 / 隐藏）与 Vim 按键（关 / 开），两组都是「阅读时的
+        行为开关」，而「书」指向的是内容本身，跟开关对不上。
+        滑块这个意象正好：横轨 = 一条设置项，圆点手柄 = 开关停在哪一档，
+        三条错开的手柄一眼就说「这里有好几个可以拨的开关」，不偏袒评论区
+        或 Vim 任何一边（气泡只表意评论区、键盘只表意 Vim，都偏一半）。
+        描边参数与另外两个图标完全一致：24 视图 / 1.7 / round 线帽；
+        轨道左右端点对齐栅格的 3.8 / 20.2，手柄圆点沿用调色盘那四颗圆的
+        语汇（r=1.6，比调色盘的 r=1 略大，因为它是「可拖动」的主体）。 -#}
     <svg class="appearance__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      <path d="M12 7.2C10.5 5.8 8.6 5 6.2 5H4v12.8h2.2c2.4 0 4.3.8 5.8 2.2 1.5-1.4 3.4-2.2 5.8-2.2H20V5h-2.2c-2.4 0-4.3.8-5.8 2.2Z"></path>
-      <path d="M12 7.2V20"></path>
+      <path d="M3.8 6.1h10.3"></path>
+      <circle cx="15.7" cy="6.1" r="1.6"></circle>
+      <path d="M17.3 6.1h2.9"></path>
+      <path d="M3.8 12h2.9"></path>
+      <circle cx="8.3" cy="12" r="1.6"></circle>
+      <path d="M9.9 12h10.3"></path>
+      <path d="M3.8 17.9h7.9"></path>
+      <circle cx="13.3" cy="17.9" r="1.6"></circle>
+      <path d="M14.9 17.9h5.3"></path>
     </svg>
     {% if appearance_variant == "admin" %}
       <span class="admin-nav__text">阅读</span>
