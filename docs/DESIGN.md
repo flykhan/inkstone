@@ -509,7 +509,7 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 
 打印：`@media print` 隐藏页头、页脚、目录、评论、轨迹条、命令面板、进度条、底部浮动控件，正文转纯黑。
 
-### 5.1 版式 / 内容 / 按键开关
+### 5.1 版式 / 内容 / Vim 按键开关
 
 文章页的正文排布由 `<html>` 上的四个属性控制。其中**管排布与侧栏的两个只在 `≥1100px` 生效**：窄屏本来就是单栏，
 而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（§5 断点表、§6「窄屏目录」），
@@ -537,7 +537,7 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 | 品牌 | `.brand` | `__seal` `__text` `__name` `__sub` | — | base.html |
 | 导航 | `.nav` | `.nav__link` | `.is-active`、`.nav__link--admin`、`aria-current="page"` | base.html |
 | 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss` | base.html |
-| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__label` `__choices` `__choices--row` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；**6 组 / 18 个按钮**：主题四选（纸墨 / NES 像素 / 海岛 / 终端）× 配色三选（跟随系统 / 浅色 / 深色）× 代码行号两选（关闭 / 显示）× 版式两小组（正文宽度三选 / 章节侧栏两选）× 评论区两选（显示评论 / 隐藏评论）× Vim 键两选（关 / 开）。版式组内两个小标题共用组标题 + 次级小标题 `.appearance__label`，不各占一个 `.appearance__group`；`.appearance__panel` 的 `max-height` 是 `min(76vh, 620px)`（6 组内容实测 791px，480px 会把「正文宽度」那一行按钮从中间切断） | `_appearance.html`（base / admin base / login） |
+| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__label` `__choices` `__choices--row` `__option` `__option-name` `__option-desc` `__hint` `__icon` `__keys-head` `__keys-title` `__keys-help` `__keys-tip` `__keys-tip-title` `__keys-note` `__keys-list` `__keys-row` `__keys-alt` | `--front` `--admin` `--login`；选项用 `aria-pressed`；**6 组 / 18 个选项按钮**：主题四选（纸墨 / NES 像素 / 海岛 / 终端）× 配色三选（跟随系统 / 浅色 / 深色）× 代码行号两选（关闭 / 显示）× 版式两小组（正文宽度三选 / 章节侧栏两选）× 评论区两选（显示评论 / 隐藏评论）× Vim 键两选（关 / 开）。版式组内两个小标题共用组标题 + 次级小标题 `.appearance__label`，不各占一个 `.appearance__group`；`.appearance__panel` 的 `max-height` 是 `min(76vh, 620px)`（6 组内容实测 791px，480px 会把「正文宽度」那一行按钮从中间切断）。**「Vim 按键」组标题旁有一个问号按钮 `.appearance__keys-help`**（`aria-label="查看 Vim 按键说明"` + `aria-expanded` / `aria-controls`），悬停（纯 CSS 的 `:hover`）/ 键盘聚焦（JS 判 `matches(":focus-visible")`）/ 点击（触屏路径）都靠 `is-open` 类弹出 `.appearance__keys-tip`（`role="tooltip"`，10 行 `<dl>` 速查表，`Esc` / 点浮层外 / 关菜单都会收；键盘那条刻意放 JS 里而不是 CSS 的 `:focus-visible` 兄弟选择器，否则按 `Esc` 后按钮仍握着焦点、浮层立刻弹回来）；浮层挂在 `.appearance__keys-head` 上、`right: 0; bottom: 100%` **向上展开**，因为面板是 `overflow-y: auto` 的滚动容器、会裁掉里面所有绝对定位后代，「按键」又是最后一组、往上空白最多；不用 `position: fixed` + JS 算坐标 | `_appearance.html`（base / admin base / login） |
 | 按钮 | `.btn` | — | `--primary` `--ghost` `--sm`、`.is-copied` `.is-failed` | 各页、app.js ⑤⑦ |
 | 标签 | `.chips` / `.chip` | `.chip__count` | `.chips--wrap` | `_post_card.html`、index、post、tags |
 | 状态徽标 | `.status-tag` | — | — | post.html（草稿预览） |

@@ -79,8 +79,74 @@
       </div>
     </div>
 
+    {#- Vim 按键组：组标题旁挂一个问号按钮，浮上去（或点一下）展开按键速查表。
+        浮层挂在 .appearance__keys-head 上、向上展开（bottom: 100%），原因有二：
+          · 面板 .appearance__panel 是 overflow-y: auto 的滚动容器，会裁掉里面
+            所有绝对定位后代 —— 浮层必须完整落在面板盒子里，向下/向外都会挨刀；
+          · 「按键」是最后一组、贴着面板底部，往上的空白是够的，盖在面板内
+            其他组上面正合适。为什么不用 position: fixed + JS 算坐标：fixed 相对
+            视口定位，面板滚动 / 页面滚动 / 窗口缩放都得重算，还要自己收敛边界，
+            为了一个纯说明性的浮层引入这套同步逻辑不划算。详见 style.css 里
+            .appearance__keys-tip 的注释。 -#}
     <div class="appearance__group">
-      <p class="appearance__title">按键</p>
+      <div class="appearance__keys-head">
+        <p class="appearance__title appearance__keys-title">Vim 按键</p>
+        <button type="button" class="appearance__keys-help js-keys-help"
+                id="appearance-keys-help"
+                aria-label="查看 Vim 按键说明"
+                aria-expanded="false"
+                aria-controls="appearance-keys-tip">?</button>
+        {#- role="tooltip" 而不是 dialog：浮层里只有说明文字、没有可聚焦元素，
+            不接管焦点、也不需要模态；dialog 那套（焦点陷阱 + Esc 归还）用不上。
+            点击切换是给触屏补的路径（触屏没有 hover），代价是浮层可能「停留」
+            得比经典 tooltip 久一点，Esc / 点别处都能收掉。 -#}
+        <div class="appearance__keys-tip" id="appearance-keys-tip" role="tooltip">
+          <p class="appearance__keys-tip-title">Vim 按键速查</p>
+          <p class="appearance__keys-note">开关先切成「开」；按键在页面上生效，焦点在输入框里时不生效。</p>
+          <dl class="appearance__keys-list">
+            <div class="appearance__keys-row">
+              <dt><kbd>j</kbd> / <kbd>k</kbd></dt>
+              <dd>向下 / 向上滚动一行</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>d</kbd> / <kbd>u</kbd></dt>
+              <dd>向下 / 向上滚动半屏</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>f</kbd> / <kbd>b</kbd></dt>
+              <dd>向下 / 向上滚动一屏<span class="appearance__keys-alt">空格 = <kbd>f</kbd>，Shift + 空格 = <kbd>b</kbd></span></dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>gg</kbd> / <kbd>G</kbd></dt>
+              <dd>跳到页面顶部 / 底部</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>0</kbd> / <kbd>$</kbd></dt>
+              <dd>横向滚到最左 / 最右</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>H</kbd> / <kbd>L</kbd></dt>
+              <dd>浏览器后退 / 前进</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>/</kbd></dt>
+              <dd>打开搜索</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>?</kbd></dt>
+              <dd>打开快捷键说明</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>r</kbd></dt>
+              <dd>刷新页面</dd>
+            </div>
+            <div class="appearance__keys-row">
+              <dt><kbd>Esc</kbd></dt>
+              <dd>关闭浮层</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
       <div class="appearance__choices appearance__choices--row" role="group" aria-label="Vim 键绑定">
         <button type="button" class="appearance__option js-vim-option" data-vim-value="0" aria-pressed="false">关</button>
         <button type="button" class="appearance__option js-vim-option" data-vim-value="1" aria-pressed="false">开</button>

@@ -1054,6 +1054,220 @@ button {
   line-height: 1.5;
 }
 
+/* ---- 「Vim 按键」组：标题旁的问号 + 按键速查浮层 ----
+   这一组比别的组多两样东西：标题后的问号按钮，和浮在面板内的说明浮层。
+   悬停那一条是纯 CSS 的（无 JS 也有得看）；点击 / 键盘聚焦 / Esc 收起由
+   JS 管，见 app.js 里 js-keys-help 那一段。 */
+
+/* 标题行：标题 + 问号挤在一行，同时充当浮层的定位锚点。
+   标题自己的 margin-bottom 归零，行间距统一交给 .appearance__keys-head。 */
+.appearance__keys-head {
+  /* 为什么浮层挂在这一行上、而不是挂在整个 .appearance__group 上：
+     浮层要「贴着标题上方」展开，锚点越小越准；而且 .appearance__group 里
+     还装着下面那两个开关按钮，拿整组当锚点会把浮层顶得更高、更容易顶出面板。 */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.4rem;
+}
+
+.appearance__keys-head .appearance__title {
+  margin-bottom: 0;
+}
+
+/* 组标题写的是「Vim 按键」：.appearance__title 上的 uppercase 会把 Vim 变成
+   VIM，品牌名不该被改写，所以只在这一个标题上关掉（CJK 不受大小写影响，
+   其余五组的观感没有任何变化）。 */
+.appearance__keys-title {
+  text-transform: none;
+}
+
+/* 问号按钮：小圆点大小，但用 ::before 把可点区域撑到 ~24px ——
+   视觉上不抢组标题的戏，手指/鼠标又好点（WCAG 2.5.8 的目标尺寸）。 */
+.appearance__keys-help {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+
+.appearance__keys-help::before {
+  content: "";
+  position: absolute;
+  inset: -0.28rem;
+  border-radius: 50%;
+}
+
+.appearance__keys-help:hover,
+.appearance__keys-help:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 浮层本体。
+   定位：挂在 .appearance__keys-head 上，right: 0 + bottom: 100% —— 贴着标题
+   上方、右边缘与面板内边对齐，向上展开盖住面板里上面那几组。
+
+   为什么不能用 position: fixed + JS 算坐标：
+     fixed 相对视口定位，面板一滚、页面一滚、窗口一变就得重算坐标，还要自己
+     写「超出视口就翻到另一边」的收敛逻辑；为了一个纯说明性的浮层引入这套
+     同步代码，收益完全不成比例。而且面板本身是 overflow 容器，fixed 后代虽然
+     不会被裁，却会浮在面板外面盖住页面正文，看起来像面板长到外面去了。
+
+   为什么向上展开：.appearance__panel 是 max-height + overflow-y: auto 的滚动
+   容器，overflow 会裁掉里面所有绝对定位后代 —— 浮层必须完整落在面板盒子里。
+   「按键」是面板最后一组、贴着底部，上方空白最多，所以 bottom: 100% 是唯一
+   稳妥的方向；向下展开（top: 100%）在面板滚到底时会被底边直接切掉。
+
+   宽度跟随锚点（100% = 标题行的内容宽 = 面板内宽），再拿 16rem 封顶：
+   面板本身只有 min(17.5rem, 100vw - 2rem) 宽，浮层绝不能比面板还宽。
+
+   max-height 是「浮层必须完整落在面板里」的兜底，两个数都是算出来的：
+     · 24rem —— 十行速查表的自然高度实测 355px，给到 384px 才不会出现
+       浮层自己内部滚动（内部滚动 = 最后几行被切掉，速查表就白做了）。
+     · calc(74vh - 9.5rem) —— 浮层能向上展开的最大空间，等于
+       「面板可视高 - 标题行以下的全部内容（两个开关按钮 + 底部提示行 +
+       内边距，实测 148px）」。面板可视高 ≈ 78vh，再扣掉 2px 边框和一点余量
+       就是 74vh - 9.5rem。面板滚到底时标题行离面板顶最近，那是最坏情况；
+       900px 高视口下可用空间 490px，这个上限 384px，绰绰有余。
+     横屏矮视口（740x360 之类）上它会缩成一个小盒子并转内部滚动 ——
+     宁可让浮层自己滚，也不能被面板裁掉。 */
+.appearance__keys-tip {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  width: min(100%, 16rem);
+  max-height: min(24rem, calc(74vh - 9.5rem));
+  margin-bottom: 0.45rem;
+  overflow-y: auto;
+  padding: 0.55rem 0.6rem 0.6rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-transform: none;
+  letter-spacing: normal;
+  /* 收起状态用 opacity + visibility，不用 display: none：
+     前者能淡入淡出（visibility 用 transition-delay 卡在最后一步，避免
+     淡出过程中还被读屏当成可见内容），后者一关就没了、动画也做不了。
+     pointer-events: none 让收起的浮层不挡下面那些组的点击。 */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.25rem);
+  transition: opacity 0.15s var(--ease), transform 0.15s var(--ease),
+    visibility 0s linear 0.15s;
+  pointer-events: none;
+}
+
+/* 显示：悬停（纯 CSS，无 JS 也成立）+ 点击 / 键盘聚焦（JS 加 is-open，
+   见 app.js 里 js-keys-help 那一段）。
+   键盘那条为什么不写成 CSS 的 `.appearance__keys-help:focus-visible + .appearance__keys-tip`：
+   聚焦后按 Esc 收浮层时按钮仍然握着焦点，:focus-visible 一直命中，浮层立刻又弹回来
+   —— 实测就是「Esc 按了没反应」。交给 JS 判 :focus-visible 加类，Esc 才能真的收掉
+   （代价：禁用 JS 时键盘聚焦看不到浮层，悬停仍然看得到）。 */
+.appearance__keys-help:hover + .appearance__keys-tip,
+.appearance__keys-tip.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+  pointer-events: auto;
+}
+
+.appearance__keys-tip-title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.appearance__keys-note {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+.appearance__keys-list {
+  margin: 0.4rem 0 0;
+}
+
+.appearance__keys-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.14rem 0;
+}
+
+.appearance__keys-row + .appearance__keys-row {
+  border-top: 1px solid var(--line);
+}
+
+/* 键名等宽 + 定宽：十行里 j / k、f / b、gg / G 长短不一，
+   不定宽的话说明文字会参差不齐，速查表就散了。 */
+.appearance__keys-row dt {
+  flex: none;
+  width: 4.25rem;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.appearance__keys-row dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* 键位提示（kbd）不在 .prose 里，.prose kbd 那套样式管不到这里，单独给一份。 */
+.appearance__keys-tip kbd {
+  display: inline-block;
+  min-width: 1rem;
+  padding: 0 0.2rem;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* 「空格 = f，Shift + 空格 = b」这类补充说明：换行占一行、再淡一点，
+   不然 f / b 那行会被撑成三行。 */
+.appearance__keys-alt {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.6875rem;
+  opacity: 0.85;
+}
+
+/* reduced-motion：浮层的淡入淡出降级成瞬时（通用规则只压时长，这里把位移也去掉）。 */
+@media (prefers-reduced-motion: reduce) {
+  .appearance__keys-tip {
+    transform: none;
+    transition: none;
+  }
+}
+
 [data-theme="dark"] .ico-sun,
 .ico-moon {
   display: none;

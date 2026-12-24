@@ -899,13 +899,14 @@ python3 scripts/check_version.py                   # CHANGELOG 顶部 ↔ docker
 | 版式 | 正文宽度 | `.js-width-option` `data-width-value="narrow\|normal\|wide"`（3 个） | 本轮新增 |
 | 版式 | 章节侧栏 | `.js-toc-option` `data-toc-value="1\|0"`（显示 / 隐藏，2 个） | 本轮新增 |
 | 内容 | 评论区 | `.js-comments-option` `data-comments-value="1\|0"`（显示评论 / 隐藏评论，2 个） | 本轮新增 |
-| 按键 | Vim 键绑定 | `.js-vim-option` `data-vim-value="0\|1"`（关 / 开，2 个） | 本轮新增 |
+| Vim 按键 | Vim 键绑定（标题旁有问号说明浮层） | `.js-vim-option` `data-vim-value="0\|1"`（关 / 开，2 个） | 本轮新增 |
 
-共 **6 组 / 18 个按钮**，全部走 `aria-pressed`，与前三组共用 `.appearance__option` 样式。
+共 **6 组 / 18 个选项按钮**（`.appearance__option`，全部走 `aria-pressed`，与前三组共用同一套样式；「Vim 按键」组标题旁那个问号说明按钮 `.appearance__keys-help` 不计入）。
 
+- **「Vim 按键」组标题旁多一个问号按钮**：`.appearance__keys-help`（`aria-label="查看 Vim 按键说明"` + `aria-expanded` / `aria-controls`），悬停（纯 CSS 的 `:hover`，无 JS 也成立）或键盘聚焦（JS 判 `matches(":focus-visible")` 后加 `is-open`）弹出 `.appearance__keys-tip`（`role="tooltip"`，10 行 `<dl>` 速查表），点击切换 `is-open`（触屏没有 hover），`Esc` / 点浮层外 / 关掉外观菜单都会收起。键盘那条刻意放在 JS 里而不是 CSS 的 `:focus-visible` 兄弟选择器：聚焦后按 `Esc` 收浮层时按钮仍握着焦点，`:focus-visible` 一直命中，浮层会立刻弹回来。浮层挂在 `.appearance__keys-head` 上、`right: 0; bottom: 100%` **向上展开**：面板 `.appearance__panel` 是 `overflow-y: auto` 的滚动容器，会裁掉里面所有绝对定位后代，浮层必须完整落在面板盒子里；「按键」是最后一组、贴着面板底部，往上的空白最多。不用 `position: fixed` + JS 算坐标（面板/页面滚动、窗口缩放都要重算，且 fixed 会浮到面板外面盖住正文）。
 - **版式组内部不再各占一个 `.appearance__group`**：两个小标题（正文宽度 / 章节侧栏）共用一个组标题 + 次级小标题 `.appearance__label`（`.appearance__choices--row` 让按钮排成一行），视觉上才是一个板块，否则面板会被组间距撑得更长。
 - **面板高度**：`.appearance__panel` 的 `max-height` 从 `min(70vh, 480px)` 放宽到 `min(76vh, 620px)`。6 组内容实测高 **791px**，480px 的面板只露出 478px，正好把「正文宽度」那一行按钮从中间切断（第一眼像渲染 bug 而不是「下面还有内容」）；900px 高的视口下 `min(76vh, 620px) = 620px`（`clientHeight` 618，含 2px 边框），能完整露出整个「版式」组，滚动量减半。矮视口仍受 76vh 约束，不会顶出屏幕。
-- **「版式」组的两行设置只在宽屏 ≥1100px 看得出差别**（「内容」的评论区显隐与「按键」的 Vim 开关不受宽度约束）：窄屏本来就是单栏，而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（见 §17.5），在这里动它等于把手机上的目录一起杀掉。菜单底部提示行已写明「版式设置只在宽屏看得出差别」。
+- **「版式」组的两行设置只在宽屏 ≥1100px 看得出差别**（「内容」的评论区显隐与「Vim 按键」的 Vim 开关不受宽度约束）：窄屏本来就是单栏，而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（见 §17.5），在这里动它等于把手机上的目录一起杀掉。菜单底部提示行已写明「版式设置只在宽屏看得出差别」。
 
 ### 18.2 版式 / 内容开关的契约
 
@@ -924,6 +925,8 @@ python3 scripts/check_version.py                   # CHANGELOG 顶部 ↔ docker
 ### 18.3 Vim 键绑定（`vim_keys`，默认关）
 
 开关：`<html data-vim-keys="1">` 才生效。**每次按键现读属性** —— 菜单里随手一按就能开/关，不必刷新页面。
+
+外观菜单里这一组叫「**Vim 按键**」（§18.1），组标题旁有个问号按钮 `.appearance__keys-help`：悬停 / 键盘聚焦 / 点击都会弹出同一份速查表（`.appearance__keys-tip`，`role="tooltip"`；悬停那一条是纯 CSS，键盘聚焦 / 点击 / `Esc` 由 `app.js` 管），下面那张表就是它的内容来源。按 `?` 打开的则是另一份（命令面板样式的原生 `<dialog>`，§18.3 第 3 条），两者内容一致、形态不同。
 
 | 键 | 行为 | 键 | 行为 |
 |---|---|---|---|

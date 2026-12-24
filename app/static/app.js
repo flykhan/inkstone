@@ -281,6 +281,82 @@
     });
   });
 
+  /* 「Vim 按键」组标题旁那个问号的小说明浮层（.appearance__keys-tip）。
+     分工：悬停那一条在 CSS 里（.appearance__keys-help:hover），没 JS 也有得看；
+     点击与键盘聚焦由这里管（is-open 类），另外三件事：
+       1. 点击切换：触屏没有 hover，必须留一条点击路径；
+       2. 键盘聚焦：Tab 进来时展开 —— 用 matches(":focus-visible") 判，而不是在
+          CSS 里写 :focus-visible 兄弟选择器：聚焦后按 Esc 收浮层时按钮还握着焦点，
+          :focus-visible 一直命中，浮层会立刻弹回来（实测就是「Esc 按了没反应」）。
+          鼠标点击也会让按钮拿到焦点，但那时 matches(":focus-visible") 是 false，
+          交给点击路径管，否则「再点一次收起」会被焦点态顶回去；
+       3. Esc 收起，并拦住冒泡 —— 外观菜单自己也有 Esc 关闭逻辑（上面
+          menu.addEventListener("keydown")），不拦的话第一次 Esc 会把浮层和
+          整个菜单一起关掉，得按两次才回到原状；
+       4. 菜单关掉 / 点浮层外面时跟着收，避免「面板关了浮层还挂着」。 */
+  var keysHelp = $(".js-keys-help");
+  if (keysHelp) {
+    var keysTip = doc.getElementById(keysHelp.getAttribute("aria-controls"));
+    var keysHead = keysHelp.closest(".appearance__keys-head");
+    var keysMenu = keysHelp.closest("details.appearance");
+
+    var setKeysTip = function (open) {
+      if (!keysTip) {
+        return;
+      }
+      keysTip.classList.toggle("is-open", open);
+      keysHelp.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+
+    var isKeyboardFocus = function () {
+      // :focus-visible 在旧浏览器上可能整个不支持，matches 会抛错 —— 兜住，
+      // 退化成「只要聚焦就展开」。
+      try {
+        return keysHelp.matches(":focus-visible");
+      } catch (error) {
+        return true;
+      }
+    };
+
+    keysHelp.addEventListener("click", function () {
+      // 点浮层外面那条（下面 doc 上的监听）看到的是 head 内部，不会误收。
+      setKeysTip(!keysTip || !keysTip.classList.contains("is-open"));
+    });
+
+    keysHelp.addEventListener("focus", function () {
+      if (isKeyboardFocus()) {
+        setKeysTip(true);
+      }
+    });
+
+    keysHelp.addEventListener("blur", function () {
+      setKeysTip(false);
+    });
+
+    keysHelp.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setKeysTip(false);
+      }
+    });
+
+    if (keysMenu) {
+      // details 关闭时 toggle 也触发（open 变 false），顺手把浮层收掉。
+      keysMenu.addEventListener("toggle", function () {
+        if (!keysMenu.open) {
+          setKeysTip(false);
+        }
+      });
+    }
+
+    doc.addEventListener("click", function (event) {
+      if (keysTip && keysTip.classList.contains("is-open") &&
+          keysHead && !keysHead.contains(event.target)) {
+        setKeysTip(false);
+      }
+    });
+  }
+
   if (window.matchMedia) {
     var mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     var onSystemTheme = function (event) {
