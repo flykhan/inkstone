@@ -264,13 +264,14 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:011c9c0c241767296a9d8af75b118fa032b0e7d93b124e571c2d374d91ff2902
+sha256:b364e1358e7c04ca45937d9d275bfce7ccee366778a80fd4e673ccec320692fa
 ```
 
 
 | Tag | 说明 |
 |---|---|
-| `2.14.0` | 固定版本（当前最新：版式设置 + Vim 键绑定 + 评论区开关 + 双语 README + 演示站） |
+| `2.15.0` | 固定版本（当前最新：GitHub Pages 在线演示站 + 正文宽度/章节侧栏开关 + Vim 键绑定 + 双语 README） |
+| `2.14.0` | 版式设置、Vim 键绑定、评论区开关、文章页精简、双语 README、演示站 |
 | `2.13.4` | 目录跳转偏移修复（标题不再被吸顶栏挡住） |
 | `2.13.3` | 首页报头标题只在中文标点处换行 |
 | `2.13.2` | 首页去掉右侧栏 |
