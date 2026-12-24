@@ -111,6 +111,10 @@
 
   --shell: 1120px;
   --reading: 680px;
+  /* 首页主列的版心：首页侧栏删掉后主列收成单列，用这条 token 定宽居中。
+     720px 与文章页 --reading(680px) 同一量级，摘要行宽约 36 字。
+     用 rem 不用 px：用户把浏览器默认字号调大时版心跟着长，行长不至于爆掉。 */
+  --home-measure: 45rem;
   --header-h: 68px;
   /* 右下「回到顶部」按钮离底边的距离。做成 token 是因为 .toc-fab 要贴在它正上方，
      两者必须共用同一个值（见 .toc-fab 与 .to-top 的注释）。
@@ -1158,8 +1162,7 @@ button {
   user-select: none;
 }
 
-img.avatar,
-img.side-card__avatar {
+img.avatar {
   object-fit: cover;
   padding: 0;
   border: 1px solid var(--line);
@@ -1209,7 +1212,15 @@ img.side-card__avatar {
   font-weight: 600;
   line-height: 1.36;
   letter-spacing: -0.005em;
-  text-wrap: pretty;
+  /* balance 而不是 pretty：报头标题只有 2 行，pretty 只保证末行不过短，
+     balance 会让两行长度接近。720px 版心下实测：加了 balance 之后断行从
+     「…写过的代码，和一 / 些没地方放的生活碎片。」变成
+     「…写过的代码，/ 和一些没地方放的生活碎片。」，落回词界。
+     word-break: auto-phrase 是 CJK 按词界断行的正确声明（Chrome 119+ 支持），
+     但实测对这条标题没有可观察效果 —— 真正起作用的是 balance；
+     留着是因为它是这条属性该有的取值，不支持时整条失效、无副作用。 */
+  text-wrap: balance;
+  word-break: auto-phrase;
 }
 
 .masthead__meta {
@@ -1433,139 +1444,6 @@ img.side-card__avatar {
 
 .entry:hover .entry__media img {
   transform: scale(1.04);
-}
-
-/* ---------- 7. 侧栏 ---------- */
-
-.home__side {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.side-card {
-  padding: 1.35rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-
-.side-card--author {
-  text-align: center;
-}
-
-.side-card__avatar {
-  display: inline-grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 0.75rem;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-family: var(--font-serif);
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-.side-card__name {
-  margin-bottom: 0.35rem;
-  font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.side-card__bio {
-  margin-bottom: 1rem;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  line-height: 1.7;
-}
-
-.side-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  margin: 0 0 1rem;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.side-stats dt {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.08em;
-}
-
-.side-stats dd {
-  margin: 0.15rem 0 0;
-  font-family: var(--font-serif);
-  font-size: 1.125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.side-card__links {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.side-card__title {
-  margin-bottom: 0.9rem;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.chips--wrap {
-  gap: 0.4rem;
-}
-
-.side-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.side-list li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px dashed var(--line);
-  font-size: 0.875rem;
-}
-
-.side-list li:last-child {
-  border-bottom: 0;
-}
-
-.side-list a {
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.side-list a:hover {
-  color: var(--accent);
-}
-
-.side-list time {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-}
-
-.side-card__more {
-  margin: 0.9rem 0 0;
-  font-size: var(--fs-sm);
 }
 
 /* ---------- 8. 分页 ---------- */
@@ -4033,8 +3911,6 @@ mark.hl {
 [data-skin="nes"] .kicker,
 [data-skin="nes"] .section-head__meta,
 [data-skin="nes"] .btn-icon__kbd,
-[data-skin="nes"] .side-card__title,
-[data-skin="nes"] .side-stats dt,
 [data-skin="nes"] .archive__year-num,
 [data-skin="nes"] .archive__year-count,
 [data-skin="nes"] .archive__date,
@@ -4056,7 +3932,6 @@ mark.hl {
 [data-skin="nes"] .chip__count,
 [data-skin="nes"] .appearance__option-desc,
 [data-skin="nes"] .appearance__title,
-[data-skin="nes"] .side-list time,
 [data-skin="nes"] .related__date {
   font-family: var(--font-pixel);
 }
@@ -4224,7 +4099,6 @@ mark.hl {
 }
 
 [data-skin="nes"] .avatar,
-[data-skin="nes"] .side-card__avatar,
 [data-skin="nes"] .comment__avatar,
 [data-skin="nes"] .admin-user__avatar {
   border: 2px solid var(--ink);
@@ -4265,7 +4139,6 @@ mark.hl {
   text-underline-offset: 3px;
 }
 
-[data-skin="nes"] .side-card,
 [data-skin="nes"] .about,
 [data-skin="nes"] .post-nav__item,
 [data-skin="nes"] .author-box,
@@ -4600,8 +4473,7 @@ mark.hl {
   text-shadow: 4px 4px 0 var(--line-2);
 }
 
-[data-skin="nes"] .sys-stat,
-[data-skin="nes"] .side-stats {
+[data-skin="nes"] .sys-stat {
   border-color: var(--line-2);
 }
 
@@ -4663,8 +4535,6 @@ mark.hl {
 [data-skin="island"] .kicker,
 [data-skin="island"] .section-head__meta,
 [data-skin="island"] .btn-icon__kbd,
-[data-skin="island"] .side-card__title,
-[data-skin="island"] .side-stats dt,
 [data-skin="island"] .archive__year-num,
 [data-skin="island"] .archive__year-count,
 [data-skin="island"] .archive__date,
@@ -4686,12 +4556,10 @@ mark.hl {
 [data-skin="island"] .chip__count,
 [data-skin="island"] .appearance__option-desc,
 [data-skin="island"] .appearance__title,
-[data-skin="island"] .side-list time,
 [data-skin="island"] .related__date {
   font-family: var(--font-rounded);
 }
 
-[data-skin="island"] .side-card__title,
 [data-skin="island"] .toc__title {
   letter-spacing: 0.12em;
 }
@@ -4903,7 +4771,6 @@ mark.hl {
 }
 
 [data-skin="island"] .avatar,
-[data-skin="island"] .side-card__avatar,
 [data-skin="island"] .comment__avatar,
 [data-skin="island"] .admin-user__avatar {
   background: var(--island-mint-soft);
@@ -4985,7 +4852,6 @@ mark.hl {
 
 /* --- 9. 卡片组：默认不挂阴影，靠边框与纸色分层 --- */
 
-[data-skin="island"] .side-card,
 [data-skin="island"] .about,
 [data-skin="island"] .post-nav__item,
 [data-skin="island"] .author-box,
@@ -5020,15 +4886,6 @@ mark.hl {
   border: 2px dashed var(--line-2);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-[data-skin="island"] .side-stats {
-  border-top: 1px dashed var(--line);
-  border-bottom: 1px dashed var(--line);
-}
-
-[data-skin="island"] .side-stats dd {
-  font-family: var(--font-rounded);
 }
 
 /* --- 10. 归档 / 标签索引 --- */
@@ -5395,8 +5252,7 @@ mark.hl {
   font-weight: 900;
 }
 
-[data-skin="island"] .sys-stat,
-[data-skin="island"] .side-stats {
+[data-skin="island"] .sys-stat {
   border-color: var(--line);
 }
 
@@ -5572,10 +5428,6 @@ mark.hl {
 [data-skin="bubbletea"] .appearance__option-desc,
 [data-skin="bubbletea"] .chip__count,
 [data-skin="bubbletea"] .avatar,
-[data-skin="bubbletea"] .side-card__avatar,
-[data-skin="bubbletea"] .side-card__name,
-[data-skin="bubbletea"] .side-stats dd,
-[data-skin="bubbletea"] .side-list time,
 [data-skin="bubbletea"] .archive__month-title,
 [data-skin="bubbletea"] .archive__date,
 [data-skin="bubbletea"] .tag-index__name,
@@ -5608,14 +5460,12 @@ mark.hl {
 [data-skin="bubbletea"] .article__meta,
 [data-skin="bubbletea"] .masthead__meta,
 [data-skin="bubbletea"] .footer__meta,
-[data-skin="bubbletea"] .side-card__title,
 [data-skin="bubbletea"] .toc__title,
 [data-skin="bubbletea"] .cmdk__foot,
 [data-skin="bubbletea"] .code-block__bar {
   line-height: 1.35;
 }
 
-[data-skin="bubbletea"] .side-card__title,
 [data-skin="bubbletea"] .toc__title,
 [data-skin="bubbletea"] .section-head__title {
   letter-spacing: 0.1em;
@@ -5885,7 +5735,6 @@ mark.hl {
 }
 
 [data-skin="bubbletea"] .avatar,
-[data-skin="bubbletea"] .side-card__avatar,
 [data-skin="bubbletea"] .comment__avatar,
 [data-skin="bubbletea"] .admin-user__avatar {
   border: 1.5px solid var(--line);
@@ -6014,7 +5863,6 @@ mark.hl {
 
 /* --- 9. 卡片组：硬边框分层，不用柔和阴影 --- */
 
-[data-skin="bubbletea"] .side-card,
 [data-skin="bubbletea"] .about,
 [data-skin="bubbletea"] .post-nav__item,
 [data-skin="bubbletea"] .author-box,
@@ -6037,7 +5885,6 @@ mark.hl {
   box-shadow: 3px 3px 0 0 var(--bt-shadow);
 }
 
-[data-skin="bubbletea"] .side-card__title::before,
 [data-skin="bubbletea"] .toc__title::before {
   content: "## ";
   color: var(--accent);
@@ -6057,35 +5904,6 @@ mark.hl {
   border: 1.5px dashed var(--line-2);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-[data-skin="bubbletea"] .side-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.2rem 0.35rem;
-  /* 三项统计 + 两个 ` • ` 要能挤进 288px 的侧栏一行，字号比正文小一档 */
-  font-size: var(--fs-xs);
-  border-top: 1.5px dashed var(--line);
-  border-bottom: 1.5px dashed var(--line);
-}
-
-[data-skin="bubbletea"] .side-stats > div {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-}
-
-[data-skin="bubbletea"] .side-stats > div + div::before {
-  content: " • ";
-  color: var(--bt-squid);
-  white-space: pre;
-}
-
-[data-skin="bubbletea"] .side-stats dd {
-  color: var(--accent);
-  font-size: 0.9375rem;
 }
 
 /* --- 10. 归档 / 标签索引 --- */
@@ -6410,12 +6228,12 @@ mark.hl {
 
 /* 页脚分隔符：DOM 里写的是 `·`，这里换成 ` • `（font-size:0 藏掉原文） */
 [data-skin="bubbletea"] .footer__sep,
-[data-skin="bubbletea"] .side-card__links span {
+[data-skin="bubbletea"] .footer__sep {
   font-size: 0;
 }
 
 [data-skin="bubbletea"] .footer__sep::before,
-[data-skin="bubbletea"] .side-card__links span::before {
+[data-skin="bubbletea"] .footer__sep::before {
   content: " • ";
   color: var(--bt-squid);
   font-size: var(--fs-xs);
@@ -6573,8 +6391,7 @@ mark.hl {
   color: var(--ink);
 }
 
-[data-skin="bubbletea"] .sys-stat,
-[data-skin="bubbletea"] .side-stats {
+[data-skin="bubbletea"] .sys-stat {
   border-color: var(--line);
 }
 
@@ -6663,14 +6480,22 @@ mark.hl {
 }
 
 @media (min-width: 960px) {
+  /* 首页收成单列：侧栏整块删掉了（三张卡的内容在 masthead / 顶栏导航 / 主列
+     文章列表里各有一份），主列不再需要给 aside 让出 288px。
+     max-width 必须把 .shell 两侧 padding 算进去（2 × clamp(1.125rem,4vw,2rem)），
+     否则内容宽只剩 720-64=656，比改动前的 712 还窄。单列本身由 .home 基础规则
+     的 grid-template-columns: minmax(0,1fr) 提供，这里不用重复声明。 */
   .home {
-    grid-template-columns: minmax(0, 1fr) 288px;
+    max-width: calc(var(--home-measure) + clamp(2.25rem, 8vw, 4rem));
+    margin-inline: auto;
   }
 
-  .home__side {
-    position: sticky;
-    top: calc(var(--header-h) + 2rem);
-    align-self: start;
+  /* masthead 自身就是 .shell（class="masthead shell"），跟着主列一起收窄居中，
+     左右边缘才和精选卡、文章列表对齐。分隔线 .masthead::after 用的是同一组
+     padding，不用另改。 */
+  .masthead {
+    max-width: calc(var(--home-measure) + 2 * clamp(1.125rem, 4vw, 2rem));
+    margin-inline: auto;
   }
 }
 
@@ -7048,7 +6873,6 @@ mark.hl {
   [data-skin="bubbletea"] .btn,
   [data-skin="bubbletea"] .pager__step,
   [data-skin="bubbletea"] .feature,
-  [data-skin="bubbletea"] .side-card,
   [data-skin="bubbletea"] .about,
   [data-skin="bubbletea"] .post-nav__item,
   [data-skin="bubbletea"] .author-box,

@@ -66,17 +66,24 @@ def _pagination(page: int, total_pages: int, total_items: int, base_url: str) ->
     }
 
 
-def _sidebar_sections(tag_limit: int = 12, recent_limit: int = 5) -> dict:
-    """首页侧栏数据：作者统计、热门标签、最近更新。"""
-    all_tags = repo.all_tags()
-    recent = repo.list_published(recent_limit, 0)
+def _home_stats() -> dict:
+    """首页 masthead 的站点统计：文章数、标签数、最近更新日期。
+
+    原来这里还返回侧栏用的 tags / recent / view_count。首页侧栏已经整块删掉
+    （三张卡的内容在 masthead、顶栏导航、主列文章列表里各有一份），这三个字段
+    随之没有消费者：标签走顶栏「标签」与 /tags 全量页，最近更新就是主列前几篇，
+    view_count 没有任何出口。每次首页渲染因此少打两次查询：total_views() 一次，
+    list_published 从 5 条降到 1 条。
+
+    函数名从 _sidebar_sections 改成 _home_stats —— 已经没有「sections」了。
+    注意 SPEC.md 14.5 还按旧名字和旧字段记录这张表，本次没动文档，需要跟着改。
+    """
+    latest = repo.list_published(1, 0)
     return {
+        # masthead 的「15 篇文章 · 11 个标签 · 最近更新 2026-12-24」三项
         "post_count": repo.count_published(),
-        "tag_count": len(all_tags),
-        "view_count": repo.total_views(),
-        "tags": all_tags[:tag_limit],
-        "recent": recent,
-        "last_updated": recent[0]["published_at"] if recent else None,
+        "tag_count": len(repo.all_tags()),
+        "last_updated": latest[0]["published_at"] if latest else None,
     }
 
 
@@ -327,7 +334,7 @@ def _index_page(request: Request, page: int):
         "index.html",
         posts=posts,
         featured=featured,
-        sidebar=_sidebar_sections(),
+        stats=_home_stats(),
         pagination=_pagination(page, total_pages, total, "/"),
         page_title=page_title,
         description=description,

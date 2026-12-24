@@ -168,7 +168,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `posts`: list[dict]，每项为 `posts` 全字段 + `reading_time:int` + `tag_list:list[str]` + `cover_url:str`（正文首图，相对路径原样返回）；**第 1 页不再剔除精选文章**（2.13.0 起精选是额外的高亮，见 §17.3）
 - `featured`: list[dict]，仅第 1 页且策略未关闭、且确实取到文章时存在（否则为空列表），元素字段同上，长度 = `featured_count`（1–3）；`featured_mode == "views"` 时按阅读量取，否则按手动标记取
 - `featured_mode`: `"manual"|"views"|"off"`，模板用它决定精选区 kicker 文案（手动写「精选」、按阅读量写「最热」）
-- `sidebar`: `{post_count:int, tag_count:int, view_count:int, tags:list[{name,count}]（最多 12）, recent:list[post]（最多 5）, last_updated:str|None}`
+- `stats`: `{post_count:int（masthead 的「N 篇文章」）, tag_count:int（「N 个标签」）, last_updated:str|None（「最近更新 YYYY-MM-DD」）}`
 - `pagination`: `{page:int, total_pages:int, total_items:int, prev_url:str|None, next_url:str|None, page_urls:dict[int,str]}`
 - `page_title`: `"首页"` 或 `"第 2 页"`
 
@@ -529,7 +529,7 @@ def _split_tags(raw: str | None) -> list[str]
 
 无 `q` 时直接返回 `{"query": "", "total": 0, "results": []}`，不查库。
 
-### 14.5 分页与首页侧栏
+### 14.5 分页与首页统计
 
 `_pagination(page, total_pages, total_items, base_url)` 返回：
 
@@ -542,16 +542,15 @@ def _split_tags(raw: str | None) -> list[str]
 | `next_url` | str \| None | 最后一页为 None |
 | `page_urls` | dict[int, str] | `1..total_pages` 每页地址；第 1 页是 `base_url` 本身，第 N 页是 `base_url.rstrip('/') + '/page/N'` |
 
-`_sidebar_sections(tag_limit: int = 12, recent_limit: int = 5)` 返回：
+`_home_stats()` 返回（以 `stats` 注入 `index.html`；原来叫 `_sidebar_sections`、返回 6 个字段。
+首页侧栏删掉后 `view_count` / `tags` / `recent` 没有消费者，随之移除 —— 每页少打两次查询：
+`total_views()` 一次、`list_published(5, 0)` 降到 `list_published(1, 0)`）：
 
 | 键 | 类型 | 说明 |
 |---|---|---|
-| `post_count` | int | 已发布文章数 |
-| `tag_count` | int | 标签种数 |
-| `view_count` | int | `total_views()` |
-| `tags` | list[dict] | 前 12 个热门标签 `{name, count}` |
-| `recent` | list[dict] | 最近 5 篇已发布文章（完整 post dict） |
-| `last_updated` | str \| None | 最近一篇的 `published_at`，无文章时 None |
+| `post_count` | int | 已发布文章数（`repo.count_published()`，masthead 的「N 篇文章」） |
+| `tag_count` | int | 标签种数（`len(repo.all_tags())`，masthead 的「N 个标签」） |
+| `last_updated` | str \| None | 最近一篇的 `published_at`（`repo.list_published(1, 0)`），无文章时 None |
 
 ### 14.6 feed 与 sitemap
 
