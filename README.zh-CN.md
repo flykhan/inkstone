@@ -264,13 +264,14 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:1ba7e07d515d843c139e919bbae91c8cac78f4413acd98d8a7d54b7bc4df950a
+sha256:d73a6c52f7d87aa4b4926b3886fdb667e0d6d126d5b1c62a84d3c11527c17744
 ```
 
 
 | Tag | 说明 |
 |---|---|
-| `2.17.0` | 固定版本（当前最新：标签页词云视图、关于页贡献热力图、字体切换） |
+| `2.18.0` | 固定版本（当前最新：贡献热力图可交互、Unifont 中文子集、面板选完不收起） |
+| `2.17.0` | 标签页词云视图、关于页贡献热力图、字体切换 |
 | `2.16.0` | 外观菜单拆成「外观 / 版式 / 阅读」三个独立菜单 |
 | `2.15.0` | GitHub Pages 在线演示站、正文宽度/章节侧栏开关、Vim 键绑定、双语 README |
 | `2.14.0` | 版式设置、Vim 键绑定、评论区开关、文章页精简、双语 README、演示站 |
