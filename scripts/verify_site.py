@@ -52,6 +52,9 @@ ALLOWED_LINK_STATUS = (200, 301, 302, 304, 405)
 # 与 app/utils.py 的 DESCRIPTION_MAX 保持一致：搜索结果摘要的常见上限。
 DESCRIPTION_MAX = 155
 
+# 主题皮肤 id 白名单：与 app/templating.py、app/routes_admin.py、app/static/app.js 同步。
+SKIN_IDS = ("ink", "nes", "island")
+
 USER_AGENT = "inkstone-verify-site/1.0 (+stdlib urllib)"
 
 SECTION_REACH = "1. 页面可达性"
@@ -804,7 +807,7 @@ def verify_html(ctx: Context) -> None:
             checker.passed(SECTION_HTML, f"{path} 站内资源", detail)
 
     # 9) 主题皮肤：html 同时带 data-skin / data-default-skin，且值与站点默认一致；
-    #    页头/侧栏的「外观」菜单提供 ink/nes 与 跟随系统/浅色/深色 选项。
+    #    页头/侧栏的「外观」菜单提供 ink/nes/island 与 跟随系统/浅色/深色 选项。
     skin_offenders: list[str] = []
     menu_offenders: list[str] = []
     for path, html_text, _scan in ctx.pages:
@@ -814,7 +817,10 @@ def verify_html(ctx: Context) -> None:
         default_match = re.search(r'\bdata-default-skin="([^"]+)"', tag)
         if not skin_match or not default_match:
             skin_offenders.append(f"{path}（缺 data-skin 或 data-default-skin）")
-        elif skin_match.group(1) not in ("ink", "nes") or default_match.group(1) not in ("ink", "nes"):
+        elif (
+            skin_match.group(1) not in SKIN_IDS
+            or default_match.group(1) not in SKIN_IDS
+        ):
             skin_offenders.append(
                 f"{path}（data-skin={skin_match.group(1)!r} / default={default_match.group(1)!r}）"
             )
@@ -826,7 +832,7 @@ def verify_html(ctx: Context) -> None:
         missing: list[str] = []
         if 'class="appearance ' not in html_text and 'class="appearance"' not in html_text:
             missing.append("外观菜单")
-        for value in ("ink", "nes"):
+        for value in SKIN_IDS:
             if f'data-skin-value="{value}"' not in html_text:
                 missing.append(f"皮肤选项 {value}")
         for value in ("system", "light", "dark"):
@@ -846,9 +852,9 @@ def verify_html(ctx: Context) -> None:
     _aggregate(
         checker,
         SECTION_HTML,
-        "每页都有「外观」菜单（ink/nes × 跟随系统/浅色/深色）",
+        "每页都有「外观」菜单（ink/nes/island × 跟随系统/浅色/深色）",
         menu_offenders,
-        f"{count} 个页面均含外观菜单、两种皮肤与三种配色选项",
+        f"{count} 个页面均含外观菜单、三种皮肤与三种配色选项",
     )
 
 

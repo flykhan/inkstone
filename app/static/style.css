@@ -18,6 +18,39 @@
   src: url("/static/fonts/press-start-2p-latin.woff2") format("woff2");
 }
 
+/* island 海岛皮肤的拉丁圆体（Nunito 500 / 700 / 900，SIL OFL 1.1，随仓库自托管）。
+   三份都只是拉丁子集，且只有 data-skin="island" 下的元素引用 --font-rounded，
+   所以 ink / nes 皮肤一个字都不会下载它们；中文字形继续走系统圆体栈，不额外请求。 */
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/fonts/nunito-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/nunito-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("/static/fonts/nunito-latin-900-normal.woff2") format("woff2");
+}
+
+/* 圆体只给 island：ink / nes 的字体栈一个字都不改。 */
+[data-skin="island"] body,
+[data-skin="island"] .admin-body {
+  font-family: var(--font-rounded);
+}
+
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
@@ -37,6 +70,10 @@
   --ink: #1a1815;
   --ink-2: #47423a;
   --muted: #6f685c;
+  /* 代码块工具条（语言角标 / 复制按钮）专用：它压在 --code-bg 上，
+     而 --code-bg 在 island 皮肤下恒为深棕，跟 --muted 服务的浅色纸面
+     对亮度的要求方向相反（浅色主题下 --muted 必须够暗），无法共用一个值。 */
+  --code-muted: #6f685c;
   --line: #e9e2d6;
   --line-2: #d8cfbf;
   --accent: #b34527;
@@ -92,6 +129,7 @@
   --ink: #ece6da;
   --ink-2: #c8c1b3;
   --muted: #938b7d;
+  --code-muted: #938b7d;
   --line: #2b2823;
   --line-2: #3b372f;
   --accent: #e08a63;
@@ -116,6 +154,9 @@
   --ink: #1c1e22;
   --ink-2: #383d43;
   --muted: #595e64;
+  /* 代码块工具条文字：nes 的代码底是浅色，直接沿用本块的 --muted，
+     不跟着 :root 的 #6f685c 走（那是 ink 的值，nes 不该被顺手改掉） */
+  --code-muted: #595e64;
   --line: #c7c0ad;
   --line-2: #212529;
   --accent: #a42a1b;
@@ -142,6 +183,7 @@
   --ink: #f2efe4;
   --ink-2: #c9cdd5;
   --muted: #a3a9b3;
+  --code-muted: #a3a9b3;
   --line: #353b49;
   --line-2: #d7d3c7;
   --accent: #ff8573;
@@ -154,6 +196,146 @@
   --on-overlay: #fffdf4;
   --shadow-1: 4px 4px 0 #000000;
   --shadow-2: 6px 6px 0 #000000;
+}
+
+/* island 海岛皮肤：设计语言移植自 animal-island-ui
+   https://github.com/guokaigdg/animal-island-ui （MIT，Copyright (c) 2026 guokaigdg）。
+   暖奶油纸底 + 羊皮纸卡片 + 大地棕正文 + 薄荷青点缀，大圆角 pill、3D 游戏按键、
+   燕尾飘带、波点墙纸。上游没有暗色变体，下面第二个块是我们自行扩展的。
+
+   相对上游刻意压深了两处颜色，都是 WCAG AA 逼出来的：
+   1. 上游主色薄荷青在奶油底上只有约 1.7:1，当文字/链接色等于消失。所以 --accent
+      改用压深的青绿做「文字安全色」，原始薄荷青保留成 --island-mint 只做装饰。
+   2. 上游次级文字色在奶油底上约 2.6:1，--muted 因此压深到 AA 以上。
+
+   本块只能出现 --xxx: value; 声明：check_tokens.py 用 ^\[data-skin="island"\]
+   非贪婪截取本块，块内一旦出现花括号，后面的声明会被整段截断。 */
+[data-skin="island"] {
+  --bg: #f8f8f0;
+  --bg-deep: #efe8d8;
+  --surface: #f7f3df;
+  --surface-2: #f4eddd;
+  --ink: #6b4a2a;
+  --ink-2: #6f5738;
+  --muted: #6b5636;
+  --line: #e2d9c6;
+  --line-2: #c4b89e;
+  --accent: #0f7a6f;
+  --accent-strong: #0a5c54;
+  --accent-soft: rgba(25, 200, 185, 0.14);
+  /* 上游成功绿 #6fba2c 在奶油底上只有 2.2:1，压到 AA 以上才留给正文用 */
+  --pine: #3d7a32;
+  --code-bg: #2b2118;
+  /* 代码块工具条文字：--muted 是给浅色纸面配的，压不住深棕代码底，单独给一个亮的 */
+  --code-muted: #b09a80;
+  --grain: rgba(121, 79, 39, 0.03);
+  --on-accent: #ffffff;
+  --on-overlay: #ffffff;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius: 20px;
+  --radius-lg: 28px;
+  --shadow-1: 0 2px 4px 0 rgba(61, 52, 40, 0.06);
+  --shadow-2: 0 3px 10px 0 rgba(61, 52, 40, 0.1);
+  --font-rounded: ui-rounded, "Nunito", "Hiragino Maru Gothic ProN", "Yuanti SC",
+    "YouYuan", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", system-ui, sans-serif;
+
+  /* island 专用：下游（highlight.css / 本文件 24c 节）按这些名字引用，不要改名。
+     它们只在 [data-skin="island"] 作用域内被引用，公共规则里出现就是 bug。 */
+  --island-mint: #19c8b9;
+  --island-mint-hover: #3dd4c6;
+  --island-mint-active: #11a89b;
+  --island-mint-soft: #e6f9f6;
+  --island-brown: #794f27;
+  --island-brown-body: #725d42;
+  --island-parchment: #f7f3df;
+  --island-cream: #f8f8f0;
+  --island-panel: #fffdf7;
+  --island-shadow-btn: #bdaea0;
+  --island-shadow-input: #d4c9b4;
+  --island-shadow-sm: 0 2px 4px 0 rgba(61, 52, 40, 0.06);
+  --island-shadow-base: 0 3px 10px 0 rgba(61, 52, 40, 0.1);
+  --island-shadow-lg: 0 8px 24px 0 rgba(61, 52, 40, 0.14);
+  --island-focus: #ffcc00;
+  --island-focus-dark: #e0b800;
+  --island-radius-pill: 50px;
+  --island-radius-card: 20px;
+  --island-dots-bg: #f8f8f0;
+  --island-dots-lg: rgba(196, 184, 158, 0.15);
+  --island-dots-sm: rgba(196, 184, 158, 0.1);
+  --island-ribbon-f: #27d039;
+  --island-ribbon-b: #20992a;
+  --island-ribbon-k: #115017;
+  --island-ribbon-t: #ffffff;
+  --island-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --island-tap: 0.25s;
+
+  /* 本皮肤自加的配套色，同样只在 island 作用域内引用。 */
+  --island-dots-lg-soft: rgba(196, 184, 158, 0.08);
+  --island-dots-sm-soft: rgba(196, 184, 158, 0.05);
+  --island-code-line: #3d3028;
+  /* 深棕代码底上的文字色（行内代码 / 代码外壳），恒亮，不能拿 --island-cream 顶替 */
+  --island-code-ink: #f4ecdc;
+  --island-select-bg: #e9c46a;
+  --island-select-ink: #2b2620;
+  --island-sprinkles-bg: #fdf3e3;
+  /* 飘带文字：白字压在 #27d039 上只有 2.07:1，换深绿 6.0:1 才读得清 */
+  --island-ribbon-ink: #0d3d12;
+}
+
+/* island 深色：上游没有暗色变体，这套是自行扩展的——暖褐深底 + 奶油字 + 提亮薄荷青。
+   深色里装饰色要提亮（薄荷青在深底上本来就够亮），阴影换成纯黑系才压得住。 */
+[data-skin="island"][data-theme="dark"] {
+  --bg: #241f1a;
+  --bg-deep: #1c1815;
+  --surface: #2e2822;
+  --surface-2: #3a322a;
+  --ink: #f4ecdc;
+  --ink-2: #ddcfb6;
+  --muted: #b8a88c;
+  --line: #453b31;
+  --line-2: #5c4f42;
+  --accent: #4fd8c9;
+  --accent-strong: #7ee6da;
+  --accent-soft: rgba(79, 216, 201, 0.16);
+  --pine: #8ed07a;
+  --code-bg: #1b1713;
+  --code-muted: #c8b39a;
+  --grain: rgba(244, 236, 220, 0.03);
+  --on-accent: #1c1815;
+  --on-overlay: #ffffff;
+  --shadow-1: 0 2px 4px 0 rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 3px 10px 0 rgba(0, 0, 0, 0.45);
+
+  --island-mint: #4fd8c9;
+  --island-mint-hover: #7ee6da;
+  --island-mint-active: #2fb8aa;
+  --island-mint-soft: rgba(79, 216, 201, 0.16);
+  --island-brown: #f4ecdc;
+  --island-brown-body: #ddcfb6;
+  --island-parchment: #2e2822;
+  --island-cream: #3a322a;
+  --island-panel: #332c25;
+  --island-shadow-btn: #14100c;
+  --island-shadow-input: #171310;
+  --island-shadow-sm: 0 2px 4px 0 rgba(0, 0, 0, 0.35);
+  --island-shadow-base: 0 3px 10px 0 rgba(0, 0, 0, 0.45);
+  --island-shadow-lg: 0 8px 24px 0 rgba(0, 0, 0, 0.55);
+  --island-focus: #ffd84d;
+  --island-focus-dark: #c9a400;
+  --island-dots-bg: #241f1a;
+  --island-dots-lg: rgba(226, 210, 184, 0.1);
+  --island-dots-sm: rgba(226, 210, 184, 0.07);
+  --island-dots-lg-soft: rgba(226, 210, 184, 0.05);
+  --island-dots-sm-soft: rgba(226, 210, 184, 0.035);
+  --island-code-line: #3a2f26;
+  --island-code-ink: #f8f2e6;
+  --island-sprinkles-bg: #2e2822;
+  --island-ribbon-f: #2f9c3c;
+  --island-ribbon-b: #1f6f2a;
+  --island-ribbon-k: #0f3d14;
+  --island-ribbon-ink: #f4fff6;
 }
 
 /* ---------- 2. 基础 ---------- */
@@ -3877,6 +4059,854 @@ mark.hl {
   border-color: var(--line-2);
 }
 
+/* ---------- 24c. island 海岛皮肤 ---------- */
+
+/* 设计语言移植自 animal-island-ui（https://github.com/guokaigdg/animal-island-ui，
+   MIT，Copyright (c) 2026 guokaigdg）。三条上游硬规则决定了这一节的写法：
+   1. 卡片默认不挂 box-shadow——层次靠边框与纸纹，hover 只做 translateY(-2px)。
+   2. 3D「游戏按键」阴影只给主按钮（.btn--primary），其余按钮用柔和暖阴影。
+   3. 焦点环是黄色不是蓝；动效统一 --island-ease / --island-tap。
+   本节所有颜色都走 --island-* token，不写裸色值。 */
+
+/* --- 1. 底纹 / 选区 / 标题 / 焦点 --- */
+
+/* 双层 radial-gradient 波点墙纸：大点 28px 网格 + 小点 14px 网格错开半格，
+   body 上再压一层极淡的，避免整页都是同一个密度。 */
+[data-skin="island"] body,
+[data-skin="island"] .admin-body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 480px at 50% -300px, var(--accent-soft) 0%, transparent 70%),
+    radial-gradient(circle, var(--island-dots-lg-soft) 1.4px, transparent 1.4px),
+    radial-gradient(circle, var(--island-dots-sm-soft) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 14px 14px;
+  background-position: 0 0, 0 0, 7px 7px;
+  background-attachment: fixed, fixed, fixed;
+}
+
+[data-skin="island"] body {
+  line-height: 1.82;
+}
+
+/* 上游 Cursor 节的选区配色：黄底深字，8.97:1，比默认的蓝底白字更贴岛风 */
+[data-skin="island"] ::selection {
+  background: var(--island-select-bg);
+  color: var(--island-select-ink);
+}
+
+[data-skin="island"] h1,
+[data-skin="island"] h2,
+[data-skin="island"] h3,
+[data-skin="island"] h4,
+[data-skin="island"] h5,
+[data-skin="island"] h6 {
+  font-family: var(--font-rounded);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* 焦点环换上游的焦点黄（铁律：绝不用蓝） */
+[data-skin="island"] :focus-visible {
+  outline-color: var(--island-focus);
+  outline-offset: 3px;
+}
+
+/* --- 2. 小字标签组：圆体 + 略宽字距（nes 那一组在这里换成像素字体） --- */
+
+[data-skin="island"] .eyebrow,
+[data-skin="island"] .kicker,
+[data-skin="island"] .section-head__meta,
+[data-skin="island"] .btn-icon__kbd,
+[data-skin="island"] .side-card__title,
+[data-skin="island"] .side-stats dt,
+[data-skin="island"] .archive__year-num,
+[data-skin="island"] .archive__year-count,
+[data-skin="island"] .archive__date,
+[data-skin="island"] .entry__meta,
+[data-skin="island"] .entry__tz,
+[data-skin="island"] .feature__meta,
+[data-skin="island"] .article__meta,
+[data-skin="island"] .article__tz,
+[data-skin="island"] .footer__meta,
+[data-skin="island"] .pager__page,
+[data-skin="island"] .toc__title,
+[data-skin="island"] .cmdk__esc,
+[data-skin="island"] .cmdk__item-meta,
+[data-skin="island"] .cmdk__foot,
+[data-skin="island"] .code-block__lang,
+[data-skin="island"] .code-block__copy,
+[data-skin="island"] .notfound__code,
+[data-skin="island"] .status-tag,
+[data-skin="island"] .chip__count,
+[data-skin="island"] .appearance__option-desc,
+[data-skin="island"] .appearance__title,
+[data-skin="island"] .side-list time,
+[data-skin="island"] .related__date {
+  font-family: var(--font-rounded);
+}
+
+[data-skin="island"] .side-card__title,
+[data-skin="island"] .toc__title {
+  letter-spacing: 0.12em;
+}
+
+/* --- 3. 品牌区 --- */
+
+[data-skin="island"] .brand__seal,
+[data-skin="island"] .admin-brand__mark,
+[data-skin="island"] .login-brand__mark {
+  border-radius: var(--radius-xs);
+  background: var(--island-mint-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-rounded);
+  box-shadow: var(--island-shadow-sm);
+}
+
+[data-skin="island"] .brand__name {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* --- 4. 顶栏 / 导航 / 外观菜单 --- */
+
+[data-skin="island"] .topbar {
+  border-bottom: 1px solid var(--line);
+}
+
+[data-skin="island"] .topbar.is-stuck {
+  border-bottom-color: var(--line);
+  box-shadow: var(--island-shadow-base);
+}
+
+/* 导航下划线改成圆头粗线，颜色用装饰薄荷青（不做文字色） */
+[data-skin="island"] .nav__link::after {
+  height: 3px;
+  bottom: -4px;
+  border-radius: 999px;
+  background: var(--island-mint);
+}
+
+[data-skin="island"] .nav__link.is-active {
+  color: var(--accent);
+}
+
+[data-skin="island"] .btn-icon {
+  border-radius: var(--island-radius-pill);
+}
+
+[data-skin="island"] .btn-icon:hover {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+[data-skin="island"] .btn-icon__kbd {
+  border-radius: var(--island-radius-pill);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .appearance__trigger {
+  border-radius: var(--island-radius-pill);
+}
+
+[data-skin="island"] .appearance__panel {
+  border-radius: var(--radius-lg);
+  background: var(--island-panel);
+  box-shadow: var(--island-shadow-lg);
+}
+
+[data-skin="island"] .appearance__option {
+  border-radius: var(--radius-sm);
+  background: var(--island-panel);
+}
+
+[data-skin="island"] .appearance__option:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+[data-skin="island"] .appearance__option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+[data-skin="island"] .appearance__option[aria-pressed="true"] .appearance__option-desc {
+  color: var(--on-accent);
+  opacity: 0.8;
+}
+
+/* --- 5. 按钮：3D 游戏按键只给主按钮 --- */
+
+[data-skin="island"] .btn,
+[data-skin="island"] .pager__step {
+  border-radius: var(--island-radius-pill);
+  background: var(--island-panel);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: var(--island-shadow-sm);
+  transition: transform var(--island-tap) var(--island-ease),
+    box-shadow var(--island-tap) var(--island-ease),
+    background-color var(--island-tap) var(--island-ease),
+    border-color var(--island-tap) var(--island-ease),
+    color var(--island-tap) var(--island-ease);
+}
+
+[data-skin="island"] .btn:hover,
+[data-skin="island"] .pager__step:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--island-shadow-base);
+}
+
+[data-skin="island"] .btn:active,
+[data-skin="island"] .pager__step:active {
+  transform: translateY(1px);
+  box-shadow: var(--island-shadow-sm);
+}
+
+/* 主按钮：上游的 primary 是「奶油底 + 棕字 + 灰米色 3D 堆叠阴影」，
+   不是常见的「主色底 + 白字」——照抄才有按键手感。 */
+[data-skin="island"] .btn--primary {
+  border-color: transparent;
+  border-radius: var(--island-radius-pill);
+  background: var(--island-cream);
+  color: var(--island-brown);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 5px 0 0 var(--island-shadow-btn);
+}
+
+[data-skin="island"] .btn--primary:hover {
+  border-color: transparent;
+  background: var(--island-panel);
+  color: var(--island-brown);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 0 var(--island-shadow-btn);
+}
+
+[data-skin="island"] .btn--primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 var(--island-shadow-btn);
+}
+
+[data-skin="island"] .btn--primary:focus-visible {
+  outline-color: var(--island-focus-dark);
+}
+
+[data-skin="island"] .btn--ghost {
+  border-color: var(--line-2);
+  background: transparent;
+  color: var(--ink-2);
+  box-shadow: none;
+}
+
+[data-skin="island"] .btn--ghost:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+/* 分页页码是上游的「幽灵正圆」 */
+[data-skin="island"] .pager {
+  border-top: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .pager__page {
+  border-radius: 50%;
+}
+
+[data-skin="island"] .pager__page:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+[data-skin="island"] .pager__page.is-current {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+/* --- 6. 标签 / 状态 / 头像 --- */
+
+[data-skin="island"] .chip {
+  border-color: var(--line);
+  background: var(--island-panel);
+  transition: transform var(--island-tap) var(--island-ease),
+    box-shadow var(--island-tap) var(--island-ease),
+    background-color var(--island-tap) var(--island-ease),
+    border-color var(--island-tap) var(--island-ease),
+    color var(--island-tap) var(--island-ease);
+}
+
+[data-skin="island"] .chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px 0 rgba(61, 52, 40, 0.12);
+}
+
+[data-skin="island"] .status-tag {
+  background: var(--island-panel);
+}
+
+[data-skin="island"] .avatar,
+[data-skin="island"] .side-card__avatar,
+[data-skin="island"] .comment__avatar,
+[data-skin="island"] .admin-user__avatar {
+  background: var(--island-mint-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-rounded);
+}
+
+/* --- 7. 报头波点墙纸 + 会漂移的 SVG mask 波浪分隔 --- */
+
+[data-skin="island"] .masthead {
+  background:
+    radial-gradient(circle, var(--island-dots-lg) 1.4px, transparent 1.4px) 0 0 / 28px 28px,
+    radial-gradient(circle, var(--island-dots-sm) 1px, transparent 1px) 7px 7px / 14px 14px,
+    var(--island-dots-bg);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+[data-skin="island"] .masthead__meta li + li::before {
+  background: var(--island-mint);
+}
+
+/* 分隔线换成一段 12px 高的波浪：mask 周期性平铺，元素整体左移一个波长后无缝循环 */
+[data-skin="island"] .masthead::after {
+  left: clamp(1.125rem, 4vw, 2rem);
+  right: calc(clamp(1.125rem, 4vw, 2rem) - 128px);
+  height: 12px;
+  background: var(--island-mint);
+  opacity: 0.5;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12 C16 4 48 4 64 12 S112 20 128 12 V24 H0Z' fill='white'/%3E%3C/svg%3E") left center / 128px 100% repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12 C16 4 48 4 64 12 S112 20 128 12 V24 H0Z' fill='white'/%3E%3C/svg%3E") left center / 128px 100% repeat-x;
+  animation: island-wave-drift 7s linear infinite;
+}
+
+@keyframes island-wave-drift {
+  to {
+    transform: translateX(-128px);
+  }
+}
+
+/* --- 8. 精选 / 列表项 / 封面图 --- */
+
+[data-skin="island"] .feature {
+  padding: clamp(1rem, 2.6vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: transform var(--island-tap) var(--island-ease),
+    border-color var(--island-tap) var(--island-ease);
+}
+
+[data-skin="island"] .feature:hover {
+  border-color: var(--line-2);
+  transform: translateY(-2px);
+}
+
+[data-skin="island"] .feature__media,
+[data-skin="island"] .entry__media {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+[data-skin="island"] .entry {
+  border-bottom: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .entry__title a {
+  background-image: linear-gradient(var(--island-mint), var(--island-mint));
+  background-size: 0% 3px;
+  background-position: 0 96%;
+  background-repeat: no-repeat;
+}
+
+[data-skin="island"] .entry__title a:hover {
+  color: var(--accent);
+  background-size: 100% 3px;
+}
+
+/* --- 9. 卡片组：默认不挂阴影，靠边框与纸色分层 --- */
+
+[data-skin="island"] .side-card,
+[data-skin="island"] .about,
+[data-skin="island"] .post-nav__item,
+[data-skin="island"] .author-box,
+[data-skin="island"] .comment-form,
+[data-skin="island"] .flash {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="island"] .post-nav__item {
+  transition: transform var(--island-tap) var(--island-ease),
+    border-color var(--island-tap) var(--island-ease);
+}
+
+[data-skin="island"] .post-nav__item:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+[data-skin="island"] .notice {
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .notice--ok {
+  border-left: 5px solid var(--pine);
+}
+
+[data-skin="island"] .empty {
+  border: 2px dashed var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+[data-skin="island"] .side-stats {
+  border-top: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--line);
+}
+
+[data-skin="island"] .side-stats dd {
+  font-family: var(--font-rounded);
+}
+
+/* --- 10. 归档 / 标签索引 --- */
+
+[data-skin="island"] .archive__year-title {
+  border-bottom: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .archive__year-num {
+  color: var(--accent);
+  font-weight: 900;
+}
+
+[data-skin="island"] .archive__item {
+  border-bottom: 1px dashed var(--line);
+}
+
+[data-skin="island"] .archive__link {
+  border-radius: var(--radius-sm);
+}
+
+[data-skin="island"] .archive__link:hover {
+  background: var(--surface);
+}
+
+[data-skin="island"] .tag-index__row {
+  border-bottom: 1px dashed var(--line);
+}
+
+[data-skin="island"] .tag-index__bar {
+  height: 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .tag-index__bar-fill {
+  border-radius: 999px;
+  background: var(--island-mint);
+  opacity: 1;
+}
+
+/* --- 11. 搜索框 / 输入框：3D 底边阴影（键帽手感） --- */
+
+[data-skin="island"] .searchbox {
+  border: 2px solid transparent;
+  border-radius: var(--island-radius-pill);
+  background: var(--island-panel);
+  box-shadow: 0 3px 0 0 var(--island-shadow-input);
+}
+
+[data-skin="island"] .searchbox:focus-within {
+  border-color: transparent;
+  box-shadow: 0 3px 0 0 var(--island-focus-dark), 0 0 0 4px var(--accent-soft);
+}
+
+[data-skin="island"] .input {
+  border: 2px solid transparent;
+  border-radius: var(--island-radius-pill);
+  background: var(--island-panel);
+  color: var(--island-brown-body);
+  box-shadow: 0 2px 0 0 var(--island-shadow-input);
+}
+
+[data-skin="island"] .input:focus {
+  border-color: transparent;
+  box-shadow: 0 2px 0 0 var(--island-focus-dark), 0 0 0 4px var(--accent-soft);
+}
+
+[data-skin="island"] .input::placeholder {
+  color: var(--muted);
+}
+
+/* 上游没有 TextArea 规格，多行输入按 Input 的配色延伸，圆角退回卡片档 */
+[data-skin="island"] .input--area {
+  border-radius: var(--radius);
+}
+
+/* --- 12. 文章页 --- */
+
+[data-skin="island"] .breadcrumb__sep {
+  color: var(--muted);
+}
+
+[data-skin="island"] .article__meta {
+  border-top: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .article__foot {
+  border-top: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .article__end {
+  font-family: var(--font-rounded);
+  letter-spacing: 0.24em;
+}
+
+[data-skin="island"] .toc {
+  padding: 1rem 1rem 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--island-mint);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+[data-skin="island"] .toc__item a {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+[data-skin="island"] .toc__item.is-active a {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --- 13. 正文排版 --- */
+
+[data-skin="island"] .prose h2 {
+  padding: 0.4rem 0.9rem;
+  border-left: 6px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .prose h2::before {
+  display: none;
+}
+
+[data-skin="island"] .prose h3 {
+  padding-left: 0.7rem;
+  border-left: 4px solid var(--island-mint);
+}
+
+[data-skin="island"] .prose blockquote {
+  padding: 0.85rem 1.15rem;
+  border-left: 5px solid var(--island-mint);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+  font-family: var(--font-rounded);
+}
+
+/* 分隔线换成棕色虚线：linear-gradient 平铺，12px 节奏、50% 实 / 50% 空 */
+[data-skin="island"] .prose hr {
+  width: 100%;
+  height: 12px;
+  border: 0;
+  background: linear-gradient(to right, var(--line-2) 50%, transparent 50%) center / 12px 2px
+    repeat-x;
+}
+
+[data-skin="island"] .prose img {
+  border: 4px solid var(--island-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--island-shadow-base);
+}
+
+[data-skin="island"] .prose figure img {
+  border: 4px solid var(--island-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--island-shadow-base);
+}
+
+[data-skin="island"] .prose code {
+  border: 1px solid var(--island-code-line);
+}
+
+[data-skin="island"] .prose pre {
+  border: 1.5px solid var(--island-code-line);
+  border-radius: var(--island-radius-card);
+  box-shadow: var(--island-shadow-base);
+}
+
+/* 带外壳的代码块由 highlight.css 负责配色；这里只保证外壳裁住内层 pre 的直角 */
+[data-skin="island"] .prose .code-block {
+  overflow: hidden;
+}
+
+[data-skin="island"] .prose .code-block pre {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-skin="island"] .prose .table-scroll {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+[data-skin="island"] .prose th,
+[data-skin="island"] .prose td {
+  border: 1px dashed var(--line);
+}
+
+[data-skin="island"] .prose th {
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .prose .admonition {
+  border-radius: var(--radius-sm);
+  border-left-width: 5px;
+}
+
+[data-skin="island"] .prose details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+/* kbd 做成小键盘：下边框加厚，按下去的手感 */
+[data-skin="island"] .prose kbd {
+  border: 1px solid var(--line-2);
+  border-bottom-width: 3px;
+  border-radius: var(--radius-xs);
+  background: var(--island-panel);
+}
+
+[data-skin="island"] .prose .math--block {
+  padding: 0.85rem 0.75rem;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+[data-skin="island"] .prose mark {
+  border-radius: 4px;
+}
+
+/* --- 14. 灯箱 / 相关 / 评论 --- */
+
+[data-skin="island"] .image-lightbox::backdrop {
+  background: color-mix(in srgb, var(--code-bg) 88%, transparent);
+}
+
+[data-skin="island"] .image-lightbox__img {
+  border: 4px solid var(--island-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--island-shadow-lg);
+}
+
+[data-skin="island"] .image-lightbox__close {
+  background: color-mix(in srgb, var(--island-panel) 16%, transparent);
+}
+
+[data-skin="island"] .image-lightbox__close:hover {
+  background: color-mix(in srgb, var(--island-panel) 28%, transparent);
+}
+
+[data-skin="island"] .related__list {
+  border-top: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .related__item {
+  border-bottom: 1px dashed var(--line);
+}
+
+[data-skin="island"] .comment__body {
+  border-bottom: 1px dashed var(--line);
+}
+
+/* --- 15. 页脚 / 进度条 / 回到顶部 --- */
+
+[data-skin="island"] .site-footer {
+  border-top: 1px solid var(--line);
+  background: var(--bg-deep);
+}
+
+[data-skin="island"] .footer__meta a {
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1.5px;
+}
+
+[data-skin="island"] .footer__sep {
+  color: var(--muted);
+}
+
+/* 阅读进度条做成薄荷青三段渐变条（顶部内高光） */
+[data-skin="island"] .progress-bar {
+  height: 4px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(
+    180deg,
+    var(--island-mint-hover) 0%,
+    var(--island-mint) 60%,
+    var(--island-mint-active) 100%
+  );
+}
+
+[data-skin="island"] .to-top {
+  border-color: var(--line);
+  background: var(--island-panel);
+  box-shadow: var(--island-shadow-base);
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease),
+    border-color 0.2s var(--ease), color 0.2s var(--ease),
+    visibility 0.2s var(--ease);
+}
+
+[data-skin="island"] .to-top.is-visible:hover {
+  transform: scale(1.08);
+}
+
+[data-skin="island"] .to-top:active {
+  transform: translateY(2px) scale(0.96);
+}
+
+/* --- 16. 命令面板 --- */
+
+[data-skin="island"] .cmdk {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--island-panel);
+  box-shadow: var(--island-shadow-lg);
+}
+
+[data-skin="island"] .cmdk__field {
+  border-bottom: 1px dashed var(--line-2);
+}
+
+[data-skin="island"] .cmdk__esc {
+  border-radius: var(--island-radius-pill);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .cmdk__item {
+  border-radius: var(--radius-sm);
+}
+
+[data-skin="island"] .cmdk__item:hover,
+[data-skin="island"] .cmdk__item.is-cursor {
+  background: var(--accent-soft);
+}
+
+[data-skin="island"] .cmdk__foot {
+  border-top: 1px dashed var(--line-2);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .cmdk__foot kbd {
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--island-panel);
+}
+
+/* --- 17. 404 彩蛋：糖针（三层互质 SVG tile 平铺，周期大到现在看不出重复） --- */
+
+[data-skin="island"] .notfound {
+  padding: clamp(2.5rem, 8vw, 5rem) clamp(1rem, 4vw, 2rem);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='170'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.55'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(18 26) rotate(24)'%3E%3Crect width='17' height='4.6' rx='2.3' fill='%23f8a6b2'/%3E%3Crect width='17' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(120 32) rotate(-38)'%3E%3Crect width='15' height='4.4' rx='2.2' fill='%23f5d04a'/%3E%3Crect width='15' height='4.4' rx='2.2' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(72 76) rotate(76)'%3E%3Crect width='14' height='4.2' rx='2.1' fill='%238ecae6'/%3E%3Crect width='14' height='4.2' rx='2.1' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(148 108) rotate(12)'%3E%3Crect width='18' height='4.8' rx='2.4' fill='%2395d5b2'/%3E%3Crect width='18' height='4.8' rx='2.4' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(30 128) rotate(-55)'%3E%3Crect width='15' height='4.4' rx='2.2' fill='%23f4a261'/%3E%3Crect width='15' height='4.4' rx='2.2' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(104 148) rotate(100)'%3E%3Crect width='13' height='4.2' rx='2.1' fill='%23c9a7f5'/%3E%3Crect width='13' height='4.2' rx='2.1' fill='url(%23s)'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 190px 170px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='195'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.55'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(26 30) rotate(-15)'%3E%3Crect width='16' height='4.6' rx='2.3' fill='%2395d5b2'/%3E%3Crect width='16' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(142 22) rotate(52)'%3E%3Crect width='14' height='4.2' rx='2.1' fill='%23f8a6b2'/%3E%3Crect width='14' height='4.2' rx='2.1' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(198 68) rotate(-70)'%3E%3Crect width='15' height='4.4' rx='2.2' fill='%23f5d04a'/%3E%3Crect width='15' height='4.4' rx='2.2' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(60 98) rotate(33)'%3E%3Crect width='17' height='4.6' rx='2.3' fill='%23c9a7f5'/%3E%3Crect width='17' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(168 128) rotate(-8)'%3E%3Crect width='16' height='4.6' rx='2.3' fill='%238ecae6'/%3E%3Crect width='16' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(96 162) rotate(118)'%3E%3Crect width='14' height='4.2' rx='2.1' fill='%23f4a261'/%3E%3Crect width='14' height='4.2' rx='2.1' fill='url(%23s)'/%3E%3C/g%3E%3C/svg%3E") 45px 30px / 230px 195px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='255' height='215'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.55'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(30 26) rotate(65)'%3E%3Crect width='16' height='4.6' rx='2.3' fill='%23f4a261'/%3E%3Crect width='16' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(152 38) rotate(-30)'%3E%3Crect width='15' height='4.4' rx='2.2' fill='%23c9a7f5'/%3E%3Crect width='15' height='4.4' rx='2.2' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(222 88) rotate(15)'%3E%3Crect width='17' height='4.8' rx='2.4' fill='%23f8a6b2'/%3E%3Crect width='17' height='4.8' rx='2.4' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(82 118) rotate(-95)'%3E%3Crect width='14' height='4.2' rx='2.1' fill='%23f5d04a'/%3E%3Crect width='14' height='4.2' rx='2.1' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(186 158) rotate(48)'%3E%3Crect width='15' height='4.4' rx='2.2' fill='%2395d5b2'/%3E%3Crect width='15' height='4.4' rx='2.2' fill='url(%23s)'/%3E%3C/g%3E%3Cg transform='translate(42 184) rotate(10)'%3E%3Crect width='16' height='4.6' rx='2.3' fill='%238ecae6'/%3E%3Crect width='16' height='4.6' rx='2.3' fill='url(%23s)'/%3E%3C/g%3E%3C/svg%3E") 90px 60px / 255px 215px,
+    var(--island-sprinkles-bg);
+}
+
+[data-skin="island"] .notfound__code {
+  color: var(--island-mint);
+  text-shadow: 0 4px 0 var(--line-2);
+  font-family: var(--font-rounded);
+  font-weight: 900;
+}
+
+[data-skin="island"] .sys-stat,
+[data-skin="island"] .side-stats {
+  border-color: var(--line);
+}
+
+/* --- 18. 燕尾飘带标题（clip-path 燕尾 + 折角） ---
+
+   飘带挂在 .page-head__title / .section-head__title 上：正面是元素自身的圆角块，
+   左右燕尾用 ::before / ::after 画。
+   ⚠️ 刻意不把 clip-path 直接切在标题元素上：燕尾那个 polygon 在 50% 高度处会切掉
+   盒子宽度的 30%，标题一长（标签页 / 搜索页的标题是用户内容）就会切到文字。
+   这里把燕尾放进标题自己的 padding 区，文字永远碰不到缺口。
+   燕尾画在正面之上，缺口处会透出正面的亮绿，看起来像折进去的带子。 */
+
+[data-skin="island"] .page-head__title,
+[data-skin="island"] .section-head__title {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.3em 1.7em;
+  border-radius: 0.26em;
+  background: var(--island-ribbon-f);
+  color: var(--island-ribbon-ink);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  box-shadow: var(--island-shadow-sm);
+}
+
+[data-skin="island"] .page-head__title::before,
+[data-skin="island"] .page-head__title::after,
+[data-skin="island"] .section-head__title::before,
+[data-skin="island"] .section-head__title::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -0.26em;
+  width: 1.3em;
+  background: var(--island-ribbon-b);
+  pointer-events: none;
+}
+
+[data-skin="island"] .page-head__title::before,
+[data-skin="island"] .section-head__title::before {
+  left: 0;
+  border-radius: 0.1em 0 0 0.1em;
+  clip-path: polygon(100% 0%, 100% 100%, 0% 100%, 30% 50%, 0% 0%);
+}
+
+[data-skin="island"] .page-head__title::after,
+[data-skin="island"] .section-head__title::after {
+  right: 0;
+  border-radius: 0 0.1em 0.1em 0;
+  clip-path: polygon(0% 0%, 100% 0%, 70% 50%, 100% 100%, 0% 100%);
+}
+
+/* 标签页标题里的 # 号原来是朱色，压在绿飘带上会糊，改成同色淡一点 */
+[data-skin="island"] .page-head__hash {
+  color: inherit;
+  opacity: 0.55;
+}
+
 /* ---------- 25. 响应式 ---------- */
 
 @media (min-width: 700px) {
@@ -4148,6 +5178,28 @@ mark.hl {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  /* island 补一刀：上面那条通用规则只把「时长」压成 0.01ms，位移本身还是会瞬移
+     （hover 上浮 1~2px、3D 按键下压 2px、回到顶部缩放），对前庭敏感的人一样是刺激。
+     波浪漂移则干脆停成静态装饰。 */
+  [data-skin="island"] .masthead::after {
+    animation: none;
+  }
+
+  [data-skin="island"] .btn:hover,
+  [data-skin="island"] .pager__step:hover,
+  [data-skin="island"] .chip:hover,
+  [data-skin="island"] .feature:hover,
+  [data-skin="island"] .post-nav__item:hover,
+  [data-skin="island"] .btn-icon:hover,
+  [data-skin="island"] .btn--primary:hover,
+  [data-skin="island"] .btn:active,
+  [data-skin="island"] .pager__step:active,
+  [data-skin="island"] .btn--primary:active,
+  [data-skin="island"] .to-top.is-visible:hover,
+  [data-skin="island"] .to-top:active {
+    transform: none;
+  }
 }
 
 @media print {
@@ -4161,7 +5213,9 @@ mark.hl {
   :root,
   [data-theme="dark"],
   [data-skin="nes"],
-  [data-skin="nes"][data-theme="dark"] {
+  [data-skin="nes"][data-theme="dark"],
+  [data-skin="island"],
+  [data-skin="island"][data-theme="dark"] {
     --bg: var(--print-bg);
     --bg-deep: var(--print-bg);
     --surface: var(--print-bg);
@@ -4169,6 +5223,8 @@ mark.hl {
     --ink: var(--print-ink);
     --ink-2: var(--print-ink-2);
     --muted: var(--print-muted);
+    /* 代码块工具条同理：island 屏幕上是给深棕底配的浅色，纸上必须换深墨 */
+    --code-muted: var(--print-muted);
     --line: var(--print-line);
     --line-2: var(--print-line);
     --accent: var(--print-accent);
@@ -4191,7 +5247,9 @@ mark.hl {
   .progress-bar,
   .post-nav,
   .related,
-  .author-box {
+  .author-box,
+  /* position: fixed 的元素在纸上会每页重复印一次，跳到正文那个黑条就是这么漏出来的 */
+  .skip-link {
     display: none !important;
   }
 
@@ -4217,6 +5275,52 @@ mark.hl {
     border-color: var(--print-line);
     background: transparent;
     box-shadow: none;
+  }
+
+  /* island 的纸纹 / 飘带 / 3D 阴影在纸上都是纯浪费墨水：
+     波点墙纸、糖针、飘带的燕尾与亮绿底一律不印，飘带退回普通标题。 */
+  [data-skin="island"] body,
+  [data-skin="island"] .admin-body,
+  [data-skin="island"] .masthead,
+  [data-skin="island"] .notfound {
+    background-image: none;
+  }
+
+  [data-skin="island"] .masthead::after,
+  [data-skin="island"] .page-head__title::before,
+  [data-skin="island"] .page-head__title::after,
+  [data-skin="island"] .section-head__title::before,
+  [data-skin="island"] .section-head__title::after {
+    display: none;
+  }
+
+  [data-skin="island"] .page-head__title,
+  [data-skin="island"] .section-head__title {
+    padding: 0;
+    background: transparent;
+    color: var(--print-ink);
+    box-shadow: none;
+  }
+
+  [data-skin="island"] .prose h2,
+  [data-skin="island"] .prose blockquote,
+  [data-skin="island"] .prose img,
+  [data-skin="island"] .prose figure img,
+  [data-skin="island"] .prose pre,
+  [data-skin="island"] .prose .code-block,
+  [data-skin="island"] .prose .table-scroll,
+  [data-skin="island"] .prose .admonition,
+  [data-skin="island"] .prose details,
+  [data-skin="island"] .prose .math--block,
+  [data-skin="island"] .toc {
+    border-color: var(--print-line);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-skin="island"] .prose img,
+  [data-skin="island"] .prose figure img {
+    border-width: 0;
   }
 
   .article__layout,

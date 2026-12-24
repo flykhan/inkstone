@@ -33,10 +33,11 @@
 
   var SKIN_KEY = "skin";
   var THEME_KEY = "theme";
-  var SKINS = ["ink", "nes"];
+  var SKINS = ["ink", "nes", "island"];
   var THEME_COLORS = {
     ink: { light: "#fbf9f5", dark: "#131210" },
     nes: { light: "#f2efe4", dark: "#14161c" },
+    island: { light: "#f8f8f0", dark: "#241f1a" },
   };
 
   function readStoredSkin() {
@@ -69,7 +70,8 @@
   }
 
   function currentSkin() {
-    return root.getAttribute("data-skin") === "nes" ? "nes" : "ink";
+    var value = root.getAttribute("data-skin");
+    return SKINS.indexOf(value) !== -1 ? value : "ink";
   }
 
   function persistValue(key, value) {

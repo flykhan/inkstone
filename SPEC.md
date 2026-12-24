@@ -9,7 +9,7 @@
 
 - **形态**：服务端渲染的多页应用（无需 Node 构建、无 CDN 依赖、可完全离线运行）
 - **技术栈**：Python 3.12 (Docker) / 3.9+ (本地) + FastAPI + Jinja2 + SQLite（标准库 sqlite3）
-- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、双主题皮肤（纸墨 / NES 像素）与深浅色、响应式
+- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置、三套皮肤（纸墨 / NES 像素 / 海岛）与深浅色、响应式
 - **交付**：多阶段 Dockerfile + docker-compose，一条 `docker compose up -d --build` 启动
 
 ## 2. 目录结构
@@ -289,7 +289,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 
 完整规范在 [docs/DESIGN.md](docs/DESIGN.md)：颜色、字阶、间距、断点、组件、命名、可访问性、新增页面步骤。这里只锁住变量名与取值，改 token 时两处同步。
 
-`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖深色，`[data-skin="nes"]` / `[data-skin="nes"][data-theme="dark"]` 覆盖 NES 皮肤颜色、圆角与阴影。`admin.css` 直接用这些变量，不重复声明颜色。
+`style.css` 在 `:root` 定义下列变量，`[data-theme="dark"]` 覆盖深色，`[data-skin="nes"]` / `[data-skin="nes"][data-theme="dark"]` 覆盖 NES 皮肤颜色、圆角与阴影，`[data-skin="island"]` / `[data-skin="island"][data-theme="dark"]` 覆盖海岛皮肤颜色、圆角与阴影。`admin.css` 直接用这些变量，不重复声明颜色。
 
 ```css
 :root{
@@ -324,7 +324,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 }
 ```
 
-主题约定：`<html data-skin="ink|nes" data-default-skin="ink|nes" data-theme="light|dark">`；皮肤与明暗是两个独立维度。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme` 与 `theme-color`；页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单。
+主题约定：`<html data-skin="ink|nes|island" data-default-skin="ink|nes|island" data-theme="light|dark">`；皮肤与明暗是两个独立维度，三套皮肤 × 浅色/深色共 6 种组合。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`，可选 `ink` / `nes` / `island`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme` 与 `theme-color`；页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单（三种皮肤 × 三种配色）。
 
 前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 700px，断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
 
@@ -393,7 +393,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - 全部 HTML 通过 Jinja2 语法解析；临时验证脚本放 `/tmp`，渲染每个模板时用 `StrictUndefined` + 样例上下文（可 stub 过滤器），确保 0 错误。常驻的巡检脚本放 `scripts/` 并在 §2 登记。
 - 无外部网络依赖：不得引用任何 CDN、在线字体、第三方 JS/CSS。
 - 响应式：390px、768px、1024px、1440px 四档检查（可用 CSS 逻辑自查，断点说明见 §7 与 `docs/DESIGN.md`）。
-- 主题：所有新增组件都要有 `[data-theme="dark"]` 与 `[data-skin="nes"]` 两套皮肤下的表现验证。
+- 主题：所有新增组件都要在**三套皮肤 × 浅色/深色共 6 种组合**下验证表现（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`）。`scripts/check_tokens.py` 的 `TOKEN_BLOCKS` 声明了哪几块，就要求哪几块存在且非空：缺一块直接报错失败，不会静默回落到 ink 的配色。
 - 代码整洁：CSS 用 2 空格缩进、按区块注释；JS 用 `const/let`、严格模式、无内联事件处理器（除主题防闪烁脚本）。
 - 完成后：`team_task_update` 标记自己的任务 `complete`，并用 `send_message` 向 `lead` 汇报（列出交付文件、自检结果、遗留问题/假设）。
 
@@ -664,7 +664,7 @@ def _split_tags(raw: str | None) -> list[str]
 ### 15.3 代码高亮
 
 - `pymdownx.highlight` 用 Pygments 服务端着色，输出 `<div class="language-python highlight">`；
-- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，深浅两套自动跟随；
+- 配色在 `app/static/highlight.css`（独立文件，前台与后台都引用），token 颜色全部从 `style.css` 的变量派生，三套皮肤 × 浅色/深色共 6 种组合各自一份覆盖，自动跟随；
 - 语言角标与「复制」按钮由 `app.js` 注入：如果 `<pre>` 的父元素是 `.highlight`，直接把工具条挂进去，不再套一层（避免内边距翻倍）。
 
 ### 15.4 新增路由与模块
@@ -692,9 +692,9 @@ latex2mathml==3.81.1        # 新增
 ### 15.6 验收命令
 
 ```bash
-.venv/bin/python scripts/check_markdown.py                 # 渲染断言 112 项
-.venv/bin/python scripts/verify_site.py --base <站点>       # 全站 55 项（含第 6 节渲染检查）
-BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 33 项
+.venv/bin/python scripts/check_markdown.py                 # 渲染断言 136 项
+.venv/bin/python scripts/verify_site.py --base <站点>       # 全站 95 项（含第 6 节渲染检查）
+BASE_URL=<站点> ADMIN_PASS=<密码> ./scripts/smoke_test.sh   # 端到端 35 项
 ```
 
 ### 15.7 文章排序（post_order）
@@ -773,4 +773,4 @@ curl -sI http://<站点>/og/<slug>.png                     # HEAD 也 200
 .venv/bin/python scripts/check_og.py    # 折行禁则 + 页脚域名 + 真图，60 项（缺 Pillow 时退出码 2 跳过）
 ```
 
-再加上 §12 的五套脚本：`check_markdown.py` 112 项、`check_tokens.py` 34 对、`check_time.py` 40 项、`verify_site.py` 55 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 33 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。
+再加上 §12 的五套脚本：`check_markdown.py` 136 项、`check_tokens.py` 119 对（三套皮肤 × 明暗 6 种组合）、`check_time.py` 40 项、`verify_site.py` 95 项（SEO 节会校验 `og:image` 非空且主机与 `--base` 一致）、`smoke_test.sh` 35 项。`check_og.py` 把分享卡的排版规范变成可执行断言：样本标题里含逗号、书名号、引号、括号、英文单词与超长截断，逐行断言行首不在避头集合、行尾不在避尾集合、每行不超宽、截断必带 `…`。

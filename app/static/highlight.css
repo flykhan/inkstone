@@ -76,6 +76,45 @@
   --hl-highlight-line: rgba(255, 133, 115, 0.14);
 }
 
+/* 海岛皮肤代码配色：island 的标志特征是 CodeBlock 恒为深棕底（浅色主题也是 #2b2118），
+   所以这里的语法色是「浅色系」——在深棕底上够亮，与 nes 浅色那套深色墨正好相反。
+   两套底（浅 #2b2118 / 深 #1b1713）都够暗，同一套浅色语法色在两种主题下都过 4.5:1；
+   深色版只在浅色版基础上整体提亮一档，避免同一套色在更暗的底上显得发闷。
+   各 token 与 --code-bg 的对比度由 scripts/check_tokens.py 校验。 */
+[data-skin="island"] .highlight {
+  --hl-keyword: #4fd8c9;
+  --hl-string: #b8d98a;
+  --hl-number: #f0c96a;
+  --hl-comment: #bda78c;
+  --hl-name: #f4ecdc;
+  --hl-func: #f4ecdc;
+  --hl-builtin: #9ec5e8;
+  --hl-operator: #d8cbb6;
+  --hl-punct: #d8cbb6;
+  --hl-error: #f09a8a;
+  --hl-heading: #f4ecdc;
+  --hl-diff-add: #a8d98a;
+  --hl-diff-del: #f09a8a;
+  --hl-highlight-line: rgba(255, 255, 255, 0.07);
+}
+
+[data-skin="island"][data-theme="dark"] .highlight {
+  --hl-keyword: #5ee3d3;
+  --hl-string: #c6e39c;
+  --hl-number: #f5d47e;
+  --hl-comment: #c8b39a;
+  --hl-name: #f8f2e6;
+  --hl-func: #f8f2e6;
+  --hl-builtin: #aed0ee;
+  --hl-operator: #e0d5c2;
+  --hl-punct: #e0d5c2;
+  --hl-error: #f7a899;
+  --hl-heading: #f8f2e6;
+  --hl-diff-add: #b4e297;
+  --hl-diff-del: #f7a899;
+  --hl-highlight-line: rgba(255, 255, 255, 0.07);
+}
+
 .highlight pre {
   color: var(--hl-name);
 }
@@ -224,11 +263,11 @@
   text-transform: uppercase;
 }
 
-/* 角标曾经带 opacity:0.9，把 --muted 的对比度从 4.89/4.99 压到 4.00/4.29，
-   11px 小字因此不达标。去掉 opacity 直接用 --muted 本色即可，
+/* 角标曾经带 opacity:0.9，把 --code-muted 的对比度从 4.89/4.99 压到 4.00/4.29，
+   11px 小字因此不达标。去掉 opacity 直接用 --code-muted 本色即可，
    视觉上几乎看不出差别（浅色主题原本就是靠 0.9 的透明度在「压淡」）。 */
 .prose .code-block__lang {
-  color: var(--muted);
+  color: var(--code-muted);
 }
 
 .prose .code-block__copy {
@@ -236,7 +275,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--muted);
+  color: var(--code-muted);
   font-family: var(--font-sans);
   font-size: 0.6875rem;
   letter-spacing: 0.06em;
@@ -297,6 +336,57 @@
   color: var(--ink);
 }
 
+/* island：CodeBlock 在上游是「唯一的深色块」，浅色主题下也是深棕底 #2b2118，
+   所以这里不能沿用 nes 的硬黑边 + 直角，也不能用浅色主题的 --line-2（浅米色边框
+   压在深棕底上很脏）——边框走 island 专属的 --island-code-line，圆角 20px，
+   阴影用暖调柔和阴影而不是 nes 的硬位移。 */
+[data-skin="island"] .prose .code-block {
+  border: 1.5px solid var(--island-code-line);
+  border-radius: var(--island-radius-card);
+  background: var(--code-bg);
+  box-shadow: var(--island-shadow-base);
+}
+
+[data-skin="island"] .prose .code-block__bar {
+  border-bottom: 1px solid var(--island-code-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--island-mint);
+}
+
+/* 工具条文字不能用 --muted：island 的 --code-bg 恒为深棕，而 --muted 是给浅色纸面
+   配的（浅色主题下必须够暗才过 4.5:1，压在深棕上就只有 ~2.9:1），两者对亮度的
+   要求方向相反、没有交集（脚本里已验证可行窗口为空）。所以代码外壳有独立的
+   --code-muted，由 style.css 的各皮肤块提供。 */
+[data-skin="island"] .prose .code-block__lang,
+[data-skin="island"] .prose .code-block__copy {
+  color: var(--code-muted);
+}
+
+[data-skin="island"] .prose .code-block__copy {
+  border: 1px solid rgba(216, 203, 182, 0.35);
+  border-radius: var(--island-radius-pill);
+}
+
+[data-skin="island"] .prose .code-block__copy:hover {
+  border-color: var(--island-mint);
+  background: rgba(25, 200, 185, 0.12);
+  color: var(--hl-name);
+}
+
+[data-skin="island"] .prose .code-block__copy.is-copied {
+  color: var(--island-mint);
+}
+
+/* 行内代码（.prose code）的底色也是 --code-bg，在 island 下同样是深棕，
+   但 style.css 给它配的字色是 --accent-strong（浅底用的深色，压在深棕上几乎看不见）。
+   这里只改字色、不动底色，用与代码块正文同一支奶油白。
+   :not(pre code) 把 Pygments 的块内 <code> 排除掉，语法色仍由上面的 --hl-* 决定。
+   注意 --hl-* 只在 .highlight 元素上定义，行内代码不在其中，所以必须给回落值；
+   回落值也要走 token（find_strays 不允许 token 块外出现裸色值）。 */
+[data-skin="island"] .prose code:not(pre code) {
+  color: var(--hl-name, var(--island-code-ink));
+}
+
 /* ---------- 打印 ---------- */
 
 /* 语法配色也属于「打印是独立配色空间」的一部分，但这段必须写在 highlight.css：
@@ -308,7 +398,9 @@
   .highlight,
   [data-theme="dark"] .highlight,
   [data-skin="nes"] .highlight,
-  [data-skin="nes"][data-theme="dark"] .highlight {
+  [data-skin="nes"][data-theme="dark"] .highlight,
+  [data-skin="island"] .highlight,
+  [data-skin="island"][data-theme="dark"] .highlight {
     --hl-keyword: var(--print-accent-strong);
     --hl-string: var(--print-pine);
     --hl-number: var(--print-number);

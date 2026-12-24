@@ -26,6 +26,29 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.12.0] - 2026-12-24
+
+### Added
+
+- **海岛皮肤（`island`）**：第三套皮肤，外观菜单里写作「海岛 / 治愈系」。视觉语言照 [animal-island-ui](https://github.com/guokaigdg/animal-island-ui)（动森风）用原生 CSS 重新实现，不打包上游的 React 组件：暖奶油羊皮纸底 + 大地棕文字 + 薄荷青点缀，大圆角 pill、带 3D 按压感的游戏按键主按钮、波点墙纸与燕尾飘带标题。三套皮肤并存后 `ink` / `nes` / `island` 各支持浅色 / 深色，共 6 种组合。
+- 前台 `style.css` 新增 island 的两个 token 块（`[data-skin="island"]` 与 `[data-skin="island"][data-theme="dark"]`）和组件覆盖；`app/static/highlight.css` 新增两套 island 代码高亮配色；`app/static/admin.css` 补上后台与登录页的 island 皮肤。
+- **自托管圆体字体**：`app/static/fonts/nunito-latin-{500,700,900}-normal.woff2`（Nunito，SIL OFL 1.1，三个字重各约 13 KB，共约 40 KB）与许可文件 `OFL-Nunito.txt`。只在 `data-skin="island"` 下通过 `--font-rounded` 引用，默认 `ink` 与 `nes` 皮肤不会请求；中文没有圆体，回落到 `ui-rounded` / `Yuanti SC` / `YouYuan` 一路的系统字体栈。
+
+### Changed
+
+- `scripts/check_tokens.py` 从 4 种组合扩到 **6 种组合**（`light` / `dark` / `nes-light` / `nes-dark` / `island-light` / `island-dark`），对比度断言从 83 对增到 119 对，声明的 token 块从 8 个增到 12 个。新增硬断言：`TOKEN_BLOCKS` 里声明的每个 token 块都必须存在且非空，缺一块直接报错失败——此前缺块会静默回落到 ink 的配色，对比度断言照样全绿，等于「声明了但一点没生效」也没人发现。
+- `scripts/verify_site.py` 的皮肤白名单抽成 `SKIN_IDS = ("ink", "nes", "island")`，「外观」菜单断言从「两种皮肤 × 三种配色」扩到三套皮肤；检查项数不变（95 项）。
+- `scripts/smoke_test.sh` 的后台设置页断言补上 `value="island"`。
+- 外观菜单与后台「设置 → 主题」的默认主题选项新增海岛，`default_skin` 的合法取值扩到 `ink` / `nes` / `island`（`app/routes_admin.py` 与 `app/templating.py` 两处白名单同步）。
+- 文档同步：`README.md`、`SPEC.md`、`docs/DESIGN.md`、`docs/BACKLOG.md`、`app/static/fonts/README.md`。
+
+### 注意
+
+- island 的**深色是本项目自行扩展的**：上游 animal-island-ui 只有浅色，全文没有 `prefers-color-scheme`，深色那套配色是本项目自己配的，不代表上游设计。
+- 上游主色薄荷青 `#19c8b9` 压在本皮肤的奶油底上只有 1.72:1（对 `--bg-deep`）～1.97:1（对 `--bg`），上游次级文字色 `#9f927d` 也只有 2.50–2.86:1，两个都远不到 4.5:1，当文字色用等于消失。本项目把 `--accent`（文字 / 链接色）压深成青绿 `#0f7a6f`（对 `--bg` 4.88:1），原始薄荷青保留为装饰色 `--island-mint`，次级文字同样压深。**这是有意的偏离**，理由记在 `docs/DESIGN.md` 的「与上游的刻意偏离」一节。
+- island 的代码块是**深棕底**（上游 CodeBlock 就是 `#2b2118`），在浅色主题的页面上也是深的，语法高亮色因此是浅色系；打印时会回落到 `print-*` 的深色墨值，不会把深棕底印到纸上。
+- 中文没有圆体可裁：中文字体裁到常用字集（GB2312）单字重就有 1.1 MB 上下——分享卡那套微米黑子集就是 1.12 MB——而 Nunito 三个字重加起来才 40 KB，为三套皮肤之一付中文字体不划算。island 的圆体风味主要靠拉丁字母、数字和圆角 / 3D 按钮体现，Linux 上中文会退成思源黑体方体。
+
 ## [2.11.2] - 2026-12-23
 
 ### Fixed

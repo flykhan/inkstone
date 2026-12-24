@@ -98,12 +98,12 @@ docker compose exec blog cat /data/initial_admin_password.txt
 
 ## 2. 方式二：`docker run` 用已发布镜像
 
-镜像在 Docker Hub：`flykhan/inkstone`，当前标签 `2.11.2`（旧版本 `2.11.1` / `2.11.0` / `2.10.0` / `2.9.1` / `2.7.0` / `2.0.0` 都保留，`latest` 跟随最新构建）。
+镜像在 Docker Hub：`flykhan/inkstone`，当前标签 `2.12.0`（旧版本 `2.11.2` / `2.11.1` / `2.11.0` / `2.10.0` / `2.9.1` / `2.7.0` / `2.0.0` 都保留，`latest` 跟随最新构建）。
 
 不想写 `docker run` 的话，仓库里的 `docker-compose.release.yml` 等价于下面这一串，只拉镜像不构建：
 
 ```bash
-INKSTONE_VERSION=2.11.2 docker compose -f docker-compose.release.yml up -d
+INKSTONE_VERSION=2.12.0 docker compose -f docker-compose.release.yml up -d
 ```
 
 不写 `INKSTONE_VERSION` 就用文件里的默认值——那个默认值必须与 `CHANGELOG.md` 顶部版本一致，`scripts/check_version.py`（`make version`）会校验，CI 里也跑，所以不会出现「照文档装回旧版」。
@@ -122,7 +122,7 @@ docker run -d \
   -e ADMIN_PASSWORD='请替换为强密码' \
   -e COOKIE_SECURE=true \
   -e TRUST_PROXY=true \
-  flykhan/inkstone:2.11.2
+  flykhan/inkstone:2.12.0
 
 curl -s http://127.0.0.1:8080/healthz
 docker logs inkstone | grep 初始密码   # 没给 ADMIN_PASSWORD 时看这里

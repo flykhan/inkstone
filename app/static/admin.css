@@ -86,6 +86,45 @@
   --admin-topbar-bg: #14161c;
 }
 
+/* 海岛皮肤：与 style.css 的 island 色板对齐（羊皮纸 + 大地棕 + 薄荷青）。
+   --island-* 与 --radius 系列由 style.css 提供；这里用 var(..., 回退值) 兜底，
+   保证 style.css 尚未加载 island token 时后台也不至于变成冷灰。 */
+[data-skin="island"] {
+  --admin-radius: var(--island-radius-card, 20px);
+  --admin-radius-sm: var(--radius-sm, 12px);
+  --muted: #6b5636;
+  --admin-side-bg: #efe8d8;
+  --admin-side-line: #ddd2bb;
+  --admin-hover: rgba(121, 79, 39, 0.07);
+  --admin-active-bg: #fffdf7;
+  --admin-ok: #3a7130;
+  --admin-ok-soft: #e8f0dd;
+  --admin-warn: #8a6010;
+  --admin-warn-soft: #f9efd2;
+  --admin-danger: #b23a3a;
+  --admin-danger-soft: #f9e6e3;
+  --admin-on-accent: #ffffff;
+  --admin-field-bg: #fffbe7;
+  --admin-topbar-bg: rgba(248, 248, 240, 0.86);
+}
+
+[data-skin="island"][data-theme="dark"] {
+  --muted: #b8a88c;
+  --admin-side-bg: #1c1815;
+  --admin-side-line: #332c25;
+  --admin-hover: rgba(244, 236, 220, 0.07);
+  --admin-active-bg: #332c25;
+  --admin-ok: #8ed07a;
+  --admin-ok-soft: rgba(142, 208, 122, 0.14);
+  --admin-warn: #f0c96a;
+  --admin-warn-soft: rgba(240, 201, 106, 0.14);
+  --admin-danger: #ff9a86;
+  --admin-danger-soft: rgba(255, 154, 134, 0.14);
+  --admin-on-accent: #1c1815;
+  --admin-field-bg: #332b23;
+  --admin-topbar-bg: rgba(36, 31, 26, 0.86);
+}
+
 /* ---------- 2. 骨架 ---------- */
 
 .admin-body {
@@ -3488,4 +3527,455 @@ a.stat-card:hover {
   border-radius: 0;
   background: var(--surface);
   box-shadow: 2px 2px 0 var(--line-2);
+}
+
+/* ---------- 19. 海岛皮肤覆盖 ----------
+   与上面 nes 那节逐条对应：nes 是 0 圆角 + 像素硬阴影，island 反过来走
+   大圆角 pill + 暖褐 1.5px 边框 + 极淡波点。卡片默认不加阴影（靠边框分层），
+   只有 primary 按钮保留「像素堆叠」式的 3D 按键阴影。 */
+
+/* 页面底：羊皮纸 + 双层波点（§6.1），比 ink 的 grain 更明显一点点 */
+[data-skin="island"] .admin-body,
+[data-skin="island"] .admin-login-body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle, var(--island-dots-lg, rgba(196, 184, 158, 0.15)) 1.4px, transparent 1.4px),
+    radial-gradient(circle, var(--island-dots-sm, rgba(196, 184, 158, 0.1)) 1px, transparent 1px),
+    radial-gradient(880px 420px at 82% -260px, var(--accent-soft), transparent 72%);
+  background-size: 28px 28px, 14px 14px, auto;
+  background-position: 0 0, 7px 7px, 0 0;
+  background-attachment: fixed;
+}
+
+/* 侧栏：比页面深一档的羊皮纸，右侧一条暖褐虚线 + 极淡波点（工具区，克制） */
+[data-skin="island"] .admin-sidebar {
+  border-right: 1.5px solid var(--admin-side-line);
+  background-color: var(--admin-side-bg);
+  background-image:
+    radial-gradient(circle, var(--island-dots-lg, rgba(196, 184, 158, 0.15)) 1.4px, transparent 1.4px),
+    radial-gradient(circle, var(--island-dots-sm, rgba(196, 184, 158, 0.1)) 1px, transparent 1px);
+  background-size: 28px 28px, 14px 14px;
+  background-position: 0 0, 7px 7px;
+}
+
+[data-skin="island"] .admin-topbar {
+  border-bottom: 1.5px solid var(--line);
+  background: var(--admin-topbar-bg);
+}
+
+[data-skin="island"] .admin-foot {
+  border-top: 1.5px dashed var(--line-2);
+}
+
+/* 品牌标：薄荷青圆角贴纸，字压深青保证对比度 */
+[data-skin="island"] .admin-brand__mark,
+[data-skin="island"] .login-brand__mark {
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+/* 标题字体切到圆体栈，字重提到 700（§3.3） */
+[data-skin="island"] .admin-brand__name,
+[data-skin="island"] .login-brand__name,
+[data-skin="island"] .admin-card__title,
+[data-skin="island"] .login-card__title,
+[data-skin="island"] .admin-heading__title {
+  font-family: var(--font-rounded, var(--font-sans));
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+[data-skin="island"] .admin-brand {
+  margin-top: 4px;
+}
+
+/* 当前导航项：面板色 + 暖褐边框 + 柔和阴影，图标压深青 */
+[data-skin="island"] .admin-nav__link.is-active {
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--admin-active-bg);
+  color: var(--ink);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+[data-skin="island"] .admin-nav__link.is-active .admin-nav__icon {
+  color: var(--accent-strong);
+}
+
+[data-skin="island"] .admin-nav__link {
+  transition: background-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+[data-skin="island"] .admin-nav__badge {
+  border: 1.5px solid var(--admin-active-bg);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+/* 按钮：pill 形 + 柔和阴影；只有实心主按钮（.admin-btn 默认态）给 3D 按键 */
+[data-skin="island"] .admin-btn {
+  min-height: 38px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 5px 0 0 var(--island-shadow-btn, #bdaea0);
+  transition: transform var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    box-shadow var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    background-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+[data-skin="island"] .admin-btn:hover {
+  background: var(--accent-strong);
+  color: var(--admin-on-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 0 var(--island-shadow-btn, #bdaea0);
+}
+
+[data-skin="island"] .admin-btn:active {
+  background: var(--accent);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 var(--island-shadow-btn, #bdaea0);
+}
+
+/* 幽灵按钮：奶油底 + 暖褐边框，hover 才浮出阴影（§5.3） */
+[data-skin="island"] .admin-btn--ghost {
+  border-color: var(--line-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+[data-skin="island"] .admin-btn--ghost:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: var(--island-shadow-base, 0 3px 10px 0 rgba(61, 52, 40, 0.1));
+}
+
+[data-skin="island"] .admin-btn--danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-danger);
+  box-shadow: none;
+}
+
+[data-skin="island"] .admin-btn--danger:hover {
+  border-color: color-mix(in srgb, var(--admin-danger) 34%, transparent);
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+[data-skin="island"] .admin-btn--sm {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  box-shadow: 0 3px 0 0 var(--island-shadow-btn, #bdaea0);
+}
+
+/* 上面的 --sm 给所有小号按钮都挂了 3D 底影，可它在 --danger / --ghost 之后声明、
+   特异性又相同，会把这两个变体刻意去掉的阴影重新盖回来：危险按钮（透明底 + 红字）
+   于是变成「红字浮在一根灰褐横条上」，幽灵按钮也从柔和阴影变成硬 3D。
+   这里把两个变体的结论按更高的特异性补回来——3D 按键只留给主按钮。 */
+[data-skin="island"] .admin-btn--sm.admin-btn--danger {
+  box-shadow: none;
+}
+
+[data-skin="island"] .admin-btn--ghost.admin-btn--sm {
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+/* 表格行内按钮：基础规则把 min-height 压到 28px，会把 pill + 3D 底影挤扁，
+   这里放开到 32px（仍比常规按钮矮，适合密集表格）。 */
+[data-skin="island"] .row-actions .admin-btn {
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+
+[data-skin="island"] .admin-btn--block {
+  min-height: 44px;
+}
+
+/* 图标按钮：圆形，hover 才浮出奶油底 */
+[data-skin="island"] .admin-icon-btn {
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  transition: background-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+[data-skin="island"] .admin-icon-btn:hover {
+  border-color: var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+/* 卡片 / 统计卡：无阴影，1.5px 暖褐边框 + 20px 大圆角分层（上游硬规则 8） */
+[data-skin="island"] .admin-card,
+[data-skin="island"] .stat-card {
+  border: 1.5px solid var(--line);
+  border-radius: var(--admin-radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="island"] a.stat-card:hover {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: translateY(-2px);
+}
+
+[data-skin="island"] .admin-card__head {
+  border-bottom: 1.5px solid var(--line);
+}
+
+[data-skin="island"] .admin-pagination {
+  border-top: 1.5px dashed var(--line-2);
+}
+
+/* 输入框：#fffbe7 底 + pill 圆角 + 3D 底影；focus 换成黄色焦点环（§5.6 / §10.2） */
+[data-skin="island"] .admin-body .input {
+  border: 1.5px solid transparent;
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--admin-field-bg);
+  box-shadow: 0 3px 0 0 var(--island-shadow-input, #d4c9b4);
+}
+
+[data-skin="island"] .admin-body .input:hover {
+  border-color: var(--line-2);
+}
+
+[data-skin="island"] .admin-body .input:focus,
+[data-skin="island"] .admin-body .input:focus-visible {
+  border-color: var(--island-focus, #ffcc00);
+  outline: 2px solid var(--island-focus, #ffcc00);
+  outline-offset: 1px;
+  box-shadow: 0 3px 0 0 var(--island-focus-dark, #e0b800),
+    0 0 0 3px rgba(255, 204, 0, 0.15);
+}
+
+/* 标题输入：从「下划线」改成整块 pill 输入框，圆角语言才统一 */
+[data-skin="island"] .admin-body .input--headline {
+  border-width: 1.5px;
+  border-color: var(--line);
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--admin-field-bg);
+  padding: 8px 18px;
+  box-shadow: 0 3px 0 0 var(--island-shadow-input, #d4c9b4);
+}
+
+/* 文本域是多行，pill 圆角会很难看，用卡片圆角 */
+[data-skin="island"] .admin-body textarea.input {
+  border-radius: var(--radius);
+}
+
+/* 编辑器正文框：基础规则用 !important 把底色钉成 --bg，
+   这里换成羊皮纸纸面 + 卡片圆角，和「正文卡片」分层一致。 */
+[data-skin="island"] .admin-body .editor-textarea {
+  border-color: var(--line) !important;
+  background: var(--surface) !important;
+  border-radius: var(--radius);
+}
+
+/* 表格：表头奶油底 + 暖褐实线，行 hover 用暖褐透明底 */
+[data-skin="island"] .admin-table th {
+  border-bottom: 1.5px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+[data-skin="island"] .admin-table td {
+  border-bottom: 1px dashed var(--line);
+}
+
+[data-skin="island"] .admin-table tbody tr:hover {
+  background: var(--admin-hover);
+}
+
+/* 标签页：整体包一层羊皮纸盒 + 圆角，选中项变 pill */
+[data-skin="island"] .admin-tabs {
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--island-radius-card, 20px);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .admin-tab {
+  padding: 7px 14px;
+  border: 1.5px solid transparent;
+  border-radius: var(--island-radius-pill, 50px);
+  transition: color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    background-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--island-tap, 0.25s) var(--island-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+[data-skin="island"] .admin-tab:hover {
+  background: var(--admin-hover);
+  color: var(--ink);
+}
+
+[data-skin="island"] .admin-tab.is-active {
+  border-color: var(--accent);
+  border-bottom-width: 1.5px;
+  background: var(--accent);
+  color: var(--admin-on-accent);
+  font-weight: 600;
+}
+
+[data-skin="island"] .admin-tab.is-active .admin-tab__count {
+  /* 选中项底色已是 --accent，计数胶囊必须比它更亮才分得出来 */
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--admin-on-accent);
+}
+
+[data-skin="island"] .admin-tab__count,
+[data-skin="island"] .status-pill,
+[data-skin="island"] .checkbox-field,
+[data-skin="island"] .order-options .checkbox-field:has(input:checked) {
+  border-radius: 999px;
+}
+
+[data-skin="island"] .status-pill {
+  border: 1.5px solid var(--line-2);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .checkbox-field {
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+}
+
+[data-skin="island"] .empty-state__art {
+  border: 1.5px solid var(--line);
+  border-radius: var(--island-radius-card, 20px);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+/* 登录卡：无阴影、暖褐边框、20px 圆角；提交按钮沿用 3D 按键 */
+[data-skin="island"] .login-card {
+  border: 1.5px solid var(--line);
+  border-radius: var(--admin-radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+[data-skin="island"] .login-card__sub,
+[data-skin="island"] .login-alt__hint,
+[data-skin="island"] .login-foot {
+  color: var(--muted);
+}
+
+[data-skin="island"] .login-alt {
+  border-top: 1.5px dashed var(--line-2);
+}
+
+/* 头像：薄荷青浅底 + 深青字（§9.9） */
+[data-skin="island"] .admin-user__avatar,
+[data-skin="island"] .avatar {
+  background: var(--island-mint-soft, #e6f9f6);
+  color: var(--accent-strong);
+  font-family: var(--font-rounded, var(--font-sans));
+}
+
+/* 外观面板：奶油底 + 圆角 + 暖褐边框；选项变 pill */
+[data-skin="island"] .appearance--admin .appearance__trigger {
+  border: 1.5px solid transparent;
+  border-radius: var(--island-radius-pill, 50px);
+}
+
+[data-skin="island"] .appearance--admin:hover .appearance__trigger,
+[data-skin="island"] .appearance--admin[open] .appearance__trigger {
+  border-color: var(--line-2);
+  background: var(--surface);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+[data-skin="island"] .appearance--admin .appearance__panel,
+[data-skin="island"] .appearance--login .appearance__panel {
+  border: 1.5px solid var(--line);
+  border-radius: var(--island-radius-card, 20px);
+  background: var(--surface);
+  box-shadow: var(--island-shadow-lg, 0 8px 24px 0 rgba(61, 52, 40, 0.14));
+}
+
+[data-skin="island"] .appearance__option {
+  border: 1.5px solid var(--line);
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--admin-field-bg);
+}
+
+[data-skin="island"] .appearance__option:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+[data-skin="island"] .appearance__option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+[data-skin="island"] .appearance--login .appearance__trigger {
+  border: 1.5px solid var(--line);
+  border-radius: var(--island-radius-pill, 50px);
+  background: var(--surface);
+  box-shadow: var(--island-shadow-sm, 0 2px 4px 0 rgba(61, 52, 40, 0.06));
+}
+
+/* 焦点环：海岛用黄，不用蓝（§10.2 铁律） */
+[data-skin="island"] :focus-visible {
+  outline-color: var(--island-focus, #ffcc00);
+  outline-offset: 2px;
+}
+
+/* 侧栏滚动条：8px 暖褐药丸（§9.12 Scrollbar） */
+[data-skin="island"] .admin-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+[data-skin="island"] .admin-sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+
+[data-skin="island"] .admin-sidebar::-webkit-scrollbar-thumb {
+  border-radius: 50px;
+  background: var(--line-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="island"] .admin-btn,
+  [data-skin="island"] .admin-nav__link,
+  [data-skin="island"] .admin-icon-btn,
+  [data-skin="island"] .admin-tab,
+  [data-skin="island"] .stat-card {
+    transition: none;
+  }
+
+  [data-skin="island"] .admin-btn:hover,
+  [data-skin="island"] .admin-btn:active,
+  [data-skin="island"] a.stat-card:hover {
+    transform: none;
+  }
 }

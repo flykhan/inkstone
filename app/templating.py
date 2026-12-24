@@ -143,7 +143,7 @@ def base_context(request: Request) -> dict:
     session_user = getattr(request.state, "user", None)
     site = repo.get_settings()
     default_skin = site.get("default_skin", "ink")
-    if default_skin not in ("ink", "nes"):
+    if default_skin not in ("ink", "nes", "island"):
         default_skin = "ink"
     return {
         "request": request,

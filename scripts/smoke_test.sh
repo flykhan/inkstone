@@ -265,10 +265,10 @@ if [ -n "$SETTINGS_CSRF" ]; then
 else
   bad '设置页缺少 csrf_token'
 fi
-if contains "$TMP_DIR/settings.html" 'name="default_skin"' && contains "$TMP_DIR/settings.html" 'value="nes"'; then
-  ok '设置页包含默认主题选项（ink / nes）'
+if contains "$TMP_DIR/settings.html" 'name="default_skin"' && contains "$TMP_DIR/settings.html" 'value="nes"' && contains "$TMP_DIR/settings.html" 'value="island"'; then
+  ok '设置页包含默认主题选项（ink / nes / island）'
 else
-  bad '设置页缺少默认主题选项'
+  bad '设置页缺少默认主题选项（ink / nes / island）'
 fi
 if contains "$TMP_DIR/settings.html" 'class="appearance ' && contains "$TMP_DIR/settings.html" 'js-skin-option'; then
   ok '后台包含外观菜单（主题 + 配色）'

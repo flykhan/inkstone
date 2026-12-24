@@ -4,12 +4,14 @@
 灵感来自 xzos-blog 的做法：颜色只在 token 块里定义，其余规则一律 `var()`，
 再用脚本把「对比度够不够」变成可自动跑的断言，而不是靠肉眼。
 
-四件事：
-1. 纸墨 / NES 两套皮肤 × 浅色 / 深色共 4 种组合逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
+五件事：
+1. 纸墨 / NES / 海岛 三套皮肤 × 浅色 / 深色共 6 种组合逐对算 WCAG 对比度（正文类 ≥ 4.5:1）
 2. 扫描 token 块之外的硬编码颜色
 3. 断言字体栈只走 `--font-*` token 或 `inherit`（@font-face 的字面族名除外）
 4. 断言打印配色自洽：`@media print` 里该重钉的正文 token 都重钉到 print-*，
    且那套 print-* 值本身对比度达标（打印曾整篇 1.24:1，是「文字印到纸上直接消失」级别的事故）
+5. 断言 `TOKEN_BLOCKS` 声明的每个 token 块都真的存在且非空：
+   缺块时这套皮肤会静默回落到 ink 的配色，对比度断言照样全绿，等于「声明了但一点没生效」也没人发现
 
 用法：
     python3 scripts/check_tokens.py            # 只检查
@@ -30,7 +32,8 @@ STYLE = ROOT / "app" / "static" / "style.css"
 HIGHLIGHT = ROOT / "app" / "static" / "highlight.css"
 
 # 每个文件的 token 块：皮肤/主题 → 正则。顺序即覆盖顺序。
-# 皮肤叠在明暗模式之上：ink 用 light/dark；nes 用 light/dark + nes 覆盖 + nes 深色覆盖。
+# 皮肤叠在明暗模式之上：ink 用 light/dark；nes 用 light/dark + nes 覆盖 + nes 深色覆盖；
+# island 同理（island 覆盖 + island 深色覆盖）。island 必须排在 nes 之后。
 TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
     STYLE: {
         "light": re.compile(r"(?m)^:root\s*\{(.*?)\}", re.DOTALL),
@@ -39,6 +42,10 @@ TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
         "nes-dark": re.compile(
             r'(?m)^\[data-skin="nes"\]\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL
         ),
+        "island": re.compile(r'(?m)^\[data-skin="island"\]\s*\{(.*?)\}', re.DOTALL),
+        "island-dark": re.compile(
+            r'(?m)^\[data-skin="island"\]\[data-theme="dark"\]\s*\{(.*?)\}', re.DOTALL
+        ),
     },
     HIGHLIGHT: {
         "light": re.compile(r"(?m)^\.highlight\s*\{(.*?)\}", re.DOTALL),
@@ -46,6 +53,13 @@ TOKEN_BLOCKS: dict[Path, dict[str, re.Pattern[str]]] = {
         "nes": re.compile(r'(?m)^\[data-skin="nes"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL),
         "nes-dark": re.compile(
             r'(?m)^\[data-skin="nes"\]\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}',
+            re.DOTALL,
+        ),
+        "island": re.compile(
+            r'(?m)^\[data-skin="island"\]\s*\.highlight\s*\{(.*?)\}', re.DOTALL
+        ),
+        "island-dark": re.compile(
+            r'(?m)^\[data-skin="island"\]\[data-theme="dark"\]\s*\.highlight\s*\{(.*?)\}',
             re.DOTALL,
         ),
     },
@@ -74,9 +88,12 @@ CODE_PAIRS = [
     ("--hl-func", "--code-bg", 4.5, "代码·函数名"),
     ("--hl-builtin", "--code-bg", 4.5, "代码·内建"),
     ("--hl-operator", "--code-bg", 4.5, "代码·运算符"),
-    # 代码块工具条（语言角标、复制按钮）用的是 --muted，压在 --code-bg 上。
+    # 代码块工具条（语言角标、复制按钮）用的是 --code-muted，压在 --code-bg 上。
     # 角标曾经靠 opacity:0.9 把自己压淡到 4.0 左右，这条断言就是防它再被调淡。
-    ("--muted", "--code-bg", 4.5, "代码块角标·工具条 / 代码底"),
+    # 用独立的 --code-muted 而不是 --muted：island 的 --code-bg 恒为深棕，
+    # --muted 是给浅色纸面配的（浅色主题下必须够暗），压在深棕上只有 ~2.9:1，
+    # 两个要求对亮度的方向相反、没有交集（可行窗口为空），只能分开定义。
+    ("--code-muted", "--code-bg", 4.5, "代码块角标·工具条 / 代码底"),
 ]
 
 # 装饰性分隔线不承担「识别控件」的职责，只报告比值，不计入失败
@@ -116,6 +133,9 @@ PRINT_REMAP = [
     "--accent-soft",
     "--pine",
     "--code-bg",
+    # 代码块工具条文字（语言角标 / 复制按钮）压在 --code-bg 上，同样属于
+    # 「屏幕配色不能直接印到纸上」的那一类，必须一起重钉。
+    "--code-muted",
 ]
 
 # 语法高亮同理，但它的 token 定义在 highlight.css，重钉也必须在 highlight.css
@@ -145,25 +165,35 @@ def parse_vars(block: str) -> dict[str, str]:
     return {name: value.strip() for name, value in VAR_RE.findall(block)}
 
 
-def theme_tokens(path: Path) -> dict[str, dict[str, str]]:
-    """返回 {组合: token 表}：ink/nes × light/dark，缺项按 CSS 覆盖顺序回落。"""
+def theme_tokens(path: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """返回 ({组合: token 表}, 缺失的 token 块 key 列表)。
+
+    组合按 ink/nes/island × light/dark 展开，缺项按 CSS 覆盖顺序回落；
+    但「块本身缺失」要单独报给调用方：静默回落会让「皮肤声明了却没生效」也全绿。
+    """
     css = path.read_text(encoding="utf-8")
     parsed: dict[str, dict[str, str]] = {}
+    missing: list[str] = []
     for key, pattern in TOKEN_BLOCKS[path].items():
         match = pattern.search(css)
         parsed[key] = parse_vars(match.group(1)) if match else {}
+        if not parsed[key]:
+            missing.append(key)
     light = parsed["light"]
-    if not light:
-        raise SystemExit(f"错误：{path.name} 里找不到浅色 token 块")
     dark = {**light, **parsed["dark"]}
     nes_light = {**light, **parsed["nes"]}
     nes_dark = {**dark, **parsed["nes"], **parsed["nes-dark"]}
-    return {
+    island_light = {**light, **parsed["island"]}
+    island_dark = {**dark, **parsed["island"], **parsed["island-dark"]}
+    tokens = {
         "light": light,
         "dark": dark,
         "nes-light": nes_light,
         "nes-dark": nes_dark,
+        "island-light": island_light,
+        "island-dark": island_dark,
     }
+    return tokens, missing
 
 
 def to_rgb(value: str) -> tuple[int, int, int] | None:
@@ -249,11 +279,26 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="打印每对配色的对比度")
     args = parser.parse_args()
 
-    style = theme_tokens(STYLE)
-    highlight = theme_tokens(HIGHLIGHT)
+    style, style_missing = theme_tokens(STYLE)
+    highlight, highlight_missing = theme_tokens(HIGHLIGHT)
 
     failures: list[str] = []
     checked = 0
+
+    # 第 5 件事：TOKEN_BLOCKS 里声明的每个块都必须真的存在且非空，缺哪个报哪个。
+    for path, missing_keys in ((STYLE, style_missing), (HIGHLIGHT, highlight_missing)):
+        for key in missing_keys:
+            item = f"{path.name} 缺「{key}」token 块（{TOKEN_BLOCKS[path][key].pattern} 没匹配到非空块）"
+            print(f"✗ {item}")
+            failures.append(item)
+
+    if "light" in style_missing or "light" in highlight_missing:
+        # 没有浅色基准块，后面所有对比度断言都失去参照，直接收工。
+        print()
+        print(f"汇总：token 块缺失 {len(failures)} 项，缺少浅色基准块，无法继续计算对比度")
+        for item in failures:
+            print(f"  - {item}")
+        return 1
 
     def run_pairs(theme: str, where: str, pairs, tokens, bg_tokens) -> None:
         nonlocal checked
@@ -271,7 +316,7 @@ def main() -> int:
             if not ok:
                 failures.append(f"[{theme}] {where}{label} 对比度 {ratio:.2f} < {minimum}")
 
-    for theme in ("light", "dark", "nes-light", "nes-dark"):
+    for theme in ("light", "dark", "nes-light", "nes-dark", "island-light", "island-dark"):
         run_pairs(theme, "", TEXT_PAIRS, style[theme], style[theme])
         # 代码配色表里大量是 var(--accent-strong) 这类引用，解析时要能回落到正文 token
         merged = {**style[theme], **highlight[theme]}
@@ -335,7 +380,8 @@ def main() -> int:
         f"汇总：对比度 {checked} 对全部达标"
         f"（含打印配色 {len(PRINT_PAIRS)} 对、{len(PRINT_REMAP)} 个正文 token + "
         f"{len(PRINT_REMAP_HIGHLIGHT)} 个语法 token 已重钉到打印配色）；"
-        "两份样式表都没有硬编码颜色，字体栈只用 token。"
+        "两份样式表都没有硬编码颜色，字体栈只用 token；"
+        f"{len(TOKEN_BLOCKS[STYLE]) + len(TOKEN_BLOCKS[HIGHLIGHT])} 个 token 块全部存在且非空。"
     )
     return 0
 

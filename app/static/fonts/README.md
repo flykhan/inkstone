@@ -18,6 +18,66 @@ pyftsubset PressStart2P-Regular.ttf \
 
 ---
 
+## 前台圆体（island 皮肤）
+
+`nunito-latin-{500,700,900}-normal.woff2` 是从 **Nunito**（Vernon Adams / Cyreal，
+SIL Open Font License 1.1）裁出来的拉丁子集，三个字重各约 13 KB
+（500 = 13.4 KB / 700 = 13.2 KB / 900 = 13.6 KB），
+共 258 个字形 / 209 个 cmap 映射，覆盖 ASCII、Latin-1 补充、常用标点与符号。
+只在 `data-skin="island"` 下通过 `--font-rounded` 引用；默认 `ink` 与 `nes`
+皮肤不会请求它。
+
+字重 500 / 700 / 900 来自 **可变字体**（`wght` 轴 200–1000）的静态实例，
+用 `fontTools.varLib.instancer` 先钉住 `wght` 再子集化——直接子集会带着整条
+变化轴，体积翻倍且浏览器可能选错字重。
+许可全文见同目录 `OFL-Nunito.txt`。
+
+上游来源：Google Fonts CSS API 返回的 latin 子集
+`https://fonts.gstatic.com/s/nunito/v32/XRXV3I6Li01BKofINeaB.woff2`
+（三个字重共用同一个可变字体文件）。
+
+重新生成（需要 `fonttools` 与 `brotli`）：
+
+```bash
+# 1. 取可变字体（Google 给的三档字重是同一个 URL，即整条 wght 轴）
+curl -o /tmp/nunito-var.woff2 \
+  'https://fonts.gstatic.com/s/nunito/v32/XRXV3I6Li01BKofINeaB.woff2'
+
+# 2. 逐档钉住字重，得到静态实例
+for w in 500 700 900; do
+  python -m fontTools.varLib.instancer /tmp/nunito-var.woff2 \
+    wght=$w -o /tmp/nunito-$w.ttf
+done
+
+# 3. 裁拉丁子集（与上面 Press Start 2P 的口径一致）
+for w in 500 700 900; do
+  pyftsubset /tmp/nunito-$w.ttf \
+    --unicodes='U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AC,U+2122,U+2190-2193,U+2212,U+25A0-25FF' \
+    --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize \
+    --output-file=nunito-latin-$w-normal.woff2
+done
+```
+
+验证字重与字形数：
+
+```bash
+python -c "
+from fontTools.ttLib import TTFont
+for w in (500,700,900):
+    f = TTFont(f'nunito-latin-{w}-normal.woff2')
+    print(w, f['name'].getDebugName(4), f['OS/2'].usWeightClass, f['maxp'].numGlyphs)
+"
+```
+
+注意：实例化后 `name` 表的第 4/6 项仍继承上游可变字体的
+`Nunito ExtraLight`（Google 上游本身就带这个名字），
+实际字重以 `OS/2.usWeightClass` 为准（500 / 700 / 900）。
+这里刻意保留原名：浏览器是靠 CSS 里的 `font-weight` 描述符挑字重，
+不看 `name` 表，所以不影响渲染；改名反而会歪曲上游字体、也违背 OFL
+「保留原作者声明」的要求。若哪天要用 `local()` 按名字匹配，需先改名。
+
+---
+
 ## 分享卡字体（og:image 用）
 
 `og-title.otf` 是从 **文泉驿微米黑（WenQuanYi Micro Hei）** 裁出来的子集，

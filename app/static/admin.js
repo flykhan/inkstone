@@ -11,10 +11,11 @@
 
   const SKIN_KEY = "skin";
   const THEME_KEY = "theme";
-  const SKINS = ["ink", "nes"];
+  const SKINS = ["ink", "nes", "island"];
   const THEME_COLORS = {
     ink: { light: "#fbf9f5", dark: "#131210" },
     nes: { light: "#f2efe4", dark: "#14161c" },
+    island: { light: "#f8f8f0", dark: "#241f1a" },
   };
   const root = document.documentElement;
   const EMPTY_PREVIEW = '<p class="editor-preview__empty">开始输入 Markdown，这里会实时渲染预览。</p>';
@@ -48,7 +49,10 @@
       ? "dark"
       : "light";
 
-  const currentSkin = () => (root.getAttribute("data-skin") === "nes" ? "nes" : "ink");
+  const currentSkin = () => {
+    const value = root.getAttribute("data-skin");
+    return SKINS.includes(value) ? value : "ink";
+  };
 
   const persistValue = (key, value) => {
     try {

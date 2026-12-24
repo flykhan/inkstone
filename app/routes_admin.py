@@ -495,7 +495,7 @@ async def save_settings(request: Request):
         ),
         "default_skin": (
             str(form.get("default_skin") or "ink")
-            if str(form.get("default_skin") or "ink") in ("ink", "nes")
+            if str(form.get("default_skin") or "ink") in ("ink", "nes", "island")
             else "ink"
         ),
         "allow_comments": "1"

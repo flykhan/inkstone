@@ -3,7 +3,7 @@
 本文是前台界面（`app/templates/*.html` + `app/static/style.css` + `app/static/app.js`）的维护规范。
 所有 token 名称、类名、断点、状态类都取自当前代码，改样式前先在这里确认归属。
 
-- token 唯一来源：`app/static/style.css` 第 1 节 `:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`
+- token 唯一来源：`app/static/style.css` 第 1 节 `:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`
 - 交互唯一来源：`app/static/app.js` 顶部注释列出的 9 个模块
 - 后台 `/admin` 的功能与路由未变，界面已同步重设计；后台页面先加载 `style.css` 再加载 `admin.css`，颜色与字体沿用这里的 token，`admin.css` 只负责后台专用布局
 
@@ -18,7 +18,7 @@
 
 ## 2. 颜色 token
 
-浅色写在 `:root`，深色写在 `[data-theme="dark"]`；NES 皮肤的颜色、圆角与阴影写在 `[data-skin="nes"]`，NES 深色写在 `[data-skin="nes"][data-theme="dark"]`。新增颜色时四块一起补。
+浅色写在 `:root`，深色写在 `[data-theme="dark"]`；NES 皮肤的颜色、圆角与阴影写在 `[data-skin="nes"]`，NES 深色写在 `[data-skin="nes"][data-theme="dark"]`；海岛同理写在 `[data-skin="island"]` 与 `[data-skin="island"][data-theme="dark"]`。新增颜色时**六块一起补**——`scripts/check_tokens.py` 会逐个断言这些块存在且非空，缺一块就失败，不会静默回落到 `:root`。
 
 | token | 浅色 | 深色 | 用途 |
 |---|---|---|---|
@@ -81,6 +81,152 @@
 NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 硬偏移；组件覆盖集中在 `style.css` 的「24b. NES 像素皮肤」、`highlight.css` 的 NES 代码配色与 `admin.css` 的「20. 外观菜单 / NES 像素皮肤」。
 
 像素字体：`--font-pixel` 指向自托管的 Press Start 2P 拉丁子集（`/static/fonts/press-start-2p-latin.woff2`，4.4 KB，SIL OFL 1.1）。只在 NES 皮肤的短标签、日期、代码角标、kbd、按钮等处使用；中文继续走 `--font-sans` / `--font-serif`，不会缺字。默认 `ink` 皮肤没有任何元素引用 `--font-pixel`，浏览器不会请求这个字体。
+
+### 2.2 海岛皮肤（`island`）
+
+`data-skin="island"` 是第三套皮肤，外观菜单里写作「海岛 · 治愈系」。设计语言移植自
+[animal-island-ui](https://github.com/guokaigdg/animal-island-ui)（动森风，MIT），一句话概括：
+**暖奶油羊皮纸底 + 大地棕文字 + 薄荷青点缀，手感靠大圆角、3D 按键和纸纹做出来，不靠颜色对比**。
+
+它是**照着设计规格用原生 CSS 重新实现的**，不打包上游的 React 组件，也不引入它的构建链。
+波点墙纸、糖针、波浪分隔这些纯 CSS 纹理参考并改写了上游的对应样式（MIT 允许，保留署名即可，
+署名写在 `style.css` 第 1 节与「24c. island 海岛皮肤」开头的注释里）。
+
+#### 色板
+
+| token | 海岛浅色 | 海岛深色 | 说明 |
+|---|---|---|---|
+| `--bg` | `#f8f8f0` | `#241f1a` | 页面底（奶油 / 暖褐） |
+| `--bg-deep` | `#efe8d8` | `#1c1815` | 页脚底、封面占位 |
+| `--surface` | `#f7f3df` | `#2e2822` | 羊皮纸卡片 |
+| `--surface-2` | `#f4eddd` | `#3a322a` | 次级块、表头 |
+| `--ink` | `#6b4a2a` | `#f4ecdc` | 大地棕正文 / 奶油正文 |
+| `--ink-2` | `#6f5738` | `#ddcfb6` | 次级正文 |
+| `--muted` | `#6b5636` | `#b8a88c` | 元信息、时间、说明 |
+| `--line` | `#e2d9c6` | `#453b31` | 分隔线、卡片描边 |
+| `--line-2` | `#c4b89e` | `#5c4f42` | 强描边、输入框、虚线分隔 |
+| `--accent` | `#0f7a6f` | `#4fd8c9` | 链接、强调、焦点环（**压深后的青绿**，见下） |
+| `--accent-strong` | `#0a5c54` | `#7ee6da` | 链接 hover、行内 code 字色 |
+| `--accent-soft` | `rgba(25,200,185,.14)` | `rgba(79,216,201,.16)` | 薄荷青薄底、选中底 |
+| `--pine` | `#3d7a32` | `#8ed07a` | 成功态（复制成功、ok 提示） |
+| `--code-bg` | `#2b2118` | `#1b1713` | 代码底——**两套都是深棕**，浅色主题也不例外 |
+| `--code-muted` | `#b09a80` | `#c8b39a` | 代码块工具条文字（不能复用 `--muted`） |
+| `--on-accent` | `#ffffff` | `#1c1815` | 实心强调块上的字 |
+
+另有 35 个 `--island-*` 装饰 token 只在 island 作用域内被引用，公共规则里出现就是 bug。
+常用的几组：`--island-mint`（原始薄荷青 `#19c8b9`，只做装饰）、`--island-mint-soft` / `-hover` / `-active`、
+`--island-brown`（上游正文棕 `#794f27`）、`--island-parchment` / `-cream` / `-panel`（三层纸色）、
+`--island-shadow-btn` / `-input`（3D 按键与输入框的实心投影）、`--island-focus`（焦点黄 `#ffcc00`）、
+`--island-dots-*`（波点）、`--island-ribbon-*`（燕尾飘带）、`--island-radius-pill`（50px）/ `-card`（20px）、
+`--island-ease` / `--island-tap`（动效）。深色块里这些装饰色要**提亮**（薄荷青在深底上本来就够亮），
+阴影则换成纯黑系才压得住。
+
+#### 实测对比度（WCAG 2.1）
+
+| 组合 | 浅色 | 深色 | 判定（浅 / 深） |
+|---|---|---|---|
+| `--ink` / `--bg` | 7.46 | 13.90 | AAA / AAA |
+| `--ink-2` / `--bg` | 6.35 | 10.63 | AA / AAA |
+| `--muted` / `--bg` | 6.54 | 7.01 | AA / AAA |
+| `--accent` / `--bg` | 4.88 | 9.33 | AA / AAA |
+| `--accent-strong` / `--bg` | 7.36 | 11.06 | AAA / AAA |
+| `--pine` / `--bg` | 4.88 | 8.91 | AA / AAA |
+| `--on-accent` / `--accent` | 5.21 | 10.08 | AA / AAA |
+| 代码·关键字 / `--code-bg` | 9.00 | 11.37 | AAA / AAA |
+| 代码·注释 / `--code-bg` | 6.80 | 8.80 | AA / AAA |
+| 代码工具条 / `--code-bg` | 5.83 | 8.80 | AA / AAA |
+
+深色那栏全部 AAA；浅色那栏普遍比 `ink` 低一档（大地棕本身就比墨色淡），但每一对都在 AA 以上。
+最紧的是 `--accent` 与 `--pine` 都是 4.88:1，离 4.5 只剩 0.38，改动这两个色值时先看一眼。
+
+#### 圆角、阴影与 3D 按键
+
+四个圆角 token 全部放大：`--radius-xs` 8px、`--radius-sm` 12px、`--radius` 20px、`--radius-lg` 28px，
+按钮与分页步进出额外走 `--island-radius-pill: 50px` 的正圆 pill。
+阴影换成上游的暖褐柔影（`rgba(61,52,40,.06/.1)`），**卡片默认不挂阴影**——层次靠边框与纸色分层，
+hover 只做 `translateY(-1px)`。
+
+3D「游戏按键」只给主按钮 `.btn--primary`：奶油底 + 棕字 + `0 5px 0 0 var(--island-shadow-btn)` 的
+实心堆叠阴影，`:hover` 抬到 6px、`:active` 落回 1px 并 `translateY(2px)`，按下去是真的「陷进去」。
+上游的 primary 本来就不是「主色底 + 白字」，照抄才有按键手感。其余按钮只给柔和暖阴影。
+
+#### 纹理
+
+三处纯 CSS 纹理，全部不依赖图片文件：
+
+- **波点墙纸**：`body` 上双层 `radial-gradient`，大点 28px 网格 + 小点 14px 网格错开 7px，
+  再压一层极淡的同款避免整页同一密度；`.masthead` 用更实的 `--island-dots-*` 重画一遍。
+- **燕尾飘带标题**：`.page-head__title` / `.section-head__title` 正面是亮绿圆角块，
+  左右燕尾用 `::before` / `::after` + `clip-path` 画。燕尾刻意放进标题自己的 `padding` 区，
+  **不把 `clip-path` 直接切在标题元素上**——标签页 / 搜索页的标题是用户内容，一切就切到文字了。
+- **糖针（404）**：三层不同尺寸的 SVG data-URI 平铺（190×170 / 230×195 / 255×215，各自错位）叠出随机散落的糖针。
+  另外 `.masthead::after` 是一段 12px 高的波浪 `mask`，整体左移一个波长无缝循环（`prefers-reduced-motion` 下停）。
+
+#### 字体策略与代价
+
+`--font-rounded` 是「自托管 Nunito 拉丁子集 + 系统圆体栈」的混合栈：
+
+```
+ui-rounded, "Nunito", "Hiragino Maru Gothic ProN", "Yuanti SC", "YouYuan",
+"Hiragino Sans GB", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+system-ui, sans-serif
+```
+
+`Nunito` 三个字重（500 / 700 / 900，各约 13 KB，共约 40 KB）以 `@font-face` 自托管在
+`app/static/fonts/nunito-latin-{500,700,900}-normal.woff2`，`font-display: swap`，SIL OFL 1.1。
+**只有 `[data-skin="island"]` 下的元素引用 `--font-rounded`**（`body` 与 `.admin-body` 两个入口，
+加上 24c 第 2 节那一长串小字标签），`ink` / `nes` 皮肤一个字都不会下载。
+
+代价要说清楚：**中文没有圆体**。中文字体就算裁到常用字集（GB2312），单字重也有 1.1 MB 上下
+（分享卡用的微米黑子集就是 1.12 MB），而 Nunito 三个字重加起来才 40 KB；为三套皮肤之一付这个体积
+不划算，所以中文一律回落到系统字体栈。Linux 上通常退成思源黑体方体，圆体风味主要靠拉丁字母、
+数字和圆角 / 3D 按钮体现；macOS / Windows 上有 `Yuanti SC` / `YouYuan` 时中文才是圆的。
+想改这个取舍，见 [BACKLOG](BACKLOG.md) 的「刻意不做」。
+
+#### 组件覆盖清单
+
+集中在 `style.css` 的「24c. island 海岛皮肤」（约 850 行），`highlight.css` 的两套 island 代码配色，
+`admin.css` 的「外观菜单 / 海岛皮肤」与登录页。24c 内部按 18 组组织：
+
+| 组 | 覆盖什么 |
+|---|---|
+| 1 | 底纹（双层波点）、选区（黄底深字 8.97:1）、标题圆体、焦点环换黄 |
+| 2 | 小字标签组统一走 `--font-rounded`（nes 那组在这里是像素字体） |
+| 3 | 品牌区印章 / 站名 |
+| 4 | 顶栏、导航下划线（圆头粗线，用装饰薄荷青）、外观菜单 |
+| 5 | 按钮：3D 游戏按键只给主按钮；分页页码是「幽灵正圆」 |
+| 6 | 标签 / 状态 / 头像 |
+| 7 | 报头：波点墙纸 + 会漂移的波浪分隔 |
+| 8 | 精选 / 列表项 / 封面图 |
+| 9 | 卡片组：默认不挂阴影，靠边框与纸色分层 |
+| 10 | 归档 / 标签索引 |
+| 11 | 搜索 / 输入：上游的 3D 输入框阴影；多行输入按 Input 延伸 |
+| 12 | 文章页 |
+| 13 | 正文排版：分隔线换棕色虚线、`kbd` 做成小键盘、图片圆角 |
+| 14 | 灯箱 / 相关 / 评论 |
+| 15 | 页脚 / 阅读进度条（薄荷青渐变）/ 回到顶部 |
+| 16 | 命令面板 |
+| 17 | 404：撒一把糖针彩蛋 |
+| 18 | 燕尾飘带标题 |
+
+#### 与上游的刻意偏离
+
+上游只有浅色、只有 React 组件、且主色直接当文字色用。本项目照设计规格重做时有四处**有意**的不一样，
+改这套皮肤前先看这里，别「顺手改回去」：
+
+1. **薄荷青不能当文字 / 链接色**。上游主色 `#19c8b9` 压在本皮肤的奶油底上只有 1.72:1（对 `--bg-deep`）
+   ～1.97:1（对 `--bg`），当文字色等于消失，连大字号都过不了 WCAG AA。所以 `--accent` 改用压深后的
+   青绿 `#0f7a6f`（对 `--bg` 4.88:1），原始薄荷青保留成装饰色 `--island-mint`，只用于下划线、波浪、
+   糖针、`404` 数字这类不承担阅读职责的地方。上游的成功绿 `#6fba2c`（2.25:1）同理压深成 `--pine: #3d7a32`。
+2. **次级文字色压深**。上游的 `--ai-text-secondary: #9f927d` 在奶油底上只有 2.50–2.86:1，
+   同样过不了 4.5:1，`--muted` / `--ink-2` 都往下压到了 AA 以上。
+3. **深色是本项目自行扩展的**。上游全文没有 `prefers-color-scheme`，也没有暗色变体；
+   `[data-skin="island"][data-theme="dark"]` 那套暖褐深底 + 奶油字 + 提亮薄荷青是自己配的，
+   不代表上游设计。三套皮肤都支持浅色 / 深色，所以这一套必须存在。
+4. **代码块恒为深棕底**。上游 CodeBlock 就是 `#2b2118`，本项目照搬：浅色主题的页面上代码块也是深的，
+   语法高亮色因此是浅色系（`highlight.css` 里 island 那两套）。这也是为什么代码块工具条要单独一个
+   `--code-muted`——`--muted` 是给浅色纸面配的，压不住深棕。打印时整套回落到 `print-*` 的深色墨值，
+   不会把深棕底印到纸上。
 
 ---
 
@@ -209,7 +355,7 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 | 品牌 | `.brand` | `__seal` `__text` `__name` `__sub` | — | base.html |
 | 导航 | `.nav` | `.nav__link` | `.is-active`、`.nav__link--admin`、`aria-current="page"` | base.html |
 | 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss` | base.html |
-| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__choices` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed` | `_appearance.html`（base / admin base / login） |
+| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__choices` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；皮肤三选（纸墨 / NES 像素 / 海岛）× 配色三选（跟随系统 / 浅色 / 深色） | `_appearance.html`（base / admin base / login） |
 | 按钮 | `.btn` | — | `--primary` `--ghost` `--sm`、`.is-copied` `.is-failed` | 各页、app.js ⑤⑦ |
 | 标签 | `.chips` / `.chip` | `.chip__count` | `.chips--wrap` | `_post_card.html`、index、post、tags |
 | 状态徽标 | `.status-tag` | — | — | post.html（草稿预览） |
@@ -259,7 +405,7 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 
 | 模块 | 触发 | 结果 |
 |---|---|---|
-| ① 外观 | `.js-skin-option` / `.js-theme-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `localStorage["theme"]`，切 `html[data-skin]` / `html[data-theme]`、`style.colorScheme` 与 `theme-color`，同步选项 `aria-pressed`；没手动设置明暗时跟随系统，没手动设置皮肤时用 `data-default-skin` |
+| ① 外观 | `.js-skin-option`（`ink` / `nes` / `island`）/ `.js-theme-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `localStorage["theme"]`，切 `html[data-skin]` / `html[data-theme]`、`style.colorScheme` 与 `theme-color`，同步选项 `aria-pressed`；没手动设置明暗时跟随系统，没手动设置皮肤时用 `data-default-skin` |
 | ② 吸顶页头 | scroll | 滚动 > 8px 给 `.topbar` 加 `.is-stuck`，rAF 节流 |
 | ③ 返回顶部 / 进度 | scroll / 点击 | 560px 后显示 `.to-top`；文章页用 `scaleX` 画进度条 |
 | ④ 目录 | 滚动 | 按 h2/h3 的 `offsetTop` 高亮 `.toc__item.is-active`；无小节时插一句「本文暂无小节」并隐藏目录 |
@@ -282,7 +428,7 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 | 页面级 | `<body class="page page--article">`，页面差异只挂这一个修饰符 |
 | 颜色 | 只用 token；需要透明度时 `color-mix(in srgb, var(--accent) 35%, transparent)`，不写新的十六进制 |
 | 内联样式 | 只有标签权重条 `style="width: …%"` 和 JS 算出的 `transform`，其余一律进 CSS |
-| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"]` / `[data-skin="nes"]` 这类主题切换 |
+| 选择器 | 单类选择器为主；后代选择器只用于 `.prose` 元素和 `[data-theme="dark"]` / `[data-skin="nes"]` / `[data-skin="island"]` 这类主题切换 |
 | `!important` | 只允许出现在 `prefers-reduced-motion` 与 `@media print` |
 | 图标 | 内联 SVG，`stroke="currentColor"`，尺寸由 CSS 给；不加图标字体 |
 | 中文排版 | `text-wrap: balance` 给标题、`pretty` 给报头；正文 `overflow-wrap: break-word`；数字用 `font-variant-numeric: tabular-nums` |
@@ -290,19 +436,22 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 
 ### 7.1 颜色的唯一出处
 
-所有色值只允许出现在 `style.css` 开头的 token 块里（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`），
+所有色值只允许出现在 `style.css` 开头的六个 token 块里（`:root`、`[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`），
 其余规则一律 `var()`。需要半透明时用 `color-mix()`，不写新的十六进制。
 
 这条规则由 `scripts/check_tokens.py` 守着，它做这些事（`python scripts/check_tokens.py --list` 看全表）：
 
-1. 解析纸墨 / NES 两套皮肤 × 浅色 / 深色共 4 种组合的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），强调色块上的字 ≥ 4.5:1
+1. 解析纸墨 / NES / 海岛三套皮肤 × 浅色 / 深色共 **6 种组合**的颜色，按 WCAG 算对比度：正文/次级正文/弱化文字 ≥ 4.5:1，`--accent` 与 `--pine` ≥ 4.5:1（链接是正文级），强调色块上的字 ≥ 4.5:1
 2. 装饰分隔线只打印比值、不作失败（它们不承担识别控件的职责）
 3. 扫描 token 块之外有没有硬编码颜色，有就报行号
-4. 打印是独立配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言；重钉选择器必须同时覆盖 `[data-skin="nes"]` 与 `[data-skin="nes"][data-theme="dark"]`。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
+4. 打印是独立配色空间：断言 `@media print` 把 14 个正文 token 与 11 个语法 token 全部重钉到 `var(--print-*)`、且打印配色自己也有 11 对对比度断言；重钉选择器必须同时覆盖 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]`。漏钉一个就失败——深色主题下漏钉 `--ink` 会把正文印成白纸上的浅灰（1.24:1）
 5. `@font-face` 的 `font-family` 字面族名豁免字体栈 token 检查；其余 `font-family` 只允许 `var(--font-*)` 或 `inherit`
+6. `TOKEN_BLOCKS` 里声明的每个 token 块都必须存在且非空，缺一块直接报错失败。这条是 2.12.0 加的：此前缺块会静默回落到 `:root` 的配色，对比度断言照样全绿，等于「皮肤声明了但一点没生效」也没人发现
 
 四个非主题 token 专门用来收容「不是纸墨朱」的场景：`--on-accent`（朱色块上的字，深色主题里是墨色）、
-`--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白）。
+`--on-overlay`（灯箱遮罩上的字）、`--print-bg` / `--print-ink`（打印强制黑白，`--print-*` 实际是一族 12 个）。
+它们**不需要**为海岛单独准备一份：island 的 `--accent` 是压深后的青绿 `#0f7a6f`，白字压上去 5.21:1，继续用 `:root` 的 `--on-accent: #ffffff` 即可。
+另有一个**跟着主题走**的 `--code-muted`（代码块工具条文字色），是 2.12.0 为 island 拆出来的：island 的 `--code-bg` 恒为深棕，而 `--muted` 服务的浅色纸面对亮度的要求方向相反，两者无法共用一个值。
 
 ---
 
@@ -325,7 +474,7 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 - [ ] 图片有 `alt`；纯装饰封面写 `alt=""` 并 `aria-hidden="true"`
 - [ ] 不用颜色单独传递状态（复制成功同时改文案，当前页同时有 `aria-current`）
 - [ ] 正文表格由 `_wrap_tables()` 包进 `.table-scroll`（`role="region"`、`tabindex="0"`、`aria-label="表格"`），表格自身保持 `display: table`，不要用 `display: block` 换滚动——那会抹掉行列表头语义
-- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
+- [ ] 打印可读：`@media print` 只走 `--print-*`，并且 `[data-theme="dark"]`、`[data-skin="nes"]`、`[data-skin="nes"][data-theme="dark"]`、`[data-skin="island"]`、`[data-skin="island"][data-theme="dark"]` 也要一起覆盖（`.prose` 显式写 `color: var(--ink)`，只改 `body` 拦不住）
 - [ ] 隐藏但保留占位的元素（如淡出的返回顶部）用 `visibility: hidden` 而不是只改 `opacity`，同步把 `tabIndex` 置 `-1`，否则仍在 Tab 序列里（axe `aria-hidden-focus`）
 - [ ] 可滚动容器键盘可达：只有真溢出的 `pre` 才挂 `role="region"` + `tabindex="0"`；表格由服务端带好语义
 - [ ] 按钮/链接的可访问名来自可见文字，不要再写一个会与可见文字不一致的 `aria-label`（axe `label-content-name-mismatch`）
@@ -363,8 +512,8 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 
 5. 后端在 `app/routes_public.py` 里给模板准备 `posts`、`pagination`（用 `_pagination()`）、`page_title` 等上下文；分页 URL 从 `pagination.page_urls` 取，模板里不再拼路由。
 6. 需要新组件时，先看 §6 有没有能复用的（卡片、空状态、分页、按钮、标签）；确需新增时按 §7 命名，并在本文 §6 补一行。
-7. 新增颜色先加到 §2 的 token 块（含 NES 两套）里，再在组件里用 `var(--…)`。
-8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度，纸墨 / NES 皮肤与浅色 / 深色各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
+7. 新增颜色先加到 §2 的六个 token 块（三套皮肤 × 浅色/深色）里，再在组件里用 `var(--…)`。
+8. 自检顺序：1440 / 1024 / 768 / 390 四个宽度，纸墨 / NES / 海岛三套皮肤 × 浅色 / 深色共 6 种组合各看一遍；Tab 走一遍焦点；看 `prefers-reduced-motion` 下是否还有位移动画；确认禁用 JS 仍能读到内容。
 
 ---
 
@@ -394,6 +543,7 @@ NES 皮肤把四个圆角 token 归零、阴影换成 `4px 4px 0` / `6px 6px 0` 
 ## 12. 已知取舍
 
 - 中文标题不做词级避头尾：`text-wrap: pretty` 只优化末行长度，两行标题仍可能在词中断行（如「并/发」）。
+- 海岛皮肤的中文没有圆体：`--font-rounded` 只自托管 Nunito 的拉丁子集，中文回落系统字体栈（Linux 上通常是思源黑体方体）。圆体风味主要靠拉丁字母、数字和圆角 / 3D 按钮体现，代价与理由见 §2.2。
 - 分页器把全部页码算进 `pagination.page_urls`，文章量上千时应改成窗口式生成。
 - `/api/search` 一次最多返回 20 条，完整搜索页最多 50 条，不做分页。
 - HTML 页面用弱 ETag（body 的 sha256 前 16 位，gzip 与 identity 共用同一个值）：`max-age=0, must-revalidate` 下第二次导航只回 304、不传正文；但浏览器仍会每次回源校验，且 304 只省带宽不省渲染。后台 `no-store` 页面与 RSS / sitemap 不加校验器。
