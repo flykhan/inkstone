@@ -112,6 +112,11 @@
   --shell: 1120px;
   --reading: 680px;
   --header-h: 68px;
+  /* 右下「回到顶部」按钮离底边的距离。做成 token 是因为 .toc-fab 要贴在它正上方，
+     两者必须共用同一个值（见 .toc-fab 与 .to-top 的注释）。
+     皮肤要抬高这个按钮时（例如 bubbletea 底部有固定的 key-hint 帮助条），
+     在它自己的 token 块里重定义本变量即可，FAB 会自动跟着挪。 */
+  --to-top-bottom: clamp(0.9rem, 3vw, 2rem);
 
   --ease: cubic-bezier(0.22, 0.68, 0.32, 1);
 
@@ -445,6 +450,15 @@
   /* 本皮肤自加的配套值：硬偏移阴影色与扫描线色 */
   --bt-shadow: rgba(32, 31, 38, 0.22);
   --bt-scan: rgba(0, 0, 0, 0.022);
+
+  /* 右下「回到顶部」按钮离底边的距离。定义在 token 块而不是写在 .to-top 规则里，
+     是因为 .toc-fab（目录 FAB）要贴在 .to-top 正上方，它必须知道这个偏移：
+     若各自写死一份，本皮肤为了躲开底部固定的 key-hint 帮助条把 .to-top 抬到 48px 时，
+     .toc-fab 还按公共值 14.4px 算，两个 42px 的圆就叠在一起了（手机上实测重叠 13.6px）。
+     放在 token 块里 => 皮肤换值只改这一行，FAB 自动跟着走，以后别套皮肤再覆盖也不会错。
+     注意：本块只能写 --xxx: value;（check_tokens.py 用非贪婪正则截取本块，
+     块内出现花括号会把后面的声明整段截断），所以这里不写选择器。 */
+  --to-top-bottom: calc(2.25rem + 0.75rem);
 }
 
 /* bubbletea 深色：经典终端，这套皮肤的主面貌。
@@ -2183,9 +2197,12 @@ img.side-card__avatar {
   display: none;
   position: fixed;
   right: clamp(0.9rem, 3vw, 2rem);
-  /* 贴在 .to-top（42px 高，bottom: clamp(0.9rem, 3vw, 2rem)）正上方。
-     两个按钮同款同宽，纵向排成一列，视觉上是一组而不是两个孤零零的圆。 */
-  bottom: calc(clamp(0.9rem, 3vw, 2rem) + 42px + 0.75rem + env(safe-area-inset-bottom));
+  /* 贴在 .to-top（42px 高）正上方。两个按钮同款同宽，纵向排成一列，
+     视觉上是一组而不是两个孤零零的圆。
+     偏移必须从 --to-top-bottom 派生，不能在这里重抄一份 clamp()：
+     .to-top 的离底距离是会被皮肤改的（bubbletea 为了躲开底部固定的 key-hint
+     帮助条把它抬到 48px），重抄的那份不会跟着变，于是两个圆在手机上叠住。 */
+  bottom: calc(var(--to-top-bottom) + 42px + 0.75rem + env(safe-area-inset-bottom));
   z-index: 80;
   place-items: center;
   width: 42px;
@@ -3766,7 +3783,10 @@ body.lightbox-open {
 .to-top {
   position: fixed;
   right: clamp(0.9rem, 3vw, 2rem);
-  bottom: clamp(0.9rem, 3vw, 2rem);
+  /* 离底距离走 token：.toc-fab 要从同一个值派生自己的位置（见 .toc-fab 注释）。
+     皮肤要改这个偏移时只需在它的 token 块里重定义 --to-top-bottom，
+     FAB 会自动跟着挪，不会退化成两个圆叠在一起。 */
+  bottom: var(--to-top-bottom);
   z-index: 80;
   display: grid;
   place-items: center;
@@ -5615,6 +5635,27 @@ mark.hl {
   box-shadow: none;
 }
 
+/* 方块要装得下 `[砚]` 三个字形，所以只在 .brand__seal 上放宽宽度。
+   .admin-brand__mark / .login-brand__mark 没有那对括号伪元素，仍保持 30px 见方，
+   所以这里不能把宽度写进上面那条共享规则。
+
+   为什么必须显式改成 flex：公共规则是 `display: grid`，两个伪元素是格子项，
+   隐式行会各占一行（实测 grid-template-rows: 16px 16px 16px），
+   3 行 48px 塞进 30px 高的方块 => 行与行互相压住，`[` 压「砚」、`]` 掉到下面。
+   终端徽标读起来是横排的 `[砚]`，所以这里排成一行。 */
+[data-skin="bubbletea"] .brand__seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 2rem;
+  /* 左右各留 0.2em（≈3.2px）：`[` 紧贴边框会显得挤，但留太多又让方块显得空旷
+     （实测 0.4em 时方块宽 51.67px，比 30px 高胖太多，像胶囊不像徽标） */
+  padding-inline: 0.2em;
+  /* 顶栏是 flex，块内宽度由内容决定，别让它在窄屏被压扁 */
+  flex-shrink: 0;
+}
+
 [data-skin="bubbletea"] .brand__seal::before {
   content: "[";
   margin-right: 0.05em;
@@ -6413,7 +6454,9 @@ mark.hl {
 }
 
 [data-skin="bubbletea"] .to-top {
-  bottom: calc(2.25rem + 0.75rem);
+  /* bottom 不在这里写：本皮肤的偏移量在 token 块里以 --to-top-bottom 声明，
+     .toc-fab 也从它派生。在这里再写一条 bottom 会让两处各说各话（就是修复前
+     FAB 与 to-top 重叠 13.6px 的成因），所以这里只保留视觉样式。 */
   border: 1.5px solid var(--line);
   border-radius: var(--radius-xs);
   background: var(--surface);
