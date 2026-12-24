@@ -2145,10 +2145,15 @@ img.side-card__avatar {
   tab-size: 2;
 }
 
+/* 围栏代码块里的 <code>：颜色必须跟随代码底的配色，不能跟着正文走。
+   原来这里写死 var(--ink)，在 island 这种「深棕代码底 + 棕色正文」的皮肤下
+   会变成深棕字压深棕底（实测 1.98:1，几乎看不见）。改成 inherit 后取
+   .highlight pre 的 --hl-name（浅色主题下就是浅色纸面上的深色字），
+   而 --hl-name 与 --code-bg 的对比度由 scripts/check_tokens.py 逐皮肤校验。 */
 .prose pre code {
   padding: 0;
   background: none;
-  color: var(--ink);
+  color: inherit;
   font-size: 0.875rem;
 }
 
