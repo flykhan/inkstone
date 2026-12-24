@@ -41,3 +41,6 @@ htmlcov/
 # 日志与临时文件
 *.log
 tmp/
+
+# GitHub Pages 演示站产物（scripts/build_pages.py 生成，可随时重建）
+site/
