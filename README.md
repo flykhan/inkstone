@@ -267,7 +267,10 @@ sha256:011c9c0c241767296a9d8af75b118fa032b0e7d93b124e571c2d374d91ff2902
 
 | Tag | Notes |
 |---|---|
-| `2.14.0` | Pinned version (current latest: TOC scroll-offset fix) |
+| `2.14.0` | Pinned version (current latest: layout settings, Vim keys, comments toggle, bilingual README, demo site) |
+| `2.13.4` | TOC jump offset fix (headings no longer hide under the sticky header) |
+| `2.13.3` | Masthead title wraps only at Chinese punctuation |
+| `2.13.2` | Homepage sidebar removed |
 | `2.13.1` | Terminal skin mobile misalignment fix |
 | `2.13.0` | Terminal skin + code line numbers + configurable featured block + sectioned settings + 8-combination color validation |
 | `2.12.1` | Island skin code-block text color fix (`.prose pre code` no longer inherits the body ink color) |
