@@ -7,15 +7,22 @@
     · 拆开后每个菜单只管一件事，扫一眼就知道该点哪个；面板也各自变矮，
       不再需要为「6 组内容实测 791px」留一个 640px 高的滚动容器。
 
-  分组（每组语义聚焦，单个菜单 ≤3 组，原来 6 组按 2/2/2 分完）：
-    外观 = 主题 + 配色 + 代码行号   —— 「长什么样」，全是纯视觉偏好；
+  分组（每组语义聚焦，原来 6 组按 2/2/2 分完；「字体」是后加的第四组）：
+    外观 = 主题 + 配色 + 字体 + 代码行号 —— 「长什么样」，全是纯视觉偏好；
     版式 = 版式（正文宽度 / 章节侧栏）—— 「字怎么摆」，全是几何排布；
     阅读 = 评论区 + Vim 按键          —— 「怎么读」，都是阅读时的交互行为。
   代码行号放在「外观」而不是「版式」：它只切换代码块左侧那一条行号槽的显隐，
   不改正文的宽度与对齐，跟主题 / 配色一样属于「看见什么」而不是「怎么排」。
+  字体也放在「外观」：它改的是「正文用什么字体读」，跟主题 / 配色同属
+  「长什么样」；而「版式」管的是几何排布，换字体不动任何宽度与对齐。
+  六档里 auto 不写任何 CSS 覆盖（跟随皮肤），其余五档只改 --font-body
+  一个 token —— 标题 / 代码块 / 数学式各有自己的 token，不跟着变。
   这么放还有个实际好处 —— 后台侧栏只渲染「外观」这一个菜单（另两个菜单的
-  按钮在后台全是死的，admin.js 只接了皮肤 / 配色 / 行号），代码行号跟着留在
-  后台，后台侧栏就不会有三个下拉互相遮挡。
+  按钮在后台全是死的，admin.js 只接了皮肤 / 配色 / 字体 / 行号），代码行号跟着
+  留在后台，后台侧栏就不会有三个下拉互相遮挡。
+  注意：后台与登录页加载的是 admin.js 而不是 app.js，所以「外观」里每加一组
+  按钮，admin.js 那边必须同步接一份（否则后台那排按钮是死的，还和能用的
+  皮肤 / 配色按钮并排摆着，看起来像 bug）。字体组两边都接了。
 
   结构完全复用原来的 .appearance / .appearance__* 类名与 data-* 取值：
   app.js 的 syncAppearance() 走的是全局选择器（$$(".js-skin-option") 之类），
@@ -76,6 +83,23 @@
         <button type="button" class="appearance__option js-theme-option" data-theme-value="dark" aria-pressed="false">深色</button>
       </div>
     </div>
+    {#- 字体组：六档。取值与 <html data-font> / localStorage["fontfamily"] /
+        后台设置项 font_family 是同一套契约（auto|serif|sans|rounded|mono|pixel），
+        由 base_context() 按白名单归一后写进属性，前台 JS 与 style.css 只读属性。
+        「等宽」档用的是 GNU Unifont 拉丁子集 —— 参考站 xzos.net 那款终端字体，
+        只在选中这一档时才下载（15.6 KB），auto 档一个字都不请求。
+        中文字形不在子集里，自动落到字体栈后面的系统中文字体。 -#}
+    <div class="appearance__group">
+      <p class="appearance__title">字体</p>
+      <div class="appearance__choices appearance__choices--grid" role="group" aria-label="正文字体">
+        <button type="button" class="appearance__option js-font-option" data-font-value="auto" aria-pressed="false">跟随皮肤</button>
+        <button type="button" class="appearance__option js-font-option" data-font-value="serif" aria-pressed="false">衬线</button>
+        <button type="button" class="appearance__option js-font-option" data-font-value="sans" aria-pressed="false">无衬线</button>
+        <button type="button" class="appearance__option js-font-option" data-font-value="rounded" aria-pressed="false">圆体</button>
+        <button type="button" class="appearance__option js-font-option" data-font-value="mono" aria-pressed="false">等宽</button>
+        <button type="button" class="appearance__option js-font-option" data-font-value="pixel" aria-pressed="false">像素</button>
+      </div>
+    </div>
     <div class="appearance__group">
       <p class="appearance__title">代码行号</p>
       <div class="appearance__choices appearance__choices--row" role="group" aria-label="代码行号">
@@ -83,7 +107,7 @@
         <button type="button" class="appearance__option js-linenos-option" data-linenos-value="on" aria-pressed="false">显示</button>
       </div>
     </div>
-    <p class="appearance__hint">主题、配色与代码行号偏好保存在本浏览器；未选择时跟随站点默认设置。</p>
+    <p class="appearance__hint">主题、配色、字体与代码行号偏好保存在本浏览器；未选择时跟随站点默认设置。「等宽」用的是 xzos 同款终端字体，只换正文，代码块仍走等宽系统栈。</p>
   </div>
 </details>
 

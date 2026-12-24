@@ -10,19 +10,57 @@
       <p class="page-head__sub">
         {% if tags %}共 {{ tags|length }} 个标签，按文章数量排列。{% endif %}
       </p>
+      {% if tags %}
+        {#- 视图切换（列表 / 词云）。两个按钮只改 <html> 上的 data-tags-view，
+            视图本身由 CSS 按属性显隐 —— 为什么状态放在 <html> 上而不是这个
+            容器上：_theme_init.html 要在样式表之前按 localStorage 把属性落定，
+            否则老访客首屏会先闪一下列表再跳成词云；那段脚本跑在 <head> 里，
+            够不到页面正文，所以属性必须挂在它碰得到的 <html> 上，CSS / JS /
+            初始化脚本共用同一个真源。 -#}
+        <div class="tags-view-switch appearance__choices appearance__choices--row"
+             role="group" aria-label="标签的显示方式">
+          <button type="button" class="appearance__option js-tags-view-option"
+                  data-tags-view-value="list"
+                  aria-pressed="{{ 'true' if tags_view == 'list' else 'false' }}">列表</button>
+          <button type="button" class="appearance__option js-tags-view-option"
+                  data-tags-view-value="cloud"
+                  aria-pressed="{{ 'true' if tags_view == 'cloud' else 'false' }}">词云</button>
+        </div>
+      {% endif %}
     </header>
 
     {% if tags %}
-      {% set max_count = tags[0].count %}
+      {#- 两套视图共用同一份 tags 数据、同一段 HTML 结构，靠 <html data-tags-view>
+          显隐。为什么不按视图删/建 DOM：切换必须「JS 挂了也成立」——CSS 只认
+          属性，属性在样式表加载前就落定了；删 DOM 那种做法要么先渲染再闪一下，
+          要么在 app.js 失效时整页空掉。两份结构都留在文档里，代价只有几 KB。 -#}
+      {% set ns = namespace(top=tags[0].count, low=tags[-1].count) %}
+      {% set span = ns.top - ns.low %}
       <ul class="tag-index">
         {% for tag in tags %}
           <li class="tag-index__row">
             <a class="tag-index__link" href="/tag/{{ tag.name|urlencode }}">
               <span class="tag-index__name">#{{ tag.name }}</span>
               <span class="tag-index__bar" aria-hidden="true">
-                <span class="tag-index__bar-fill" style="--w: {{ (tag.count / max_count * 100)|round(1) }}%"></span>
+                <span class="tag-index__bar-fill" style="--w: {{ (tag.count / ns.top * 100)|round(1) }}%"></span>
               </span>
               <span class="tag-index__count">{{ tag.count }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+
+      {#- 词云视图：字号由文章数量决定，分 7 档（data-weight 0–6）。
+          为什么在模板里算档位、而不是在 CSS 里按 --w 连续插值：连续插值出来的
+          字号彼此只差一丁点，肉眼分不出「谁更热」，词云就退化成一段大小不一的
+          文字；分成离散的 7 档，热门标签才会真的「跳出来」。档位差距在这里算、
+          字号在 CSS 里定，模板不碰样式。 -#}
+      <ul class="tag-cloud">
+        {% for tag in tags %}
+          {% set tier = 6 if span <= 0 else ((((tag.count - ns.low) / span) * 6)|round(0)|int) %}
+          <li class="tag-cloud__item">
+            <a class="tag-cloud__link" data-weight="{{ tier }}" href="/tag/{{ tag.name|urlencode }}">
+              #{{ tag.name }}<span class="sr-only">（{{ tag.count }} 篇）</span>
             </a>
           </li>
         {% endfor %}

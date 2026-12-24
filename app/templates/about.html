@@ -34,6 +34,65 @@
       </dl>
     </section>
 
+    {#- 贡献热力图：GitHub 个人主页那种 53 列 × 7 行的小方块。
+        格子的颜色档位、月份标签、总数全部由 repo.contribution_calendar() 在服务端
+        算好，模板只负责按「一周 7 天」的顺序铺格子，所以整块图是静态 HTML + CSS：
+        禁用 JS 也照样看得见，hover 提示走原生 title 属性，不引入 tooltip 库。 -#}
+    <section class="heatmap" aria-labelledby="heatmap-title">
+      <div class="heatmap__head">
+        <h2 class="heatmap__title" id="heatmap-title">{% if calendar.year %}{{ calendar.year }} 年 {% else %}过去一年 {% endif %}{{ calendar.total }} 次更新</h2>
+        {% if calendar.years|length > 1 %}
+          {#- 年份切换用链接而不是 <select>：前台脚本（app/static/app.js）不归本次改动管，
+              下拉框没有地方挂 change 事件，只能写内联 onchange；链接天然无 JS 可用，
+              而且当前年份能一眼看出来。 -#}
+          <nav class="heatmap__years" aria-label="选择年份">
+            <a class="heatmap__year{% if not calendar.year %} is-current{% endif %}"
+               href="/about">最近 52 周</a>
+            {% for value in calendar.years %}
+              <a class="heatmap__year{% if calendar.year == value %} is-current{% endif %}"
+                 href="/about?year={{ value }}">{{ value }}</a>
+            {% endfor %}
+          </nav>
+        {% endif %}
+      </div>
+
+      <div class="heatmap__scroll">
+        <div class="heatmap__inner">
+          {#- 月份标签行：列宽必须和下面的方块阵完全一致，标签才压在自己那一列正上方。
+              只有「这一列里含某月 1 号」的列才输出标签，避免每个月份重复出现。 -#}
+          <div class="heatmap__months"
+               style="grid-template-columns: repeat({{ calendar.weeks|length }}, var(--heatmap-cell))">
+            {% for month in calendar.months %}
+              <span style="grid-column: {{ month.col + 1 }}">{{ month.label }}</span>
+            {% endfor %}
+          </div>
+          <div class="heatmap__body">
+            {#- 左侧星期标签：7 行对应周日 → 周六，只标周一 / 周三 / 周五三行，
+                和 GitHub 一样（标满 7 行会把图挤得更宽，读者也扫不过来）。 -#}
+            <div class="heatmap__weekdays" aria-hidden="true">
+              <span></span><span>周一</span><span></span><span>周三</span><span></span><span>周五</span><span></span>
+            </div>
+            <div class="heatmap__grid" role="img"
+                 aria-label="{{ calendar.range_label }}，共 {{ calendar.total }} 次更新">
+              {#- 外层按周、内层按周日→周六铺格子（正好是 CSS grid 的列优先顺序）。
+                  整段刻意写成一行：371 个格子如果每个都换行缩进，光空白字符就能让页面胖一圈。 -#}
+              {% for week in calendar.weeks %}{% for day in week %}{% if day.blank %}<span class="heatmap__cell is-blank"></span>{% else %}<span class="heatmap__cell heatmap__cell--{{ day.level }}" title="{{ day.label }}"></span>{% endif %}{% endfor %}{% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="heatmap__legend">
+        <span class="heatmap__legend-label">少</span>
+        <span class="heatmap__cell heatmap__cell--0"></span>
+        <span class="heatmap__cell heatmap__cell--1"></span>
+        <span class="heatmap__cell heatmap__cell--2"></span>
+        <span class="heatmap__cell heatmap__cell--3"></span>
+        <span class="heatmap__cell heatmap__cell--4"></span>
+        <span class="heatmap__legend-label">多</span>
+      </p>
+    </section>
+
     <div class="prose about__body">
       {% if about_md %}
         {{ about_md|md }}

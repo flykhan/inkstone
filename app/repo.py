@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from . import db
 from .config import settings
@@ -490,6 +490,142 @@ def archive_groups() -> list[dict]:
             }
         )
     return result
+
+
+# ---------------------------------------------------------------- 关于页：贡献热力图
+
+# GitHub 的贡献图固定 53 列（一年 52 周，加上首尾跨年多出来的那一周）。
+# 默认的滚动窗口正好是 53 列：从「52 周前的那个周日」到今天所在的那一列。
+CONTRIB_WEEKS = 53
+CONTRIB_WEEKDAYS = 7
+# 颜色只分 5 档（0 / 1 / 2 / 3 / 4+）。再细的梯度在 9px 见方的方块上肉眼分不出来，
+# 只会让读者盯着图猜「这格到底比那格多几篇」；4 档足够表达「那天写了三篇」。
+CONTRIB_MAX_LEVEL = 4
+
+
+def activity_by_day() -> dict[str, int]:
+    """已发布文章按「发布日」聚合，返回 {"2026-03-14": 2}。
+
+    口径与 archive_groups() 对齐 —— 同一篇文章在归档页和贡献图里必须落在同一天，
+    否则读者会把两处对不上的日期当成 bug 报过来：
+      * 只算 status = 'published'：草稿是作者还没写完的东西，不算贡献；
+        评论更不算 —— 那是读者写的，作者自己的贡献图里不该出现别人的字。
+      * 日期字段用 published_at，为空时回落 created_at（兼容老库迁移数据）。
+      * 时区：published_at 落库时统一成 UTC（`Z` 结尾，见 utils.to_utc_iso），
+        直接切字符串前 10 位拿到的是 UTC 的日子 —— 北京时间凌晨发的文章会被算到
+        前一天，图和归档页差一天。所以先按「记录下来的偏移」换算成本地时刻
+        （导入的文章保留作者原时区），没记偏移的老数据再回落到站点时区。
+    """
+    with db.get_conn() as con:
+        rows = con.execute(
+            "SELECT published_at, created_at, tz_offset FROM posts "
+            "WHERE status = 'published'"
+        ).fetchall()
+
+    counts: dict[str, int] = {}
+    for row in rows:
+        dt = parse_iso(row["published_at"] or row["created_at"])
+        if dt is None:  # 脏数据：宁可少一格，也不要让整页 500
+            continue
+        tz = tzinfo_from_offset(row["tz_offset"]) or settings.timezone
+        key = dt.astimezone(tz).date().isoformat()
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def _week_start(day: date) -> date:
+    """离 day 最近（含当天）的周日。Python 里周一 = 0 … 周日 = 6。"""
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
+def _week_end(day: date) -> date:
+    """离 day 最近（含当天）的周六。"""
+    return day + timedelta(days=(5 - day.weekday()) % 7)
+
+
+def contribution_calendar(
+    days: dict[str, int] | None = None,
+    year: int | None = None,
+    today: date | None = None,
+) -> dict:
+    """关于页贡献热力图的数据模型：53 列 × 7 行的方块、月份标签、年份列表。
+
+    year=None 是 GitHub 的默认行为 —— 最近 52 周的滚动窗口（标题写「过去一年」）；
+    给了年份就渲染那一年的 1 月 1 日到 12 月 31 日。year 不在数据里时回落到滚动
+    窗口：与其给读者一张全空的图，不如给一张有内容的（比如有人手敲 ?year=1999）。
+    """
+    by_day = activity_by_day() if days is None else days
+    today = today or datetime.now(settings.timezone).date()
+
+    # 年份下拉：数据里出现过的年份 + 今年，新的在前。
+    years = sorted(
+        {int(key[:4]) for key in by_day if len(key) >= 4} | {today.year}, reverse=True
+    )
+    if year is not None and year not in years:
+        year = None
+
+    if year is None:
+        # 滚动窗口：以「今天所在的列」为最后一列，往前数 53 列。
+        last_col = _week_start(today)
+        grid_start = last_col - timedelta(weeks=CONTRIB_WEEKS - 1)
+        grid_end = last_col + timedelta(days=CONTRIB_WEEKDAYS - 1)
+        window_start, window_end = grid_start, today
+    else:
+        window_start = date(year, 1, 1)
+        window_end = date(year, 12, 31)
+        # 网格总是「周日 → 周六」的整列，7 行才能对齐；窗口首尾多出来的几天
+        # 用 blank 格子占位（不填色，也不给 title）。
+        grid_start = _week_start(window_start)
+        grid_end = _week_end(window_end)
+
+    weeks: list[list[dict]] = []
+    months: list[dict] = []
+    total = 0
+    column = 0
+    week_start = grid_start
+    while week_start <= grid_end:
+        week: list[dict] = []
+        for offset in range(CONTRIB_WEEKDAYS):
+            day = week_start + timedelta(days=offset)
+            count = by_day.get(day.isoformat(), 0)
+            # blank：窗口外的补白格 + 今天之后的格子。GitHub 上这两种都是透明的，
+            # 填了色会让「还没到的日子」看起来像写过东西。
+            blank = day < window_start or day > window_end or day > today
+            if not blank:
+                total += count
+            week.append(
+                {
+                    "date": day.isoformat(),
+                    "count": count,
+                    "level": min(count, CONTRIB_MAX_LEVEL),
+                    "blank": blank,
+                    "label": f"{day.year}年{day.month}月{day.day}日 · {count} 篇",
+                }
+            )
+        # 月份标签：只在「这一列里包含某月 1 号」的那一列上方出现一次。
+        # 每列都写月份会挤成一排分不清的字；只在 1 号所在列标注，读者扫一眼
+        # 就能把列和月份对上 —— GitHub 就是这么做的。
+        # 1 号必须落在窗口内：否则年份视图最右边那一列（含次年 1 月 1 日）
+        # 会多出一个「1月」，看起来像这一年有 13 个月。
+        for offset in range(CONTRIB_WEEKDAYS):
+            day = week_start + timedelta(days=offset)
+            if day.day == 1 and window_start <= day <= window_end:
+                months.append({"col": column, "label": f"{day.month}月"})
+                break
+        weeks.append(week)
+        week_start += timedelta(days=CONTRIB_WEEKDAYS)
+        column += 1
+
+    return {
+        "weeks": weeks,
+        "months": months,
+        "total": total,
+        "years": years,
+        "year": year,
+        "start": window_start.isoformat(),
+        "end": window_end.isoformat(),
+        "range_label": f"{window_start:%Y年%m月%d日} – {window_end:%Y年%m月%d日}",
+    }
 
 
 # ---------------------------------------------------------------- 文章：后台

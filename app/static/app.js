@@ -11,6 +11,8 @@
  *   8. 即时搜索（/search 页）
  *   9. 命令面板（⌘K / Ctrl+K / “/”）
  *  1b. 版式 / 交互开关（评论显隐、对齐、宽度、目录、Vim 键）
+ *  1c. 标签页视图（列表 / 词云）
+ *  1d. 正文字体（六档：跟随皮肤 / 衬线 / 无衬线 / 圆体 / 等宽 / 像素）
  *  10. Vim 键绑定（j/k/d/u/f/b/gg/G/0/$/H/L///?/r）
  * 所有增强都是渐进式的：禁用 JS 时页面依然可用。
  */
@@ -166,6 +168,12 @@
     syncChoiceButtons(".js-width-option", "data-width-value", root.getAttribute("data-layout-width"));
     syncChoiceButtons(".js-toc-option", "data-toc-value", root.getAttribute("data-layout-toc"));
     syncChoiceButtons(".js-vim-option", "data-vim-value", root.getAttribute("data-vim-keys"));
+    // 标签页的视图按钮：不在「外观」面板里，但状态同步是同一件事 ——
+    // 按钮上的 aria-pressed 只是 <html data-tags-view> 的镜像。
+    syncChoiceButtons(".js-tags-view-option", "data-tags-view-value", root.getAttribute("data-tags-view"));
+    // 正文字体六档：同样是 <html data-font> 的镜像，值从属性读而不是从 storage 读，
+    // 否则「按钮显示按下、页面却没变」的错位会一直存在（与上面几组同一套约定）。
+    syncChoiceButtons(".js-font-option", "data-font-value", root.getAttribute("data-font"));
   }
 
   function closeAppearance(element) {
@@ -528,6 +536,86 @@
     });
   });
 
+  /* --------------------------------------------- 1c. 标签页视图（列表 / 词云） */
+
+  // 与上面 4 个开关是同一套分工，只有两点不同：
+  //   · 作用域小 —— 只有 /tags 一页有这两个按钮，别的页面 $$ 取到空数组，空跑；
+  //   · 属性 data-tags-view 挂在 <html> 上，因为 _theme_init.html 要在样式表
+  //     之前按 localStorage 把它落定（否则老访客首屏先闪一下列表再跳成词云）。
+  // 视图本身由 CSS 按属性显隐，这里只改属性，不动 DOM。
+  var TAGS_VIEW_KEY = "tagsview";
+  var TAGS_VIEW_VALUES = ["list", "cloud"];
+
+  function readStoredTagsView() {
+    return readStoredChoice(TAGS_VIEW_KEY, TAGS_VIEW_VALUES);
+  }
+
+  function defaultTagsView() {
+    return siteDefault("data-default-tags-view", "data-tags-view", TAGS_VIEW_VALUES, "list");
+  }
+
+  function applyTagsView(value, options) {
+    var settings = options || {};
+    var next = TAGS_VIEW_VALUES.indexOf(value) !== -1 ? value : "list";
+    root.setAttribute("data-tags-view", next);
+    if (settings.persist) {
+      persistValue(TAGS_VIEW_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  // 启动那次 persist 必须是 false：把读出来的值写回去，后台改默认值就永远
+  // 不生效了（skin / theme / linenos 踩过的同一个坑，保持一致）。
+  applyTagsView(readStoredTagsView() || defaultTagsView(), { persist: false });
+
+  $$(".js-tags-view-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyTagsView(button.getAttribute("data-tags-view-value"), { persist: true });
+    });
+  });
+
+  /* --------------------------------------------- 1d. 正文字体（外观 → 字体） */
+
+  // 契约与 1b 那批开关完全同构：站点默认值由服务端写成 <html data-font>，
+  // 访客在「外观 → 字体」里的选择写 localStorage["fontfamily"]，再回写同一属性。
+  // 属性是唯一真源 —— style.css 的六条 html[data-font=...] 只认属性。
+  //
+  // 六档：auto（跟随皮肤，CSS 里不写任何覆盖）/ serif / sans / rounded /
+  // mono（xzos 同款终端字体 GNU Unifont）/ pixel。取值白名单与后端
+  // templating.py 的 _FONT_CHOICES、routes_admin.py 的 _FONT_FAMILY_CHOICES
+  // 三处一致，手改 storage 写进脏值时按「没选过」处理。
+  var FONT_KEY = "fontfamily";
+  var FONT_VALUES = ["auto", "serif", "sans", "rounded", "mono", "pixel"];
+
+  function readStoredFontFamily() {
+    return readStoredChoice(FONT_KEY, FONT_VALUES);
+  }
+
+  function defaultFontFamily() {
+    return siteDefault("data-default-font", "data-font", FONT_VALUES, "auto");
+  }
+
+  // 与 1b 那批一样：启动那次 persist 必须是 false ——
+  // 把读出来的值写回去，后台改站点默认就永远不生效了。
+  function applyFontFamily(value, options) {
+    var settings = options || {};
+    var next = FONT_VALUES.indexOf(value) !== -1 ? value : "auto";
+    root.setAttribute("data-font", next);
+    if (settings.persist) {
+      persistValue(FONT_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  applyFontFamily(readStoredFontFamily() || defaultFontFamily(), { persist: false });
+
+  $$(".js-font-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyFontFamily(button.getAttribute("data-font-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
   /* 多标签页同步：另一个标签页改了这个浏览器里的偏好，本页跟着改。
      键被删掉时（DevTools 里 clear、隐私模式回收）回落到站点默认，而不是
      停在「上一个覆盖值」—— 这就是 default*() 要读 data-default-* 镜像的原因。 */
@@ -546,6 +634,10 @@
       applyLayoutToc(readStoredLayoutToc() || defaultLayoutToc(), { persist: false });
     } else if (event.key === VIM_KEYS_KEY) {
       applyVimKeys(readStoredVimKeys() || defaultVimKeys(), { persist: false });
+    } else if (event.key === TAGS_VIEW_KEY) {
+      applyTagsView(readStoredTagsView() || defaultTagsView(), { persist: false });
+    } else if (event.key === FONT_KEY) {
+      applyFontFamily(readStoredFontFamily() || defaultFontFamily(), { persist: false });
     }
   });
 

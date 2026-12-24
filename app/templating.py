@@ -150,6 +150,17 @@ templates.env.filters.update(
 #   保证吐到 HTML 上的永远只有契约里那几个合法值。
 _LAYOUT_WIDTH_CHOICES = ("narrow", "normal", "wide")
 
+# 标签页（/tags）显示方式的白名单：list = 一行一个标签 + 文章数进度条，
+# cloud = 词云（字号按文章数量分档）。理由同 _LAYOUT_WIDTH_CHOICES —— 这个值
+# 会原样拼进 <html data-tags-view>，前台 CSS / app.js 只认这两个取值。
+_TAGS_VIEW_CHOICES = ("list", "cloud")
+
+# 正文字体的白名单：auto = 跟随皮肤（style.css 里不写任何覆盖），其余五档各自
+# 把 --font-body 指到对应的字体 token（serif / sans / rounded / mono / pixel）。
+# 理由同 _LAYOUT_WIDTH_CHOICES —— 这个值会原样拼进 <html data-font>，
+# 前台 style.css 的六条 html[data-font=...] 与 app.js 的 FONT_VALUES 只认这六个。
+_FONT_CHOICES = ("auto", "serif", "sans", "rounded", "mono", "pixel")
+
 
 def _whitelist_setting(value, choices: tuple[str, ...], default: str) -> str:
     """设置值按白名单归一：认不出就回落默认，避免非法值直接进 HTML 属性。"""
@@ -177,6 +188,12 @@ def base_context(request: Request) -> dict:
     )
     layout_toc = _whitelist_setting(site.get("layout_toc", "1"), ("0", "1"), "1")
     vim_keys = _whitelist_setting(site.get("vim_keys", "0"), ("0", "1"), "0")
+    # 标签页显示方式：默认 list（与老版本一致），认不出的值一律回落。
+    tags_view = _whitelist_setting(site.get("tags_view", "list"), _TAGS_VIEW_CHOICES, "list")
+    # 正文字体：默认 auto（跟随皮肤），认不出的值一律回落。与上面几个开关同一套
+    # 归一 —— 非法值会让 <html data-font> 落到 CSS 里没有的第三种分支上
+    # （五档覆盖全不命中，等于静默回到 auto），页面上完全看不出哪里坏了。
+    font_family = _whitelist_setting(site.get("font_family", "auto"), _FONT_CHOICES, "auto")
     # 精选策略：前台模板据此决定精选区的 kicker 文案（手动写「精选」、按阅读量写「最热」），
     # 后台文章列表据此提示「当前策略不是手动，星标不生效」。
     # 只认白名单值：手改数据库写错时回落到 manual，模板里不会出现第三种文案。
@@ -192,6 +209,12 @@ def base_context(request: Request) -> dict:
         "layout_width": layout_width,
         "layout_toc": layout_toc,
         "vim_keys": vim_keys,
+        # 标签页显示方式：base.html 写成 <html data-tags-view>，
+        # 前台 CSS / app.js 只读属性，属性是唯一契约。
+        "tags_view": tags_view,
+        # 正文字体：base.html 写成 <html data-font>，_theme_init.html 会在样式表
+        # 之前按 localStorage["fontfamily"] 回写这个属性（首屏不闪字形）。
+        "font_family": font_family,
         "featured_mode": featured_mode,
         "user": session_user,
         "csrf": getattr(request.state, "csrf", "") or "",

@@ -112,6 +112,15 @@ DEFAULT_SETTINGS = {
     "featured_count": "1",
     "default_skin": "ink",
     "default_line_numbers": "0",
+    # 正文字体：auto（跟随皮肤，即升级前那套行为）/ serif / sans / rounded /
+    # mono（xzos 同款终端字体 GNU Unifont）/ pixel。默认 auto 而不是 mono：
+    # 字体切换是给访客自己选的，作者没主动改之前不该悄悄换掉全站正文字形。
+    "font_family": "auto",
+    # 标签页（/tags）的默认显示方式：list（一行一个标签 + 文章数进度条）/
+    # cloud（词云，字号按文章数量分档）。默认 list：老访客升级上来看到的就是
+    # 原来那套，词云是给想要的人自己切的；访客在页头上点过之后，本地偏好会
+    # 覆盖这里（清除本站数据或换设备后才回到这个默认值）。
+    "tags_view": "list",
     "allow_comments": "1" if settings.allow_comments else "0",
     # 文章页是否显示评论区。默认 "1"：老站一直在显示评论区，升级后不该
     # 因为多了个开关就悄悄把评论藏起来 —— 「不显示」必须是作者主动选的。

@@ -540,7 +540,11 @@ SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
                 "label": "列表与排序",
                 "title": "列表与排序",
                 "sub": "首页、标签页与文章流怎么排",
-                "fields": ("posts_per_page", "post_order"),
+                # 标签页显示方式也放这一节：它讲的是「标签页怎么显示」，与
+                # 「列表与排序」是同一个心智（这一节本来就管首页 / 标签页 /
+                # 文章流的呈现）。不单独开分区：为一个下拉单开一节会让左侧
+                # 导航多出一项只有一行的页面，作者反而要找。
+                "fields": ("posts_per_page", "post_order", "tags_view"),
             },
             {
                 # 精选区策略。两种自动程度不同的做法放在同一节，让作者自己选：
@@ -567,10 +571,16 @@ SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
         "sections": (
             {
                 "key": "skin",
-                "label": "主题皮肤",
-                "title": "主题皮肤",
-                "sub": "新访客未保存本地偏好时显示的默认主题",
-                "fields": ("default_skin",),
+                # 正文字体默认值也放这一节（?section=skin），不单独开分区：
+                #   1) 两者是同一个心智 —— 「新访客第一次进来看到什么样子」，
+                #      都只影响还没有本地偏好的访客，随时可被访客在页头覆盖；
+                #   2) 作者调字体时几乎一定会顺便看一眼皮肤（等宽档 + 终端皮肤
+                #      是常见搭配），分开放等于让他在两个页面之间来回跳；
+                #   3) 为一个下拉单开一节，左侧导航会多出一项只有一行的页面。
+                "label": "皮肤与字体",
+                "title": "皮肤与字体",
+                "sub": "新访客未保存本地偏好时显示的默认主题与正文字体",
+                "fields": ("default_skin", "font_family"),
             },
             {
                 # 代码块相关的默认开关。字段接线两步：① 把字段名加进这个 fields；
@@ -680,6 +690,13 @@ def settings_page(request: Request):
 # 主题白名单：与 templating.base_context 里那份保持一致（前台也只认这四个值）。
 _SKIN_CHOICES = ("ink", "nes", "island", "bubbletea")
 
+# 正文字体白名单，同样三处一致：
+#   ① 这里（保存时挡住非法 posted 值）；
+#   ② templating.base_context 的 _FONT_CHOICES（渲染时兜底手改数据库）；
+#   ③ 前台 style.css 的六条 html[data-font=...] 与 app.js 的 FONT_VALUES。
+# auto 不是「没设置」的占位符，而是一个实打实的档位：跟随皮肤。
+_FONT_FAMILY_CHOICES = ("auto", "serif", "sans", "rounded", "mono", "pixel")
+
 # 版式 / 交互开关的白名单。三处必须一致，改一处就是一处 bug：
 #   ① 这里（保存时把非法 posted 值挡在库外）；
 #   ② templating.base_context（渲染时兜底，防手改数据库）；
@@ -687,6 +704,12 @@ _SKIN_CHOICES = ("ink", "nes", "island", "bubbletea")
 # 保存时归一 + 渲染时再归一，是「双保险」而不是冗余：写库那条挡住正常表单，
 # 渲染那条挡住手改数据库与历史脏数据。
 _LAYOUT_WIDTH_CHOICES = ("narrow", "normal", "wide")
+
+# 标签页（/tags）显示方式的白名单，同样三处一致：
+#   ① 这里（保存时挡住非法 posted 值）；
+#   ② templating.base_context（渲染时兜底手改数据库 / 历史脏数据）；
+#   ③ 前台 CSS 的 [data-tags-view] 分支与 app.js 的 TAGS_VIEW_VALUES。
+_TAGS_VIEW_CHOICES = ("list", "cloud")
 
 # 复选框专属：没勾选时浏览器根本不提交这个键，所以「没出现」必须按「关」处理，
 # 不能像文本字段那样「没出现就保持原值」—— 否则评论开关永远关不掉。
@@ -737,9 +760,24 @@ def _read_default_skin(form, key: str) -> str:
     return value if value in _SKIN_CHOICES else "ink"
 
 
+def _read_font_family(form, key: str) -> str:
+    # 下拉取值，认白名单：手改表单 posted 值也写不进六档之外的东西，
+    # 否则前台 <html data-font> 会落到 CSS 里没有的第三种分支上
+    # （五档覆盖全不命中，静默退回 auto，作者根本看不出自己没保存成功）。
+    value = str(form.get(key) or "auto")
+    return value if value in _FONT_FAMILY_CHOICES else "auto"
+
+
 def _read_layout_width(form, key: str) -> str:
     value = str(form.get(key) or "normal")
     return value if value in _LAYOUT_WIDTH_CHOICES else "normal"
+
+
+def _read_tags_view(form, key: str) -> str:
+    # 下拉取值，认白名单：手改表单 posted 值也写不进 list / cloud 之外的东西，
+    # 否则前台 <html data-tags-view> 会落到第三种分支上（两套视图都不显示）。
+    value = str(form.get(key) or "list")
+    return value if value in _TAGS_VIEW_CHOICES else "list"
 
 
 def _read_site_title(form, key: str) -> str:
@@ -779,6 +817,8 @@ _SETTINGS_FIELD_READERS = {
     "featured_mode": _read_featured_mode,
     "featured_count": _read_featured_count,
     "default_skin": _read_default_skin,
+    # 正文字体：下拉，取值必须落在 auto / serif / sans / rounded / mono / pixel 里。
+    "font_family": _read_font_family,
     "allow_comments": _read_checkbox,
     # 复用复选框取值函数：没勾选时浏览器不提交这个键，这里统一归一成 "0" / "1"，
     # 与前台 _theme_init.html / app.js 的解释（"1" 才是显示）保持一致。
@@ -787,6 +827,8 @@ _SETTINGS_FIELD_READERS = {
     "show_comments": _read_checkbox,
     # 宽屏正文宽度：下拉，取值必须落在白名单里。
     "layout_width": _read_layout_width,
+    # 标签页显示方式：下拉，取值必须落在 list / cloud 里。
+    "tags_view": _read_tags_view,
     # 宽屏目录侧栏开关：「1 / 0」语义，同上。
     "layout_toc": _read_checkbox,
     # Vim 键绑定开关：「1 / 0」语义，同上。

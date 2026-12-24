@@ -78,6 +78,57 @@ for w in (500,700,900):
 
 ---
 
+## 前台终端字体（xzos 同款，字体切换用）
+
+`unifont-latin-18.0.01.woff2` 是从 **GNU Unifont 18.0.01**（SIL Open Font
+License 1.1 / GPLv2+ 字体嵌入例外 双许可，本项目取 OFL 1.1）裁出来的拉丁子集，
+1490 个字形 / 15.6 KB，覆盖 U+0000–036F、U+2000–206F、U+20A0–20CF、
+U+2100–214F、U+2190–21FF、U+2500–25FF（含制表符 ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼）
+与 U+FFFD。只在访客把「外观 → 字体」切成「等宽」时通过 `--font-unifont`
+引用，默认 `auto` 档一个字都不会下载。
+
+为什么认这个版本：用户给的参考站 <https://xzos.net> 页脚写着
+`Font: GNU Unifont 18.0.01`，它自托管的就是 18.0.01 的拉丁子集
+（`https://xzos.net/fonts/unifont-18.0.01-latin.woff2`，15.7 KB）。
+这里按同样的口径自己从上游重裁一份，来源可查、版本对得上。
+
+上游来源（官方发布页，不是镜像）：
+
+```
+https://unifoundry.com/pub/unifont/unifont-18.0.01/font-builds/unifont-18.0.01.otf
+```
+
+许可全文见同目录 `OFL-Unifont.txt`（含上游 LICENSE.txt 的 OFL 1.1 原文与
+字体版权行）。
+
+重新生成（需要 `fonttools` 与 `brotli`）：
+
+```bash
+curl -o /tmp/unifont-18.0.01.otf \
+  'https://unifoundry.com/pub/unifont/unifont-18.0.01/font-builds/unifont-18.0.01.otf'
+
+# 口径与 xzos.net 的 latin 子集一致：拉丁 + 常用标点 + 货币 + 字母符号 +
+# 箭头 + 制表符方块。CJK 不在里面 —— Unifont 全量 58911 字形 / 5.3 MB，
+# 中文字形继续走系统字体回退，绝不为它打包。
+pyftsubset /tmp/unifont-18.0.01.otf \
+  --unicodes='U+0000-036F,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2500-25FF,U+FFFD' \
+  --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize \
+  --output-file=unifont-latin-18.0.01.woff2
+```
+
+验证：
+
+```bash
+python -c "
+from fontTools.ttLib import TTFont
+f = TTFont('unifont-latin-18.0.01.woff2')
+print(f['name'].getDebugName(4), f['maxp'].numGlyphs, len(f.getBestCmap()))
+"
+# Unifont 1490 1489
+```
+
+---
+
 ## 分享卡字体（og:image 用）
 
 `og-title.otf` 是从 **文泉驿微米黑（WenQuanYi Micro Hei）** 裁出来的子集，

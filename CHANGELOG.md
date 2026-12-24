@@ -26,6 +26,20 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.17.0] - 2026-12-24
+
+### Added
+
+- **标签页双视图（列表 / 词云）**：`/tags` 现在有两种显示方式 —— 原来的「标签名 + 进度条 + 文章数」列表，以及按文章数量分 7 档字号的**词云**（`clamp()` 让它在窄屏也合适，字号映射用 min-max 归一而不是 `count/max`，否则标签分布集中时大家会挤在一两档、词云没层次）。页头有一个分段切换控件，后台「设置 → 列表与排序」可以设默认值；访客的选择存 `localStorage["tagsview"]`，由 `_theme_init.html` 在 CSS 之前落到 `<html data-tags-view>` 上，不会先闪一下列表。两种视图都留在 DOM 里、用 CSS 显隐，这样禁用 JS 时切换仍然成立（代价只有几 KB HTML）。
+- **关于页新增 GitHub 风格贡献热力图**：53 周 × 7 天的小方块阵，颜色深浅表示当天发了多少篇文章（5 档，直接用站点 `--accent` 逐级调色，四套皮肤自动跟着变）。数据来自 `posts.published_at` 按日聚合（**草稿与评论都不算**），时区口径与归档页的 `archive_groups()` 保持一致（记录里带偏移就用记录偏移，没有才回落站点时区），所以同一篇文章在归档页和贡献图里落在同一天。支持 `?year=YYYY` 切换年份（做成年份链接而不是下拉，因为下拉得挂 `change` 事件、而链接天然无 JS 可用），默认显示最近 52 周。窄屏横向滚动。
+- **字体切换**：外观菜单新增「字体」组，六档 —— 跟随皮肤 / 衬线 / 无衬线 / 圆体 / 等宽 / 像素，与皮肤**解耦**（例如在「海岛」皮肤下选「等宽」）。为此把 `body { font-family }` 收敛成 `--font-body` token（原来 island 与 bubbletea 是各自在 `body` 上硬写 `font-family`），`--font-rounded` 也从 island 块提到 `:root`（否则非 island 皮肤选「圆体」会拿到未定义变量、`font-family` 整条作废并静默回落成浏览器默认字体）。后台「设置 → 外观 → 皮肤与字体」可设默认值。
+- **自托管 GNU Unifont 18.0.01 拉丁子集**（`unifont-latin-18.0.01.woff2`，15.6 KB / 1490 字形）：[xzos.net](https://xzos.net) 全站用的就是它，页面上那行 `Font: GNU Unifont 18.0.01` 是真的。许可证 **SIL OFL 1.1**（字体同时是 GPLv2+ 字体嵌入例外双许可，本项目取 OFL），许可全文落在 `app/static/fonts/OFL-Unifont.txt`，重裁命令与验证写进 `app/static/fonts/README.md`。**只打包拉丁子集**，中文字形继续走系统字体回退（全量 Unifont 有 5.3 MB）。
+
+### Changed
+
+- `body` 的正文字体改为走 `--font-body` token（原来硬编码 `var(--font-sans)`），后台 `.admin-body` 同样跟随。
+- 外观面板 `max-height` 从 `420px` 抬到 `540px`：加了「字体」组之后内容高 534px，420px 会把「代码行号」切成两半。
+
 ## [2.16.0] - 2026-12-24
 
 ### Changed

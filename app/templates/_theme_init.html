@@ -30,12 +30,19 @@
           : siteLineNumbers
       );
 
-      // 版式 / 交互开关（评论显隐、正文宽度、目录、Vim 键）：
+      // 版式 / 交互开关（评论显隐、正文宽度、目录、Vim 键、标签页视图）：
       // 站点默认值由服务端写成 data-show-comments /
-      // data-layout-width / data-layout-toc / data-vim-keys，访客在页头「外观」
-      // 菜单里的选择存在 localStorage。这里在样式表之前把本地偏好回写到同一批
+      // data-layout-width / data-layout-toc / data-vim-keys / data-tags-view /
+      // data-font，
+      // 访客的选择存在 localStorage。这里在样式表之前把本地偏好回写到同一批
       // 属性上 —— 否则首屏会先按站点默认布局画一帧，再被 app.js 改掉，
       // 肉眼就是「闪一下才对」。
+      //
+      // 标签页视图（tagsview / data-tags-view）也放进这个数组，不是随手归拢：
+      // 它同样「属性驱动显隐、本地偏好覆盖站点默认」，走同一段镜像 + 回写逻辑
+      // 就不会有第二种实现漂移；而且它只影响 /tags 一页，但那段属性必须挂在
+      // <html> 上（这段脚本跑在 <head> 里，够不到页面正文），所以正好和这批
+      // 开关待在一起。
       //
       // 顺带把服务端原值镜像到 data-default-*：属性一旦被本地偏好改写，
       // 「站点默认」就看不见了，而 app.js 的 default*() 要拿它做回落
@@ -46,7 +53,14 @@
         ["showcomments", "data-show-comments", ["0", "1"]],
         ["layoutwidth", "data-layout-width", ["narrow", "normal", "wide"]],
         ["layouttoc", "data-layout-toc", ["0", "1"]],
-        ["vimkeys", "data-vim-keys", ["0", "1"]]
+        ["vimkeys", "data-vim-keys", ["0", "1"]],
+        ["tagsview", "data-tags-view", ["list", "cloud"]],
+        // 正文字体：也走同一段镜像 + 回写逻辑，不另写一段。理由与 tagsview 相同
+        // （属性驱动、本地偏好覆盖站点默认），而且字体比布局更「一眼可见」——
+        // 先按 auto 画一帧再跳成等宽，闪的是整页的字形，比闪一下行号扎眼得多。
+        // 取值白名单与 templating.py 的 _FONT_CHOICES / app.js 的 FONT_VALUES
+        // 三处一致。
+        ["fontfamily", "data-font", ["auto", "serif", "sans", "rounded", "mono", "pixel"]]
       ];
       switches.forEach(function (item) {
         var key = item[0];

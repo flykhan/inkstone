@@ -1,6 +1,6 @@
 /* ============================================================
    砚边 · 管理后台脚本（原生 JS，无依赖）
-   功能：主题切换、移动端导航折叠、删除二次确认、
+   功能：主题切换、正文字体切换、移动端导航折叠、删除二次确认、
          Markdown 实时预览、字数统计、Ctrl/⌘+S 保存、
          Markdown 导入（拖拽 / 文件列表 / 大小校验 / 防重复提交）
    说明：主题防闪烁内联脚本已在各页面 <head> 中先行执行，
@@ -12,7 +12,11 @@
   const SKIN_KEY = "skin";
   const THEME_KEY = "theme";
   const LINENOS_KEY = "linenos";
+  const FONT_KEY = "fontfamily";
   const SKINS = ["ink", "nes", "island", "bubbletea"];
+  // 正文字体六档：与 app.js 的 FONT_VALUES、templating.py 的 _FONT_CHOICES、
+  // routes_admin.py 的 _FONT_FAMILY_CHOICES 四处一致。
+  const FONT_VALUES = ["auto", "serif", "sans", "rounded", "mono", "pixel"];
   const THEME_COLORS = {
     ink: { light: "#fbf9f5", dark: "#131210" },
     nes: { light: "#f2efe4", dark: "#14161c" },
@@ -51,6 +55,17 @@
     }
   };
 
+  // 正文字体的本地偏好：只认六档里的值，其余（手改 storage、老版本留下的
+  // 脏值）一律当作「没选过」，回落到站点默认。
+  const readStoredFontFamily = () => {
+    try {
+      const value = window.localStorage.getItem(FONT_KEY);
+      return FONT_VALUES.includes(value) ? value : null;
+    } catch (err) {
+      return null;
+    }
+  };
+
   const defaultSkin = () => {
     const value = root.getAttribute("data-default-skin");
     return SKINS.includes(value) ? value : "ink";
@@ -60,6 +75,16 @@
   // 与 app.js、_theme_init.html 用的是同一套解释：只有 "1" 才是显示。
   const defaultLineNumbers = () =>
     root.getAttribute("data-default-line-numbers") === "1" ? "on" : "off";
+
+  // 站点默认字体：_theme_init.html 在改写 data-font 之前会先把服务端原值
+  // 镜像到 data-default-font，这里读镜像而不是读当前属性 ——
+  // 否则访客在别的标签页改过字体后，后台会把这个覆盖值当成「站点默认」。
+  const defaultFontFamily = () => {
+    const mirrored = root.getAttribute("data-default-font");
+    if (FONT_VALUES.includes(mirrored)) return mirrored;
+    const current = root.getAttribute("data-font");
+    return FONT_VALUES.includes(current) ? current : "auto";
+  };
 
   const systemTheme = () =>
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -73,6 +98,13 @@
 
   const currentLineNumbers = () =>
     root.getAttribute("data-line-numbers") === "on" ? "on" : "off";
+
+  // 按钮状态一律从 <html> 属性读，不从 localStorage 读 ——
+  // 属性是唯一真源，按钮只是它的镜像，否则会出现「按钮显示按下、页面却没变」。
+  const currentFontFamily = () => {
+    const value = root.getAttribute("data-font");
+    return FONT_VALUES.includes(value) ? value : "auto";
+  };
 
   const persistValue = (key, value) => {
     try {
@@ -119,6 +151,12 @@
         button.getAttribute("data-linenos-value") === lineNumbers ? "true" : "false"
       );
     });
+    document.querySelectorAll(".js-font-option").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        button.getAttribute("data-font-value") === currentFontFamily() ? "true" : "false"
+      );
+    });
   };
 
   const closeAppearance = (element) => {
@@ -162,9 +200,24 @@
     syncAppearance();
   };
 
+  // 正文字体：属性是唯一真源（style.css 的六条 html[data-font=...] 只认属性），
+  // localStorage 只记住这个浏览器的选择。后台侧栏与登录页也渲染「外观」菜单，
+  // 所以这两个页面必须和前台 app.js 保持同一套行为 —— 否则后台那排字体按钮
+  // 会是死的（点了没反应），而它们和能用的皮肤 / 配色按钮并排摆在一起。
+  const applyFontFamily = (value, options = {}) => {
+    const next = FONT_VALUES.includes(value) ? value : "auto";
+    root.setAttribute("data-font", next);
+    if (options.persist) {
+      persistValue(FONT_KEY, next);
+    }
+    syncAppearance();
+  };
+
   applySkin(readStoredSkin() || defaultSkin(), { persist: false });
   applyTheme(readStoredTheme() || systemTheme(), { persist: false });
   applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
+  // 启动那次 persist 必须是 false：把读出来的值写回去，后台改站点默认就永远不生效。
+  applyFontFamily(readStoredFontFamily() || defaultFontFamily(), { persist: false });
 
   document.querySelectorAll(".js-skin-option").forEach((button) => {
     button.addEventListener("click", () => {
@@ -188,6 +241,13 @@
   document.querySelectorAll(".js-linenos-option").forEach((button) => {
     button.addEventListener("click", () => {
       applyLineNumbers(button.getAttribute("data-linenos-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  document.querySelectorAll(".js-font-option").forEach((button) => {
+    button.addEventListener("click", () => {
+      applyFontFamily(button.getAttribute("data-font-value"), { persist: true });
       closeAppearance(button);
     });
   });
@@ -238,6 +298,8 @@
       applyTheme(readStoredTheme() || systemTheme(), { persist: false });
     } else if (event.key === LINENOS_KEY) {
       applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
+    } else if (event.key === FONT_KEY) {
+      applyFontFamily(readStoredFontFamily() || defaultFontFamily(), { persist: false });
     }
   });
 

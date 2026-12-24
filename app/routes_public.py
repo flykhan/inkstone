@@ -549,12 +549,17 @@ def about(request: Request):
     description = meta_description(repo.get_setting("author_bio", "")) or meta_description(
         f"{repo.get_setting('site_description', '')}关于作者与这个站点。"
     )
+    # 贡献热力图的年份：?year=2026 看某一年，不带给读者「最近 52 周」的滚动窗口
+    # （GitHub 的默认行为）。非法值交给 repo.contribution_calendar() 回落成滚动窗口。
+    raw_year = (request.query_params.get("year") or "").strip()
+    year = int(raw_year) if raw_year.isdigit() else None
     return render(
         request,
         "about.html",
         about_md=about_md,
         post_count=repo.count_published(),
         tag_count=len(repo.all_tags()),
+        calendar=repo.contribution_calendar(year=year),
         page_title="关于",
         description=description,
     )

@@ -218,6 +218,17 @@
             </div>
             <p class="field__hint">只影响列表顺序，不改文章的发布时间；归档、分页与订阅始终按发布时间。</p>
           </div>
+          {#- 标签页显示方式。默认值只影响「还没存过本地偏好」的访客 —— 访客在
+              标签页页头点过「列表 / 词云」之后，本地偏好会盖掉这里。这条必须
+              写在提示里：不说清楚，作者改完默认值看不到效果会以为功能坏了。 -#}
+          <div class="field field--full">
+            <label class="field__label" for="tags-view">标签页默认显示方式</label>
+            <select class="input" id="tags-view" name="tags_view">
+              <option value="list" {% if tags_view == "list" %}selected{% endif %}>列表（一行一个标签 + 文章数进度条）</option>
+              <option value="cloud" {% if tags_view == "cloud" %}selected{% endif %}>词云（字号按文章数量分档）</option>
+            </select>
+            <p class="field__hint">只影响 <code>/tags</code> 标签页。访客在标签页页头点过「列表 / 词云」后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</p>
+          </div>
           {% elif current_section == "featured" %}
           {#- 精选策略：三种做法放在同一组单选里，作者一眼能看出「手动」和「按阅读量」
               是两件不同的事 —— 旧版没有这个开关，首页永远把最新一篇当精选，
@@ -289,6 +300,22 @@
               <option value="bubbletea" {% if default_skin == "bubbletea" %}selected{% endif %}>终端（Bubble Tea）</option>
             </select>
             <p class="field__hint">访客在页头「外观」里手动选择主题后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</p>
+          </div>
+          {#- 正文字体默认值。和「默认主题」并排放在这一节，理由见 routes_admin.py
+              里 skin 分区那段注释（同一个心智：新访客第一次进来看到什么样子）。
+              取值与 <html data-font> / localStorage["fontfamily"] 是同一套契约，
+              六档由 base_context() 的 _FONT_CHOICES 归一。 -#}
+          <div class="field field--full">
+            <label class="field__label" for="font-family">默认正文字体</label>
+            <select class="input" id="font-family" name="font_family">
+              <option value="auto" {% if font_family == "auto" %}selected{% endif %}>跟随皮肤（默认）</option>
+              <option value="serif" {% if font_family == "serif" %}selected{% endif %}>衬线</option>
+              <option value="sans" {% if font_family == "sans" %}selected{% endif %}>无衬线</option>
+              <option value="rounded" {% if font_family == "rounded" %}selected{% endif %}>圆体</option>
+              <option value="mono" {% if font_family == "mono" %}selected{% endif %}>等宽（xzos 同款终端字体）</option>
+              <option value="pixel" {% if font_family == "pixel" %}selected{% endif %}>像素</option>
+            </select>
+            <p class="field__hint">只换正文（段落、列表、引用）的字体；标题、代码块与数学公式各有各的字体，不跟着变。「等宽」用的是 GNU Unifont 拉丁子集（SIL OFL 1.1，随仓库自托管 15.6 KB），中文字形继续走系统字体。访客在页头「外观 → 字体」里手动切换后，本地偏好会覆盖这里。</p>
           </div>
           {% elif current_section == "code" %}
           <div class="field field--full">

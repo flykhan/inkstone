@@ -19,8 +19,9 @@
 }
 
 /* island 海岛皮肤的拉丁圆体（Nunito 500 / 700 / 900，SIL OFL 1.1，随仓库自托管）。
-   三份都只是拉丁子集，且只有 data-skin="island" 下的元素引用 --font-rounded，
-   所以 ink / nes 皮肤一个字都不会下载它们；中文字形继续走系统圆体栈，不额外请求。 */
+   三份都只是拉丁子集，只有引用到 --font-rounded 的皮肤才会下载它们 ——
+   默认 ink / nes / 终端三套皮肤一个字都不请求；中文字形继续走系统圆体栈，
+   不额外请求。注意「外观 → 字体 → 圆体」档也会引用它，那是访客主动选的。 */
 @font-face {
   font-family: "Nunito";
   font-style: normal;
@@ -45,10 +46,35 @@
   src: url("/static/fonts/nunito-latin-900-normal.woff2") format("woff2");
 }
 
-/* 圆体只给 island：ink / nes 的字体栈一个字都不改。 */
-[data-skin="island"] body,
-[data-skin="island"] .admin-body {
-  font-family: var(--font-rounded);
+/* 终端字体 GNU Unifont 18.0.01 的拉丁子集（SIL OFL 1.1，随仓库自托管，
+   15.6 KB / 1490 字形）。用户给的参考站 xzos.net 用的就是这一款 ——
+   页脚写着 Font: GNU Unifont 18.0.01，它自托管 latin + CJK 两组子集；
+   这里只取拉丁那一份（xzos 的 latin 子集 15.7 KB，口径一致）。
+   只有访客把「外观 → 字体」切成「等宽」时才通过 --font-unifont 引用，
+   auto 档一个字都不下载。CJK 不在子集里，中文自动落到栈里后面的系统字体。 */
+@font-face {
+  font-family: "Unifont";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  /* 不写 unicode-range：子集里有什么字形，这张 @font-face 就自然只覆盖什么；
+     下次重裁换了码位范围也不用回来改 CSS。xzos 那边是手写 unicode-range，
+     码位表与 CSS 两处必须同时改，漏一处就静默掉字形。 */
+  src: url("/static/fonts/unifont-latin-18.0.01.woff2") format("woff2");
+}
+
+/* 「跟随皮肤（auto）」档的正文字体。为什么写成 html 上的 --font-body、
+   而不是像原来那样直接给 body 写 font-family：下面那六条 data-font 覆盖规则
+   也挂在 html 上，两者只有落在同一个元素才谈得上「谁覆盖谁」—— 皮肤把值写在
+   body 上，html 上的覆盖就会被 body 自己的声明压住（元素自身的声明优先于
+   继承来的值），于是「等宽」档在海岛 / 终端皮肤下会静默失效。
+   终端皮肤原来也在 body 上写 font-family: var(--font-term)，一并搬过来。 */
+html[data-skin="island"] {
+  --font-body: var(--font-rounded);
+}
+
+html[data-skin="bubbletea"] {
+  --font-body: var(--font-term);
 }
 
 :root {
@@ -59,6 +85,26 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --font-pixel: "Press Start 2P", ui-monospace, SFMono-Regular, Menlo, Consolas,
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace;
+  /* 正文字体：auto 档由皮肤决定（见上面 html[data-skin=...] 两条），
+     字体切换的六档覆盖也写在这个名字上。为什么要有这一层间接：
+     body 的 font-family 只认 --font-body，皮肤与访客偏好各自改这个 token，
+     两者是「同一个变量的两个写入方」，不存在选择器特异性打架。 */
+  --font-body: var(--font-sans);
+  /* 终端字体（xzos 同款）：GNU Unifont 拉丁子集。中文不在子集里，
+     所以后面必须跟一串 CJK 回退，否则 mono 档的中文会掉回浏览器默认衬线。
+     刻意不复用 --font-mono：这一档要的是那个具体的字形（用户原话
+     「它这个字体我比较喜欢」），而代码块仍走 --font-mono 的系统栈 ——
+     Unifont 是 16px 位图字体，塞进 13px 的代码块里笔画会发虚。 */
+  --font-unifont: "Unifont", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+    Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
+  /* 圆体栈。原来只定义在 [data-skin="island"] 里，字体切换的「圆体」档在
+     ink / nes / 终端皮肤下会拿到一个未定义变量 —— var() 解析失败会让
+     font-family 整条作废、静默回落成浏览器默认字体（表现就是按钮点了没反应）。
+     所以提到 :root，四套皮肤都拿得到；island 块里那份已删除。 */
+  --font-rounded: ui-rounded, "Nunito", "Hiragino Maru Gothic ProN", "Yuanti SC",
+    "YouYuan", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", system-ui, sans-serif;
   /* MathML 专用：带 MATH 表的字体才会拉伸括号，最后回落到 math 通用族 */
   --font-math: "Latin Modern Math", "STIX Two Math", "Noto Sans Math",
     "DejaVu Math TeX Gyre", math;
@@ -128,6 +174,50 @@
   --fs-sm: 0.8125rem;
   --fs-base: 1rem;
   --fs-lg: 1.0625rem;
+}
+
+/* 字体切换的六档覆盖：只改 --font-body 一个 token，正文、卡片、页脚这些
+   继承 body 字体的地方一起跟着变；标题（--font-serif）、代码块（--font-mono）、
+   数学式（--font-math）这些有自己 token 的地方不动 —— 字体切换管的是
+   「正文用什么字体读」，不是把整站排版推倒重来。
+
+   为什么 auto 档不写规则：auto 就是「跟随皮肤」，上面那两条
+   html[data-skin=...] 已经把值写好了，这里再写一条等于把皮肤覆盖掉。
+
+   顺序有讲究：这五条的 specificity 与上面皮肤那两条相同（一个类型选择器 +
+   一个属性选择器），同源同权重时后写的赢 —— 所以必须排在它们后面。 */
+html[data-font="serif"] {
+  --font-body: var(--font-serif);
+}
+
+html[data-font="sans"] {
+  --font-body: var(--font-sans);
+}
+
+html[data-font="rounded"] {
+  --font-body: var(--font-rounded);
+}
+
+/* 等宽档 = xzos 那款终端字体。用户的原话是「它这个字体我比较喜欢」，
+   所以这一档要的是那个具体的字形，不是「随便一个等宽」。 */
+html[data-font="mono"] {
+  --font-body: var(--font-unifont);
+}
+
+/* 像素档复用 NES 那款 Press Start 2P。它没有中文字形，中文走栈里的系统字体。 */
+html[data-font="pixel"] {
+  --font-body: var(--font-pixel);
+}
+
+/* 后台正文也接回 --font-body。为什么需要这一条：admin.css 里
+   `.admin-body { font-family: var(--font-sans); }` 的特异性是 (0,1,0)，
+   会把 style.css 里 `body { font-family: var(--font-body) }` 的 (0,0,1) 压掉，
+   于是后台侧栏 / 登录页那排字体按钮点了不会变字形 —— 它们和能用的
+   皮肤 / 配色按钮并排摆着，看起来就是坏的。这里用 (0,1,2) 接回同一个 token，
+   既不碰 admin.css，也不会多出第二个字体来源。
+   前台 <body class="page"> 不带 .admin-body，不受这条影响。 */
+html body.admin-body {
+  font-family: var(--font-body);
 }
 
 [data-theme="dark"] {
@@ -250,9 +340,6 @@
   --radius-lg: 28px;
   --shadow-1: 0 2px 4px 0 rgba(61, 52, 40, 0.06);
   --shadow-2: 0 3px 10px 0 rgba(61, 52, 40, 0.1);
-  --font-rounded: ui-rounded, "Nunito", "Hiragino Maru Gothic ProN", "Yuanti SC",
-    "YouYuan", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei",
-    "Noto Sans CJK SC", system-ui, sans-serif;
 
   /* island 专用：下游（highlight.css / 本文件 24c 节）按这些名字引用，不要改名。
      它们只在 [data-skin="island"] 作用域内被引用，公共规则里出现就是 bug。 */
@@ -546,7 +633,11 @@ body {
   background-size: auto, 22px 22px;
   background-attachment: fixed, scroll;
   color: var(--ink);
-  font-family: var(--font-sans);
+  /* 只认 --font-body：皮肤（auto 档）与「外观 → 字体」的六档覆盖都改这个
+     token，这里不写死任何字体栈。写死的话，访客一切换字体就得靠
+     html[data-font=...] body 这种更高权重的选择器去压 body 上的声明，
+     特异性 wars 迟早打输。 */
+  font-family: var(--font-body);
   font-size: var(--fs-base);
   line-height: 1.78;
   -webkit-font-smoothing: antialiased;
@@ -954,8 +1045,12 @@ button {
      640px 的限高只会剩一大片空白，所以收回到 min(70vh, 420px)：900px 高的
      视口下 420px 足够完整露出「外观」「版式」两个面板的全部内容，矮视口仍受
      70vh 约束（700px 高 → 490px，取 420px），面板不会顶出屏幕。
+     「外观」后来加了「字体」组变成四组，实测内容高 534px，420px 会把
+     「代码行号」那一行切掉一半（面板出现滚动条），所以抬到 min(78vh, 540px)：
+     900px 视口下 540px 刚好装完，面板底边 599px 仍在屏幕内；矮视口依旧受
+     78vh 约束（700px 高 → 546px，取 540px）。
      「阅读」面板是例外 —— 它要容纳 ? 速查浮层，见下面 .appearance--reading。 */
-  max-height: min(70vh, 420px);
+  max-height: min(78vh, 540px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1004,6 +1099,22 @@ button {
   flex: 1;
   justify-content: center;
   padding-inline: 0.3rem;
+}
+
+/* 「字体」组的六个短标签：3 列两行。为什么不用 --row：面板内宽实测约 254px，
+   六条单行均分下来每条只剩 38px，「跟随皮肤」四个字（11px 字号约 44px）会溢出；
+   也不用默认的竖排 —— 六行要把「外观」面板顶到 max-height，反而得滚动。
+   网格靠 minmax(0, 1fr) 让长标签自己换行而不是撑破格子。 */
+.appearance__choices--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.appearance__choices--grid .appearance__option {
+  justify-content: center;
+  padding-inline: 0.2rem;
+  text-align: center;
 }
 
 .appearance__option {
@@ -1977,6 +2088,117 @@ img.avatar {
   font-size: var(--fs-xs);
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- 11b. 标签页的视图切换（列表 / 词云）----
+   两套视图的显隐全部由 <html data-tags-view> 一个属性决定：属性在样式表加载
+   之前就被 _theme_init.html 按 localStorage 落定了，所以这里不需要 .has-js
+   之类的兜底 —— 没 JS 时属性就是服务端渲染的站点默认值，页面照样只显示一套。
+   按钮只负责改属性，不碰 DOM 结构。 */
+.tags-view-switch {
+  display: inline-flex;
+  margin-top: 1.1rem;
+  gap: 0.25rem;
+}
+
+/* 复用「外观」面板里那套分段按钮的视觉（四套皮肤的覆盖也一并继承），
+   只把 flex: 1 撑满的行为改回「多宽算多宽」—— 页头上这颗开关不该拉满整行。 */
+.tags-view-switch .appearance__option {
+  flex: 0 0 auto;
+  justify-content: center;
+  min-width: 4.5rem;
+}
+
+/* 词云默认隐藏，切到 cloud 时反过来。写成属性选择器而不是给容器加类：
+   属性是唯一真源（CSS / JS / 初始化脚本都只读它），类只是它的镜像。
+   display 只在这里写一次 —— 拆成「隐藏」和「布局」两条规则的话，以后往
+   布局那条里补一个 display 就会把「默认隐藏」悄悄顶掉。 */
+.tag-cloud {
+  display: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem 1.15rem;
+}
+
+[data-tags-view="cloud"] .tag-index {
+  display: none;
+}
+
+[data-tags-view="cloud"] .tag-cloud {
+  display: flex;
+}
+
+/* li 只当 flex 项，字号挂在 <a> 上：命中区域就是标签本身，换行与间距
+   按标签宽度算，不会被 li 的盒模型撑开。 */
+.tag-cloud__item {
+  display: block;
+}
+
+.tag-cloud__link {
+  display: inline-block;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  line-height: 1.25;
+  transition: color 0.16s var(--ease);
+}
+
+.tag-cloud__link:hover,
+.tag-cloud__link:focus-visible {
+  color: var(--accent);
+}
+
+/* 字号 7 档（data-weight 0–6，档位由模板按文章数量算好，这里只负责大小）。
+   每档都用 clamp() 夹一道上下限：窄屏时 vw 那一项缩水、字号自己跟着收，
+   宽屏时又被上限挡住 —— 否则最大的标签在 1600px 上能顶到 4rem，换行就乱了。 */
+.tag-cloud__link[data-weight="0"] {
+  font-size: clamp(0.8125rem, 0.75rem + 0.2vw, 0.9375rem);
+}
+
+.tag-cloud__link[data-weight="1"] {
+  font-size: clamp(0.9375rem, 0.85rem + 0.35vw, 1.125rem);
+}
+
+.tag-cloud__link[data-weight="2"] {
+  font-size: clamp(1.0625rem, 0.95rem + 0.5vw, 1.3125rem);
+}
+
+.tag-cloud__link[data-weight="3"] {
+  font-size: clamp(1.1875rem, 1.05rem + 0.7vw, 1.5625rem);
+}
+
+.tag-cloud__link[data-weight="4"] {
+  font-size: clamp(1.375rem, 1.15rem + 0.95vw, 1.9375rem);
+}
+
+.tag-cloud__link[data-weight="5"] {
+  font-size: clamp(1.5625rem, 1.3rem + 1.2vw, 2.375rem);
+}
+
+.tag-cloud__link[data-weight="6"] {
+  font-size: clamp(1.8125rem, 1.45rem + 1.5vw, 2.875rem);
+}
+
+/* 终端皮肤：词云也走 --font-term，与列表视图的标签名（皮肤段里那条覆盖）
+   保持一致。这条写在这里、用更高的优先级钉住，避免回头两处改动互相踩。 */
+[data-skin="bubbletea"] .tag-cloud__link {
+  font-family: var(--font-term);
+}
+
+/* 窄屏：390px 宽下词云本来就会频繁换行，字号再往上顶会让单个标签占满整行，
+   看起来像标题而不是词云。最大的两档压一压、间距收紧一点。 */
+@media (max-width: 699px) {
+  .tag-cloud {
+    gap: 0.4rem 0.85rem;
+  }
+
+  .tag-cloud__link[data-weight="5"] {
+    font-size: 1.5rem;
+  }
+
+  .tag-cloud__link[data-weight="6"] {
+    font-size: 1.75rem;
+  }
 }
 
 /* ---------- 12. 搜索 ---------- */
@@ -5559,9 +5781,11 @@ mark.hl {
 
 /* --- 1. 字体 / 底纹 / 选区 / 焦点 / 底部帮助条 --- */
 
+/* 正文字体不在这里写：终端皮肤的 auto 档走文件开头那条
+   html[data-skin="bubbletea"] { --font-body: var(--font-term); }，
+   和海岛一样统一由 --font-body 一个入口决定，字体切换才压得住它。 */
 [data-skin="bubbletea"] body,
 [data-skin="bubbletea"] .admin-body {
-  font-family: var(--font-term);
   line-height: 1.75;
   /* 终端面板没有纸纹：换成极淡的横向扫描线（1px 线 / 5px 周期），
      配合下面的硬边框，比 ink 的噪点更像 CRT。 */
@@ -7357,4 +7581,190 @@ button.admin-btn.is-featured:hover {
   .toc__sheet-head {
     display: none !important;
   }
+}
+
+/* ---------- 26b. 关于页 · GitHub 风格贡献热力图 ----------
+
+   53 列（周）× 7 行（周日 → 周六）的小方块，颜色深浅表示当天发了几篇文章。
+   格子的档位、月份标签、总数全部由 repo.contribution_calendar() 在服务端算好，
+   模板只负责铺格子 —— 所以整块图是静态 HTML + CSS：禁用 JS 也照样看得见，
+   hover 提示走原生 title 属性，不引入 tooltip 库。
+
+   为什么颜色用 color-mix() 逐级调 --accent 而不是写死绿色：
+   站点有 ink / nes / island / bubbletea 四套皮肤 × 明暗两套主题，写死一个绿色
+   在四套皮肤里都会显得格格不入。这里只认 --accent / --accent-strong，
+   四套皮肤各自的主色自动带出各自的深浅梯度；深色主题下 --accent-strong 比
+   --accent 更亮，于是「越多越亮」，方向和 GitHub 深色模式的绿色一致。
+   check_tokens.py 只扫 token 块外的十六进制色值，color-mix() 不会触发。 */
+
+.heatmap {
+  /* 方块 9px + 间隙 3px：53 列铺开是 633px，加上左侧星期标签正好塞进
+     .about-page 的 736px 版心（卡片内边距 1.75rem 之后还剩 678px）。
+     想更大只能让图溢出版心，或者把方块压到 5px —— 后者什么都看不出来。 */
+  --heatmap-cell: 9px;
+  --heatmap-gap: 3px;
+  --heatmap-gutter: 1.5rem;
+  /* 0 档（当天没更新）用「墨色掺一点纸底」：跟着明暗主题走，比写死一个浅灰耐脏
+     —— 深色主题下它会变成一块低调的深灰，而不是刺眼的白块。 */
+  --heatmap-empty: color-mix(in srgb, var(--ink) 10%, var(--surface-2));
+
+  padding: 1.5rem 1.75rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  margin-bottom: clamp(2rem, 5vw, 3rem);
+}
+
+.heatmap__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.heatmap__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 年份切换：链接而不是下拉框 —— 前台脚本不归本次改动管，下拉框没地方挂
+   change 事件（只能写内联 onchange），而链接天然无 JS 可用，当前年份还能一眼看出。 */
+.heatmap__years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.heatmap__year {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.heatmap__year:hover {
+  border-color: var(--line-2);
+  color: var(--accent);
+}
+
+.heatmap__year.is-current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* 窄屏横向滚动：GitHub 移动端就是这么做的。宁可让读者左右拖一下，
+   也不要把 53 列压成 5px 的芝麻点 —— 那种图什么都看不出来。 */
+.heatmap__scroll {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  scrollbar-width: thin;
+}
+
+/* max-content 让内层按方块阵的实际宽度撑开，外层才谈得上「横向滚动」。 */
+.heatmap__inner {
+  width: max-content;
+}
+
+.heatmap__months {
+  display: grid;
+  column-gap: var(--heatmap-gap);
+  /* 左边距 = 星期标签列宽 + 列间隙，标签行才能和方块阵逐列对齐 */
+  margin-left: calc(var(--heatmap-gutter) + var(--heatmap-gap));
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+/* 标签用 grid-column 精确定位到「含 1 号的那一列」，同一行里互不占位。 */
+.heatmap__months span {
+  grid-row: 1;
+  white-space: nowrap;
+}
+
+.heatmap__body {
+  display: flex;
+  column-gap: var(--heatmap-gap);
+}
+
+.heatmap__weekdays {
+  display: grid;
+  grid-template-rows: repeat(7, var(--heatmap-cell));
+  row-gap: var(--heatmap-gap);
+  width: var(--heatmap-gutter);
+  color: var(--muted);
+  font-size: 0.625rem;
+  /* 行高必须等于方块高度，否则「周一」会飘到别的行上去 */
+  line-height: var(--heatmap-cell);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.heatmap__grid {
+  display: grid;
+  /* 列优先填充：模板按「一周 7 天」的顺序输出，CSS 自动折成 53 列。
+     这样模板里不用做转置，跨年多一列少一列也只改数据、不改结构。 */
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, var(--heatmap-cell));
+  grid-auto-columns: var(--heatmap-cell);
+  gap: var(--heatmap-gap);
+}
+
+.heatmap__cell {
+  width: var(--heatmap-cell);
+  height: var(--heatmap-cell);
+  /* 2px 而不是 --radius-xs(4px)：9px 的方块配 4px 圆角会变成小圆点。
+     nes 是像素皮肤（--radius-xs: 0），用 min() 让它跟着一起变成直角。 */
+  border-radius: min(2px, var(--radius-xs));
+  background: var(--heatmap-empty);
+}
+
+/* 五档深浅：0 档是空白色，1~3 档逐级加深，4 档（4 篇及以上）用最深的强调色。
+   阈值取 min(篇数, 4)：再往上分档在 9px 的方块上肉眼分不出来。
+   1 档掺 45% 而不是 30%：掺得太淡时「有更新」和「没更新」在浅色皮肤下几乎分不出来，
+   而本站绝大多数日子就是 1 篇 —— 这一档恰恰是最常被看到的一档。 */
+.heatmap__cell--1 {
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface));
+}
+
+.heatmap__cell--2 {
+  background: color-mix(in srgb, var(--accent) 70%, var(--surface));
+}
+
+.heatmap__cell--3 {
+  background: var(--accent);
+}
+
+.heatmap__cell--4 {
+  background: var(--accent-strong);
+}
+
+/* 窗口外的补白格 + 「今天之后」的格子：不填色也不给 title。
+   GitHub 上这两种格子都是透明的 —— 填了色会让读者以为那天写过东西。 */
+.heatmap__cell.is-blank {
+  background: transparent;
+}
+
+.heatmap__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--heatmap-gap);
+  margin: 0.75rem 0 0;
+  padding-left: calc(var(--heatmap-gutter) + var(--heatmap-gap));
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.heatmap__legend-label {
+  margin-inline: 0.25rem;
 }
