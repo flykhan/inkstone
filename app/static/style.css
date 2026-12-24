@@ -947,18 +947,15 @@ button {
   box-shadow: var(--shadow-2);
   text-align: left;
   /* 面板是绝对定位的，矮屏/横屏（实测 740x360）会顶出视口且滚不动，
-     加了「代码行号」一组后更明显。限高 + 内部滚动，最后一段就不会被裁掉。
+     限高 + 内部滚动，最后一段就不会被裁掉。
      本面板没有 ::before/::after 小箭头，所以 overflow 不会裁掉装饰。
 
-     为什么把 480px 放宽到 620px：外观菜单从 3 组涨到 6 组（主题 / 配色 / 代码行号 /
-     版式 / 内容 / 按键）后，实测内容高 791px，而 480px 的面板只露出 478px ——
-     「正文宽度」那一行按钮正好被从中间切断，第一眼像渲染 bug 而不是「下面还有内容」。
-     900px 高的视口下 min(76vh, 620px) = 620px，滚动量直接减半；矮视口仍受 76vh
-     约束（700px 高 → 532px），面板不会顶出屏幕。 */
-  /* 640px 是「六组里前五组（主题/配色/代码行号/版式/内容）能完整露出」的最小值：
-     实测内容高 791px，620px 会把「内容」组的评论区按钮从中间切断（底边 690 > 679）。
-     最后一组「按键」仍然要滚一下，但那是面板末尾，滚动的预期是明确的。 */
-  max-height: min(78vh, 640px);
+     拆成三个菜单后每个面板只剩 2 组，内容高从 791px 降到 200~260px，
+     640px 的限高只会剩一大片空白，所以收回到 min(70vh, 420px)：900px 高的
+     视口下 420px 足够完整露出「外观」「版式」两个面板的全部内容，矮视口仍受
+     70vh 约束（700px 高 → 490px，取 420px），面板不会顶出屏幕。
+     「阅读」面板是例外 —— 它要容纳 ? 速查浮层，见下面 .appearance--reading。 */
+  max-height: min(70vh, 420px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1054,22 +1051,70 @@ button {
   line-height: 1.5;
 }
 
+/* ---- 「阅读」面板：给 ? 速查浮层让出空间 ----
+   浮层挂在「Vim 按键」整组上、向下展开（top: 100%），而面板是
+   overflow-y: auto 的滚动容器 —— 浮层必须完整落在面板盒子里，否则会被裁掉。
+   麻烦在于这个面板拆完后只剩两组、自然高度只有 ~150px，比速查表（实测
+   357px）矮得多，浮层一展开就顶出面板底边。
+
+   解法：浮层展开时给面板补一段 padding-bottom，把面板撑高到装得下浮层。
+     · 用 padding-bottom 而不是 min-height：内容多高就撑多高，不用去猜
+       「评论区 + Vim 组」到底多高，以后往这个面板里加东西也不会露馅；
+     · 用 :has() 而不是给面板加类：浮层的显示本来就是两条路径 —— CSS 的
+       :hover（无 JS 也成立）和 JS 的 is-open 类，两条都要能撑高，选择器里
+       一起列出来最省事（项目里 :has() 已经在用，见 .prose li.task-list-item）；
+     · 撑高是向下长，浮层的锚点（Vim 组）位置不动 —— 这点很关键：锚点一旦
+       跟着面板长高而移动，:hover 会立刻失效、面板缩回、按钮又回到鼠标下，
+       形成闪烁死循环；
+     · 矮视口（横屏手机）下浮层高度跟着 70vh 缩，宁可让浮层自己内部滚动，
+       也不能被面板裁掉。 */
+.appearance--reading {
+  /* 阅读面板要装得下浮层，限高比另外两个面板放宽一档（另外两个是 420px）。 */
+  --appearance-keys-panel-max: min(78vh, 36rem);
+  /* 浮层展开时面板要额外让出的高度。22.5rem（360px）是十行速查表的自然高度
+     （实测 357px）向上取整；矮视口按「面板限高 - 内容高度」收，12rem 是给
+     「评论区 + Vim 组 + 上下内边距 + 浮层间距」留的余量（实测 174px）。 */
+  --appearance-keys-tip-h: min(22.5rem, calc(var(--appearance-keys-panel-max) - 12rem));
+}
+
+.appearance--reading .appearance__panel {
+  max-height: var(--appearance-keys-panel-max);
+  /* 浮层收起时只是 visibility: hidden，盒子还在 —— 它从「Vim 按键」组底边
+     向下伸出 ~350px，会被算进滚动溢出区域，inherit 来的 overflow-y: auto
+     于是让面板多出一条「能滚进一片空白」的滚动条（实测 scrollHeight 513 /
+     clientHeight 158）。这个面板的内容只有 ~160px、永远不需要滚动，直接换
+     成 clip：照样裁掉越界的浮层，但不产生滚动容器、也就没有滚动条。 */
+  overflow-y: clip;
+}
+
+.appearance--reading .appearance__panel:has(.appearance__keys-help:hover),
+.appearance--reading .appearance__panel:has(.appearance__keys-tip.is-open) {
+  padding-bottom: calc(0.8rem + var(--appearance-keys-tip-h) + 0.45rem);
+}
+
 /* ---- 「Vim 按键」组：标题旁的问号 + 按键速查浮层 ----
    这一组比别的组多两样东西：标题后的问号按钮，和浮在面板内的说明浮层。
    悬停那一条是纯 CSS 的（无 JS 也有得看）；点击 / 键盘聚焦 / Esc 收起由
    JS 管，见 app.js 里 js-keys-help 那一段。 */
 
-/* 标题行：标题 + 问号挤在一行，同时充当浮层的定位锚点。
-   标题自己的 margin-bottom 归零，行间距统一交给 .appearance__keys-head。 */
+/* 标题行：标题 + 问号挤在一行。标题自己的 margin-bottom 归零，行间距统一
+   交给 .appearance__keys-head。浮层的定位锚点不在这里，见下面
+   .appearance__group--vim。 */
 .appearance__keys-head {
-  /* 为什么浮层挂在这一行上、而不是挂在整个 .appearance__group 上：
-     浮层要「贴着标题上方」展开，锚点越小越准；而且 .appearance__group 里
-     还装着下面那两个开关按钮，拿整组当锚点会把浮层顶得更高、更容易顶出面板。 */
-  position: relative;
+  /* 这里刻意不写 position: relative —— 浮层的定位锚点下移到整个
+     .appearance__group--vim（见下），浮层才会从「关 / 开」两个开关下面展开，
+     不会盖住它自己说明的那两个开关。 */
   display: flex;
   align-items: center;
   gap: 0.35rem;
   margin: 0 0 0.4rem;
+}
+
+.appearance__group--vim {
+  /* 浮层的定位锚点：top: 100% = 这组（标题行 + 两个开关）的底边。
+     锚点放在整组上而不是标题行上，浮层才落在开关下面；放在整组上而不是
+     面板上，浮层才会紧贴着它说明的那一组。 */
+  position: relative;
 }
 
 .appearance__keys-head .appearance__title {
@@ -1119,41 +1164,38 @@ button {
 }
 
 /* 浮层本体。
-   定位：挂在 .appearance__keys-head 上，right: 0 + bottom: 100% —— 贴着标题
-   上方、右边缘与面板内边对齐，向上展开盖住面板里上面那几组。
+   定位：挂在 .appearance__group--vim 上，right: 0 + top: 100% —— 贴着
+   「关 / 开」两个开关下方、右边缘与面板内边对齐，向下展开。
 
    为什么不能用 position: fixed + JS 算坐标：
      fixed 相对视口定位，面板一滚、页面一滚、窗口一变就得重算坐标，还要自己
-     写「超出视口就翻到另一边」的收敛逻辑；为了一个纯说明性的浮层引入这套
-     同步代码，收益完全不成比例。而且面板本身是 overflow 容器，fixed 后代虽然
-     不会被裁，却会浮在面板外面盖住页面正文，看起来像面板长到外面去了。
+    写「超出视口就翻到另一边」的收敛逻辑；为了一个纯说明性的浮层引入这套
+    同步代码，收益完全不成比例。而且面板本身是 overflow 容器，fixed 后代虽然
+    不会被裁，却会浮在面板外面盖住页面正文，看起来像面板长到外面去了。
 
-   为什么向上展开：.appearance__panel 是 max-height + overflow-y: auto 的滚动
+   为什么向下展开：.appearance__panel 是 max-height + overflow-y: auto 的滚动
    容器，overflow 会裁掉里面所有绝对定位后代 —— 浮层必须完整落在面板盒子里。
-   「按键」是面板最后一组、贴着底部，上方空白最多，所以 bottom: 100% 是唯一
-   稳妥的方向；向下展开（top: 100%）在面板滚到底时会被底边直接切掉。
+   拆成三个菜单后「阅读」面板只剩两组、自然高度 ~150px，比速查表矮得多，
+   向上展开没有空间；向下展开则由 .appearance--reading 在浮层展开时给面板
+   补一段 padding-bottom 把它撑高（见上面那段），浮层刚好落在面板里。
 
-   宽度跟随锚点（100% = 标题行的内容宽 = 面板内宽），再拿 16rem 封顶：
+   宽度跟随锚点（100% = 整组的内容宽 = 面板内宽），再拿 16rem 封顶：
    面板本身只有 min(17.5rem, 100vw - 2rem) 宽，浮层绝不能比面板还宽。
 
-   max-height 是「浮层必须完整落在面板里」的兜底，两个数都是算出来的：
-     · 24rem —— 十行速查表的自然高度实测 355px，给到 384px 才不会出现
-       浮层自己内部滚动（内部滚动 = 最后几行被切掉，速查表就白做了）。
-     · calc(74vh - 9.5rem) —— 浮层能向上展开的最大空间，等于
-       「面板可视高 - 标题行以下的全部内容（两个开关按钮 + 底部提示行 +
-       内边距，实测 148px）」。面板可视高 ≈ 78vh，再扣掉 2px 边框和一点余量
-       就是 74vh - 9.5rem。面板滚到底时标题行离面板顶最近，那是最坏情况；
-       900px 高视口下可用空间 490px，这个上限 384px，绰绰有余。
-     横屏矮视口（740x360 之类）上它会缩成一个小盒子并转内部滚动 ——
-     宁可让浮层自己滚，也不能被面板裁掉。 */
+   max-height 就是面板替它让出的那段高度（--appearance-keys-tip-h），两边用
+   同一个变量，永远不会出现「面板让出的空间比浮层小」这种错位。900px 高的
+   视口下是 360px，比十行速查表的自然高度 357px 略大，不会出现浮层自己内部
+   滚动（内部滚动 = 最后几行被切掉，速查表就白做了）。横屏矮视口（740x360
+   之类）上它会缩成一个小盒子并转内部滚动 —— 宁可让浮层自己滚，也不能被
+   面板裁掉。 */
 .appearance__keys-tip {
   position: absolute;
   right: 0;
-  bottom: 100%;
+  top: 100%;
   z-index: 2;
   width: min(100%, 16rem);
-  max-height: min(24rem, calc(74vh - 9.5rem));
-  margin-bottom: 0.45rem;
+  max-height: var(--appearance-keys-tip-h);
+  margin-top: 0.45rem;
   overflow-y: auto;
   padding: 0.55rem 0.6rem 0.6rem;
   border: 1px solid var(--line-2);
