@@ -163,7 +163,6 @@
       button.setAttribute("aria-pressed", button.getAttribute("data-linenos-value") === lineNumbers ? "true" : "false");
     });
     syncChoiceButtons(".js-comments-option", "data-comments-value", root.getAttribute("data-show-comments"));
-    syncChoiceButtons(".js-align-option", "data-align-value", root.getAttribute("data-layout-align"));
     syncChoiceButtons(".js-width-option", "data-width-value", root.getAttribute("data-layout-width"));
     syncChoiceButtons(".js-toc-option", "data-toc-value", root.getAttribute("data-layout-toc"));
     syncChoiceButtons(".js-vim-option", "data-vim-value", root.getAttribute("data-vim-keys"));
@@ -296,11 +295,11 @@
     }
   }
 
-  /* ------------------------------------------- 1b. 版式 / 交互开关（5 项） */
+  /* ------------------------------------------- 1b. 版式 / 交互开关（4 项） */
 
-  // 契约：服务端把站点默认值写成 <html> 上的 data-show-comments / data-layout-align /
+  // 契约：服务端把站点默认值写成 <html> 上的 data-show-comments /
   // data-layout-width / data-layout-toc / data-vim-keys；访客在页头「外观」菜单里的
-  // 选择写 localStorage（键名见下面 5 个 KEY），再回写到同一批属性上。
+  // 选择写 localStorage（键名见下面 4 个 KEY），再回写到同一批属性上。
   // 属性是唯一真源（CSS 只认属性，不认 storage），localStorage 只负责
   // 「记住这个浏览器选过什么」—— 与上面 skin / theme / linenos 是同一套分工。
   //
@@ -310,7 +309,6 @@
   // 改写之前写入，才拿得到真值 —— 否则另一标签页删掉 localStorage 键时，
   // 本页会回落到「上一个覆盖值」而不是站点默认（与 data-default-skin 同一套约定）。
   var SHOW_COMMENTS_KEY = "showcomments";
-  var LAYOUT_ALIGN_KEY = "layoutalign";
   var LAYOUT_WIDTH_KEY = "layoutwidth";
   var LAYOUT_TOC_KEY = "layouttoc";
   var VIM_KEYS_KEY = "vimkeys";
@@ -318,7 +316,6 @@
   // 取值白名单：与后端 templating.py 的 _whitelist_setting 保持同一套解释，
   // 手改 storage 写进脏值时按「没选过」处理，不会把属性写成前端认不出的分支。
   var COMMENT_VALUES = ["0", "1"];
-  var ALIGN_VALUES = ["center", "left", "right"];
   var WIDTH_VALUES = ["narrow", "normal", "wide"];
   var TOC_VALUES = ["0", "1"];
   var VIM_VALUES = ["0", "1"];
@@ -361,24 +358,6 @@
     root.setAttribute("data-show-comments", next);
     if (settings.persist) {
       persistValue(SHOW_COMMENTS_KEY, next);
-    }
-    syncAppearance();
-  }
-
-  function readStoredLayoutAlign() {
-    return readStoredChoice(LAYOUT_ALIGN_KEY, ALIGN_VALUES);
-  }
-
-  function defaultLayoutAlign() {
-    return siteDefault("data-default-layout-align", "data-layout-align", ALIGN_VALUES, "center");
-  }
-
-  function applyLayoutAlign(value, options) {
-    var settings = options || {};
-    var next = ALIGN_VALUES.indexOf(value) !== -1 ? value : "center";
-    root.setAttribute("data-layout-align", next);
-    if (settings.persist) {
-      persistValue(LAYOUT_ALIGN_KEY, next);
     }
     syncAppearance();
   }
@@ -441,7 +420,6 @@
   // 首屏：本地偏好优先，没有就用站点默认（_theme_init.html 已经先跑过一遍，
   // 这里是「JS 活着」的兜底，也负责把按钮的 aria-pressed 同步出来）。
   applyShowComments(readStoredShowComments() || defaultShowComments(), { persist: false });
-  applyLayoutAlign(readStoredLayoutAlign() || defaultLayoutAlign(), { persist: false });
   applyLayoutWidth(readStoredLayoutWidth() || defaultLayoutWidth(), { persist: false });
   applyLayoutToc(readStoredLayoutToc() || defaultLayoutToc(), { persist: false });
   applyVimKeys(readStoredVimKeys() || defaultVimKeys(), { persist: false });
@@ -449,13 +427,6 @@
   $$(".js-comments-option").forEach(function (button) {
     button.addEventListener("click", function () {
       applyShowComments(button.getAttribute("data-comments-value"), { persist: true });
-      closeAppearance(button);
-    });
-  });
-
-  $$(".js-align-option").forEach(function (button) {
-    button.addEventListener("click", function () {
-      applyLayoutAlign(button.getAttribute("data-align-value"), { persist: true });
       closeAppearance(button);
     });
   });
@@ -493,8 +464,6 @@
       applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
     } else if (event.key === SHOW_COMMENTS_KEY) {
       applyShowComments(readStoredShowComments() || defaultShowComments(), { persist: false });
-    } else if (event.key === LAYOUT_ALIGN_KEY) {
-      applyLayoutAlign(readStoredLayoutAlign() || defaultLayoutAlign(), { persist: false });
     } else if (event.key === LAYOUT_WIDTH_KEY) {
       applyLayoutWidth(readStoredLayoutWidth() || defaultLayoutWidth(), { persist: false });
     } else if (event.key === LAYOUT_TOC_KEY) {

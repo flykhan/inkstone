@@ -30,8 +30,8 @@
           : siteLineNumbers
       );
 
-      // 版式 / 交互开关（评论显隐、正文对齐、正文宽度、目录、Vim 键）：
-      // 站点默认值由服务端写成 data-show-comments / data-layout-align /
+      // 版式 / 交互开关（评论显隐、正文宽度、目录、Vim 键）：
+      // 站点默认值由服务端写成 data-show-comments /
       // data-layout-width / data-layout-toc / data-vim-keys，访客在页头「外观」
       // 菜单里的选择存在 localStorage。这里在样式表之前把本地偏好回写到同一批
       // 属性上 —— 否则首屏会先按站点默认布局画一帧，再被 app.js 改掉，
@@ -44,7 +44,6 @@
       var switches = [
         // [localStorage 键, <html> 属性, 允许的取值]
         ["showcomments", "data-show-comments", ["0", "1"]],
-        ["layoutalign", "data-layout-align", ["center", "left", "right"]],
         ["layoutwidth", "data-layout-width", ["narrow", "normal", "wide"]],
         ["layouttoc", "data-layout-toc", ["0", "1"]],
         ["vimkeys", "data-vim-keys", ["0", "1"]]

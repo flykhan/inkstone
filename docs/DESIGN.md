@@ -511,13 +511,12 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 
 ### 5.1 版式 / 内容 / 按键开关
 
-文章页的正文排布由 `<html>` 上的五个属性控制。其中**管排布与侧栏的三个只在 `≥1100px` 生效**：窄屏本来就是单栏，
+文章页的正文排布由 `<html>` 上的四个属性控制。其中**管排布与侧栏的两个只在 `≥1100px` 生效**：窄屏本来就是单栏，
 而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（§5 断点表、§6「窄屏目录」），
 在这里动它等于把手机上的目录一起杀掉。评论区显隐（`data-show-comments`）与 Vim 键（`data-vim-keys`）不受宽度约束。
 
 | `<html>` 属性 | 取值 | 作用 |
 |---|---|---|
-| `data-layout-align` | `center`（默认）/ `left` / `right` | 挪 `.article-wrap` 的 `margin`（居中 = `0 auto` 默认，不写规则；靠左只清 `margin-left`，靠右只清 `margin-right`），富余留白全跑到另一侧。挪容器而不是改 grid 列：面包屑、标题、正文、评论都挂在 `.article-wrap` 里，整块一起挪才不会出现「标题居中、正文靠左」的割裂 |
 | `data-layout-width` | `narrow`（620px）/ `normal`（680px，默认）/ `wide`（780px） | 只重定义**文章页**的 `--reading`。不挂 `html` 上：`--reading` 还被 `.about__body` / `.about-page` 引用，挂上去会把关于页一起改宽，那不是「正文宽度」该管的事。宽档只放宽正文，目录栏仍固定 232px |
 | `data-layout-toc` | `1`（默认）/ `0` | 宽屏章节侧栏显隐。`0` 时三条规则必须成套：藏 `#post-aside`、`.article__layout` 退回单栏、`.article-wrap` 收窄回 `var(--reading)` —— 少第三条正文栏会被拉宽到 960px，行长爆掉 |
 | `data-show-comments` | `1`（默认）/ `0` | 文章页评论区显隐（`html[data-show-comments="0"] .comments { display: none }`）。用属性选择器提特异性压过 `.comments` 自身规则；不做 `visibility` / 高度过渡，评论块可能很长，留着空高度比直接收掉更糟 |
@@ -538,7 +537,7 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 | 品牌 | `.brand` | `__seal` `__text` `__name` `__sub` | — | base.html |
 | 导航 | `.nav` | `.nav__link` | `.is-active`、`.nav__link--admin`、`aria-current="page"` | base.html |
 | 图标按钮 | `.btn-icon` | `__kbd` | `--search`、`--rss` | base.html |
-| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__label` `__choices` `__choices--row` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；**6 组 / 21 个按钮**：主题四选（纸墨 / NES 像素 / 海岛 / 终端）× 配色三选（跟随系统 / 浅色 / 深色）× 代码行号两选（关闭 / 显示）× 版式三小组（正文对齐三选 / 正文宽度三选 / 章节侧栏两选）× 评论区两选（显示评论 / 隐藏评论）× Vim 键两选（关 / 开）。版式组内三个小标题共用组标题 + 次级小标题 `.appearance__label`，不各占一个 `.appearance__group`；`.appearance__panel` 的 `max-height` 是 `min(76vh, 620px)`（6 组内容实测 791px，480px 会把「正文宽度」那一行按钮从中间切断） | `_appearance.html`（base / admin base / login） |
+| 外观菜单 | `.appearance` | `__trigger` `__panel` `__group` `__title` `__label` `__choices` `__choices--row` `__option` `__option-name` `__option-desc` `__hint` `__icon` | `--front` `--admin` `--login`；选项用 `aria-pressed`；**6 组 / 18 个按钮**：主题四选（纸墨 / NES 像素 / 海岛 / 终端）× 配色三选（跟随系统 / 浅色 / 深色）× 代码行号两选（关闭 / 显示）× 版式两小组（正文宽度三选 / 章节侧栏两选）× 评论区两选（显示评论 / 隐藏评论）× Vim 键两选（关 / 开）。版式组内两个小标题共用组标题 + 次级小标题 `.appearance__label`，不各占一个 `.appearance__group`；`.appearance__panel` 的 `max-height` 是 `min(76vh, 620px)`（6 组内容实测 791px，480px 会把「正文宽度」那一行按钮从中间切断） | `_appearance.html`（base / admin base / login） |
 | 按钮 | `.btn` | — | `--primary` `--ghost` `--sm`、`.is-copied` `.is-failed` | 各页、app.js ⑤⑦ |
 | 标签 | `.chips` / `.chip` | `.chip__count` | `.chips--wrap` | `_post_card.html`、index、post、tags |
 | 状态徽标 | `.status-tag` | — | — | post.html（草稿预览） |
@@ -601,7 +600,7 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 
 | 模块 | 触发 | 结果 |
 |---|---|---|
-| ① 外观 | `.js-skin-option`（`ink` / `nes` / `island` / `bubbletea`）/ `.js-theme-option` / `.js-linenos-option` / `.js-align-option` / `.js-width-option` / `.js-toc-option` / `.js-comments-option` / `.js-vim-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `["theme"]` / `["linenos"]` / `["showcomments"]` / `["layoutalign"]` / `["layoutwidth"]` / `["layouttoc"]` / `["vimkeys"]`，切 `html[data-skin]` / `html[data-theme]` / `html[data-line-numbers]` / `html[data-show-comments]` / `html[data-layout-align]` / `html[data-layout-width]` / `html[data-layout-toc]` / `html[data-vim-keys]`、`style.colorScheme` 与 `theme-color`，同步 6 组共 21 个选项的 `aria-pressed`；没手动设置某项时用对应的 `data-default-*`（明暗跟随系统、皮肤用 `data-default-skin`、行号与四个开关只有 `"1"` 才是开）。**只改 `<html>` 属性、不读库**，属性就是前台 CSS 与 JS 之间的唯一契约 |
+| ① 外观 | `.js-skin-option`（`ink` / `nes` / `island` / `bubbletea`）/ `.js-theme-option` / `.js-linenos-option` / `.js-width-option` / `.js-toc-option` / `.js-comments-option` / `.js-vim-option`；系统主题变化；`storage` 事件 | 写 `localStorage["skin"]` / `["theme"]` / `["linenos"]` / `["showcomments"]` / `["layoutwidth"]` / `["layouttoc"]` / `["vimkeys"]`，切 `html[data-skin]` / `html[data-theme]` / `html[data-line-numbers]` / `html[data-show-comments]` / `html[data-layout-width]` / `html[data-layout-toc]` / `html[data-vim-keys]`、`style.colorScheme` 与 `theme-color`，同步 6 组共 18 个选项的 `aria-pressed`；没手动设置某项时用对应的 `data-default-*`（明暗跟随系统、皮肤用 `data-default-skin`、行号与三个开关只有 `"1"` 才是开）。**只改 `<html>` 属性、不读库**，属性就是前台 CSS 与 JS 之间的唯一契约 |
 | ② 吸顶页头 | scroll | 滚动 > 8px 给 `.topbar` 加 `.is-stuck`，rAF 节流 |
 | ③ 返回顶部 / 进度 | scroll / 点击 | 560px 后显示 `.to-top`；文章页用 `scaleX` 画进度条 |
 | ④ 目录 | 滚动 | 按 h2/h3 的 `offsetTop` 高亮 `.toc__item.is-active`（同时给当前项加 `aria-current="location"`）；无小节时插一句「本文暂无小节」、隐藏 `#post-toc` 并给 `<html>` 加 `toc-empty`（CSS 据此藏掉 FAB） |
@@ -627,7 +626,7 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 | 页面级 | `<body class="page page--article">`，页面差异只挂这一个修饰符 |
 | 颜色 | 只用 token；需要透明度时 `color-mix(in srgb, var(--accent) 35%, transparent)`，不写新的十六进制 |
 | 内联样式 | 只有标签权重条 `style="width: …%"` 和 JS 算出的 `transform`，其余一律进 CSS |
-| 选择器 | 单类选择器为主；后代选择器只用于三类：`.prose` 元素、`[data-theme="dark"]` / `[data-skin="nes"]` / `[data-skin="island"]` / `[data-skin="bubbletea"]` 这类主题切换、以及 `<html>` 上的版式/交互属性（`html[data-layout-align="right"] .article-wrap`、`html[data-show-comments="0"] .comments`、`html[data-layout-toc="0"] #post-aside`） |
+| 选择器 | 单类选择器为主；后代选择器只用于三类：`.prose` 元素、`[data-theme="dark"]` / `[data-skin="nes"]` / `[data-skin="island"]` / `[data-skin="bubbletea"]` 这类主题切换、以及 `<html>` 上的版式/交互属性（`html[data-show-comments="0"] .comments`、`html[data-layout-toc="0"] #post-aside`） |
 | `!important` | 只允许出现在 `prefers-reduced-motion` 与 `@media print` |
 | 图标 | 内联 SVG，`stroke="currentColor"`，尺寸由 CSS 给；不加图标字体 |
 | 中文排版 | `text-wrap: balance` 给标题、`pretty` 给报头；正文 `overflow-wrap: break-word`；数字用 `font-variant-numeric: tabular-nums` |
@@ -659,8 +658,8 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 
 | 类别 | 属性 |
 |---|---|
-| 当前生效值 | `data-skin` / `data-theme` / `data-line-numbers` / `data-show-comments` / `data-layout-align` / `data-layout-width` / `data-layout-toc` / `data-vim-keys` |
-| 站点默认镜像 | `data-default-skin` / `data-default-line-numbers` / `data-default-show-comments` / `data-default-layout-align` / `data-default-layout-width` / `data-default-layout-toc` / `data-default-vim-keys` |
+| 当前生效值 | `data-skin` / `data-theme` / `data-line-numbers` / `data-show-comments` / `data-layout-width` / `data-layout-toc` / `data-vim-keys` |
+| 站点默认镜像 | `data-default-skin` / `data-default-line-numbers` / `data-default-show-comments` / `data-default-layout-width` / `data-default-layout-toc` / `data-default-vim-keys` |
 
 镜像为什么必须存在：属性一旦被本地偏好改写，「站点默认」就看不见了，而 `app.js` 的 `default*()` 要拿它做回落 ——
 另一个标签页删掉 `localStorage` 键时，得回到站点默认而不是上一个覆盖值。`_theme_init.html` 在**样式表之前**
@@ -675,7 +674,6 @@ ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
 | `theme` | `data-theme` | `light` / `dark` | 跟随 `prefers-color-scheme` |
 | `linenos` | `data-line-numbers` | `on` / `off` | 站点设置 `default_line_numbers`（`off`） |
 | `showcomments` | `data-show-comments` | `0` / `1` | `1` |
-| `layoutalign` | `data-layout-align` | `center` / `left` / `right` | `center` |
 | `layoutwidth` | `data-layout-width` | `narrow` / `normal` / `wide` | `normal` |
 | `layouttoc` | `data-layout-toc` | `0` / `1` | `1` |
 | `vimkeys` | `data-vim-keys` | `0` / `1` | `0` |

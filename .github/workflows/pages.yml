@@ -34,6 +34,7 @@ on:
       - 'scripts/seed_demo.py'
       - 'scripts/demo_posts.py'
       - 'requirements.txt'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -78,6 +79,9 @@ jobs:
           # 导出脚本要解析 HTML 再改写站内链接，所以额外要 beautifulsoup4。
           # 它只服务 Pages 导出、不进生产镜像，所以故意不写进 requirements.txt。
           python -m pip install "beautifulsoup4==4.15.0"
+          # 社交分享卡（/og/<slug>.png）需要 Pillow；装了才会真生成 1200x630 卡片，
+          # 不装则脚本自动降级成正文首图，不会红。
+          python -m pip install "Pillow==13.0.0"
 
       - name: 导出静态站（scripts/build_pages.py）
         run: |

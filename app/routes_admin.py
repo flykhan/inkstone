@@ -583,14 +583,14 @@ SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
                 "fields": ("default_line_numbers",),
             },
             {
-                # 宽屏下的正文与侧栏排布。三个字段都是「同一件事的三个旋钮」，
-                # 所以放在同一个分区里，作者一次就能把版式调完，不用在三个页面
-                # 之间来回跳。对齐 / 宽度 / 目录三选一各占一个字段，互不覆盖。
+                # 宽屏下的正文与侧栏排布。两个字段都是「同一件事的旋钮」，
+                # 所以放在同一个分区里，作者一次就能把版式调完，不用在两个页面
+                # 之间来回跳。宽度 / 目录各占一个字段，互不覆盖。
                 "key": "layout",
                 "label": "版式",
                 "title": "版式",
                 "sub": "宽屏下的正文与侧栏排布",
-                "fields": ("layout_align", "layout_width", "layout_toc"),
+                "fields": ("layout_width", "layout_toc"),
             },
             {
                 # Vim 键绑定单独成节，不塞进「代码」：代码分区讲的是「代码块怎么
@@ -686,7 +686,6 @@ _SKIN_CHOICES = ("ink", "nes", "island", "bubbletea")
 #   ③ 前台 CSS / app.js 认的取值。
 # 保存时归一 + 渲染时再归一，是「双保险」而不是冗余：写库那条挡住正常表单，
 # 渲染那条挡住手改数据库与历史脏数据。
-_LAYOUT_ALIGN_CHOICES = ("center", "left", "right")
 _LAYOUT_WIDTH_CHOICES = ("narrow", "normal", "wide")
 
 # 复选框专属：没勾选时浏览器根本不提交这个键，所以「没出现」必须按「关」处理，
@@ -738,13 +737,6 @@ def _read_default_skin(form, key: str) -> str:
     return value if value in _SKIN_CHOICES else "ink"
 
 
-def _read_layout_align(form, key: str) -> str:
-    # 只认 center / left / right：表单被绕过时也不会把 BOGUS 写进库，
-    # 前台 CSS 只认这三个值，写进去只会让对齐静默失效。
-    value = str(form.get(key) or "center")
-    return value if value in _LAYOUT_ALIGN_CHOICES else "center"
-
-
 def _read_layout_width(form, key: str) -> str:
     value = str(form.get(key) or "normal")
     return value if value in _LAYOUT_WIDTH_CHOICES else "normal"
@@ -793,8 +785,7 @@ _SETTINGS_FIELD_READERS = {
     "default_line_numbers": _read_checkbox,
     # 文章页评论区开关：「1 / 0」语义，走复选框取值函数（没提交 = 关）。
     "show_comments": _read_checkbox,
-    # 宽屏正文对齐 / 宽度：单选与下拉，取值必须落在白名单里。
-    "layout_align": _read_layout_align,
+    # 宽屏正文宽度：下拉，取值必须落在白名单里。
     "layout_width": _read_layout_width,
     # 宽屏目录侧栏开关：「1 / 0」语义，同上。
     "layout_toc": _read_checkbox,

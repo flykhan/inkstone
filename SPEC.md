@@ -9,7 +9,7 @@
 
 - **形态**：服务端渲染的多页应用（无需 Node 构建、无 CDN 依赖、可完全离线运行）
 - **技术栈**：Python 3.12 (Docker) / 3.9+ (本地) + FastAPI + Jinja2 + SQLite（标准库 sqlite3）
-- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置（按 `?section=` 分区）、四套皮肤（纸墨 / NES 像素 / 海岛 / 终端）与深浅色、代码行号开关、宽屏版式开关（正文对齐 / 宽度 / 章节侧栏）、评论区显隐、Vim 键绑定、首页精选策略、响应式
+- **功能**：Markdown 文章、草稿/发布、标签、归档、站内搜索、RSS、sitemap、关于页、评论（需审核）、后台登录、站点设置（按 `?section=` 分区）、四套皮肤（纸墨 / NES 像素 / 海岛 / 终端）与深浅色、代码行号开关、宽屏版式开关（宽度 / 章节侧栏）、评论区显隐、Vim 键绑定、首页精选策略、响应式
 - **交付**：多阶段 Dockerfile + docker-compose，一条 `docker compose up -d --build` 启动
 
 ## 2. 目录结构
@@ -99,8 +99,8 @@ settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)
 
 标签页、标签索引、侧栏标签都只查 `post_tags`，不再对 `posts.tags` 做 `LIKE` 扫描。
 
-默认设置键共 21 个：`site_title, site_subtitle, site_description, author_name, author_bio, author_avatar, footer_text, about_md, site_repo_url, posts_per_page, post_order, featured_mode, featured_count, default_skin, default_line_numbers, allow_comments, show_comments, layout_align, layout_width, layout_toc, vim_keys`。
-其中 `featured_mode` / `featured_count` / `default_line_numbers` 是 2.13.0 新增的（见 §17.3、§17.2），`show_comments` / `layout_align` / `layout_width` / `layout_toc` / `vim_keys` 是 2.13.4 之后新增的（见 §18.2、§18.3）；`author_avatar` / `site_repo_url` / `post_order` 是更早已有的键。
+默认设置键共 20 个：`site_title, site_subtitle, site_description, author_name, author_bio, author_avatar, footer_text, about_md, site_repo_url, posts_per_page, post_order, featured_mode, featured_count, default_skin, default_line_numbers, allow_comments, show_comments, layout_width, layout_toc, vim_keys`。
+其中 `featured_mode` / `featured_count` / `default_line_numbers` 是 2.13.0 新增的（见 §17.3、§17.2），`show_comments` / `layout_width` / `layout_toc` / `vim_keys` 是 2.13.4 之后新增的（见 §18.2、§18.3）；`author_avatar` / `site_repo_url` / `post_order` 是更早已有的键。
 `footer_text` 中的 `{year}` 由后端替换为当前年份。
 
 ## 4. 全局模板上下文与过滤器
@@ -269,7 +269,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 ### 表单字段名（必须完全一致）
 - 文章：`id,title,slug,summary,tags,content_md,status,csrf_token`；status 为 `draft|published`
 - 文章（发布时间）：`published_at`（`datetime-local`，站点时区；留空即用保存时刻，未来时间会被拉回保存时刻）
-- 设置：`section` + 该分区的字段 + `csrf_token`。分区字段白名单：`basic` = `site_title,site_subtitle,site_description,footer_text,site_repo_url`；`author` = `author_name,author_bio,author_avatar`；`about` = `about_md`；`list` = `posts_per_page,post_order`；`featured` = `featured_mode,featured_count`；`comments` = `allow_comments,show_comments`；`skin` = `default_skin`；`code` = `default_line_numbers`；`layout` = `layout_align,layout_width,layout_toc`；`keys` = `vim_keys`。复选框 `allow_comments` / `default_line_numbers` / `show_comments` / `layout_toc` / `vim_keys` 的 value=`1`，**不提交即视为关**（`_SETTINGS_CHECKBOX_FIELDS`）；`layout_align`（单选）/ `layout_width`（下拉）走白名单归一，非法值回落 `center` / `normal`
+- 设置：`section` + 该分区的字段 + `csrf_token`。分区字段白名单：`basic` = `site_title,site_subtitle,site_description,footer_text,site_repo_url`；`author` = `author_name,author_bio,author_avatar`；`about` = `about_md`；`list` = `posts_per_page,post_order`；`featured` = `featured_mode,featured_count`；`comments` = `allow_comments,show_comments`；`skin` = `default_skin`；`code` = `default_line_numbers`；`layout` = `layout_width,layout_toc`；`keys` = `vim_keys`。复选框 `allow_comments` / `default_line_numbers` / `show_comments` / `layout_toc` / `vim_keys` 的 value=`1`，**不提交即视为关**（`_SETTINGS_CHECKBOX_FIELDS`）；`layout_width`（下拉）走白名单归一（`_read_layout_width`），非法值回落 `normal`
 - 精选：`featured_mode`（`manual|views|off`，非法值回落 `manual`）、`featured_count`（`1|2|3`，非法值回落 `1`）；文章保存时另有 `featured`（`1|on|true|yes` = 标记为精选）
 - 密码：`current_password,new_password,confirm_password,csrf_token`
 - 登录：`username,password,csrf_token`
@@ -333,14 +333,14 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 }
 ```
 
-主题约定：`<html data-skin="ink|nes|island|bubbletea" data-default-skin="ink|nes|island|bubbletea" data-theme="light|dark" data-line-numbers="on|off" data-default-line-numbers="0|1" data-show-comments="0|1" data-layout-align="center|left|right" data-layout-width="narrow|normal|wide" data-layout-toc="0|1" data-vim-keys="0|1">`。皮肤与明暗是两个独立维度，四套皮肤 × 浅色/深色共 8 种组合。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`，可选 `ink` / `nes` / `island` / `bubbletea`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme`、`theme-color`、`data-line-numbers` 与后五个版式/交互属性。
+主题约定：`<html data-skin="ink|nes|island|bubbletea" data-default-skin="ink|nes|island|bubbletea" data-theme="light|dark" data-line-numbers="on|off" data-default-line-numbers="0|1" data-show-comments="0|1" data-layout-width="narrow|normal|wide" data-layout-toc="0|1" data-vim-keys="0|1">`。皮肤与明暗是两个独立维度，四套皮肤 × 浅色/深色共 8 种组合。站点默认皮肤来自后台设置 `default_skin`（默认 `ink`，可选 `ink` / `nes` / `island` / `bubbletea`），访客 `localStorage["skin"]` 优先；`localStorage["theme"]` 持久化浅色/深色，无存储时跟随 `prefers-color-scheme`；前台、后台、登录页共用的 `_theme_init.html` 在 CSS 之前执行，负责防闪烁（FOUC）并同步 `color-scheme`、`theme-color`、`data-line-numbers` 与后四个版式/交互属性。
 
 `<html>` 上的属性是**唯一契约**：取值由 `templating.base_context()` 按白名单归一后输出，前台 CSS 与 `app.js` 只读属性、不读库。属性分两类：
 
-- **当前生效值**：`data-skin` / `data-theme` / `data-line-numbers` / `data-show-comments` / `data-layout-align` / `data-layout-width` / `data-layout-toc` / `data-vim-keys`；
-- **站点默认镜像 `data-default-*`**：`data-default-skin` / `data-default-line-numbers` / `data-default-show-comments` / `data-default-layout-align` / `data-default-layout-width` / `data-default-layout-toc` / `data-default-vim-keys`。`_theme_init.html` 在样式表之前把服务端原值镜像到 `data-default-*`，再把 `localStorage` 里的本地偏好回写到同名属性（不带 `default-`）上 —— 属性一旦被本地偏好改写，「站点默认」就看不见了，而 `app.js` 的 `default*()` 要拿它做回落（另一个标签页删掉 `localStorage` 键时，得回到站点默认而不是上一个覆盖值）。
+- **当前生效值**：`data-skin` / `data-theme` / `data-line-numbers` / `data-show-comments` / `data-layout-width` / `data-layout-toc` / `data-vim-keys`；
+- **站点默认镜像 `data-default-*`**：`data-default-skin` / `data-default-line-numbers` / `data-default-show-comments` / `data-default-layout-width` / `data-default-layout-toc` / `data-default-vim-keys`。`_theme_init.html` 在样式表之前把服务端原值镜像到 `data-default-*`，再把 `localStorage` 里的本地偏好回写到同名属性（不带 `default-`）上 —— 属性一旦被本地偏好改写，「站点默认」就看不见了，而 `app.js` 的 `default*()` 要拿它做回落（另一个标签页删掉 `localStorage` 键时，得回到站点默认而不是上一个覆盖值）。
 
-对应的 `localStorage` 键：`skin` / `theme` / `linenos` / `showcomments` / `layoutalign` / `layoutwidth` / `layouttoc` / `vimkeys`。页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单：**6 组共 21 个按钮**（主题四选 / 配色三选 / 代码行号两选 / 版式三小组 / 评论区两选 / Vim 键两选），见 §17.2 与 §18.1。
+对应的 `localStorage` 键：`skin` / `theme` / `linenos` / `showcomments` / `layoutwidth` / `layouttoc` / `vimkeys`。页头/侧栏/登录页通过 `_appearance.html` 提供「外观」菜单：**6 组共 18 个按钮**（主题四选 / 配色三选 / 代码行号两选 / 版式两小组 / 评论区两选 / Vim 键两选），见 §17.2 与 §18.1。
 
 前台视觉方向：纸／墨／朱。暖白纸底、墨色正文、朱砂强调；衬线标题 + 无衬线正文，正文 17px / 行高 1.92，正文栏宽 `var(--reading)`（680px），断点 700 / 960 / 1100px。禁止外部字体、CDN、图标库；图标用内联 SVG。
 
@@ -354,7 +354,7 @@ Jinja 环境：`autoescape=True`、`trim_blocks`、`lstrip_blocks`。**未定义
 - `post.html`：article + `.prose` 渲染 `post.content_html|safe`；标签、发布时间、阅读时长、浏览量；`prev_post` / `next_post` 轨迹条 `.post-nav`；评论列表 `#comments` + 表单（含蜜罐 `website` 用 `.sr-only` 或 `display:none` 隐藏）；`comment_submitted` 为 true 时显示提示；`flash` 也要显示。**不再渲染「继续阅读」（`.related`）与「关于作者」（`.author-box`）**，对应死样式已从 `style.css` 删除（见 §18.4）。
 - `_pagination.html`：`{% macro render(pagination) %}`，输出上一页/下一页/第 X / Y 页，`prev_url`/`next_url` 为空时不渲染链接。调用：`{% from "_pagination.html" import render with context %}`。
 - 404 页面：大号 404 + 返回首页。
-- `app.js`（原生 JS，无依赖）：皮肤与明暗切换（写 `localStorage["skin"]` / `localStorage["theme"]`，更新外观菜单 `aria-pressed`）、版式/内容/按键开关（写 `localStorage["showcomments"|"layoutalign"|"layoutwidth"|"layouttoc"|"vimkeys"]`，只改 `<html>` 的 `data-*` 属性）、移动端导航（如需要）、`prefers-color-scheme` 监听（仅未手动设置时）、`storage` 事件跨标签页同步、可选阅读进度条 / 返回顶部、Vim 键绑定（`data-vim-keys="1"` 时生效，见 §18.3）。
+- `app.js`（原生 JS，无依赖）：皮肤与明暗切换（写 `localStorage["skin"]` / `localStorage["theme"]`，更新外观菜单 `aria-pressed`）、版式/内容/按键开关（写 `localStorage["showcomments"|"layoutwidth"|"layouttoc"|"vimkeys"]`，只改 `<html>` 的 `data-*` 属性）、移动端导航（如需要）、`prefers-color-scheme` 监听（仅未手动设置时）、`storage` 事件跨标签页同步、可选阅读进度条 / 返回顶部、Vim 键绑定（`data-vim-keys="1"` 时生效，见 §18.3）。
 - 可访问性：skip link、`aria-label`、`:focus-visible` 明显焦点环、语义化标签、对比度达标。
 
 ## 9. 后台模板必备结构
@@ -851,14 +851,14 @@ curl -sI http://<站点>/og/<slug>.png                     # HEAD 也 200
 | 内容 | `comments` | `allow_comments, show_comments` | `/admin/settings` |
 | 外观 | `skin` | `default_skin` | `/admin/settings` |
 | 外观 | `code` | `default_line_numbers` | `/admin/settings` |
-| 外观 | `layout` | `layout_align, layout_width, layout_toc` | `/admin/settings` |
+| 外观 | `layout` | `layout_width, layout_toc` | `/admin/settings` |
 | 外观 | `keys` | `vim_keys` | `/admin/settings` |
 | 账号 | `password` | （无，`standalone: True`） | `/admin/password` |
 
 - `_resolve_section(raw)`：`?section=` 缺失 / 拼错 / 手改一律回落到 `SETTINGS_DEFAULT_SECTION = "basic"`。
 - `save_settings` **只覆盖本分区字段**：`form["section"]`（缺省读 query）→ 白名单字段 → `repo.update_settings` 只 upsert 传进来的键。完全没有 `section` 时按老式整页表单处理（`_ALL_SETTINGS_FIELDS`），兼容旧书签与外部脚本。
 - 复选框字段走「没提交 = 关」：`_SETTINGS_CHECKBOX_FIELDS = {"allow_comments", "default_line_numbers", "show_comments", "layout_toc", "vim_keys"}`，`_read_checkbox()` 把 `1/on/true/yes` 记成 `"1"`，其余（含缺键）记成 `"0"`。文本字段则是「没出现就保持原值」——两者不能混用，否则评论开关永远关不掉。漏登记一个「1 / 0」开关的表现是「勾掉保存后还是 1」，页面上完全看不出来。
-- `layout_align`（`center|left|right`，单选）/ `layout_width`（`narrow|normal|wide`，下拉）走白名单归一（`_read_layout_align` / `_read_layout_width`），非法值分别回落 `center` / `normal`。渲染时 `templating.base_context()` 再归一一次（`_whitelist_setting`），挡住手改数据库与历史脏数据 —— 写库与渲染是「双保险」而不是冗余。
+- `layout_width`（`narrow|normal|wide`，下拉）走白名单归一（`_read_layout_width`），非法值回落 `normal`。渲染时 `templating.base_context()` 再归一一次（`_whitelist_setting`），挡住手改数据库与历史脏数据 —— 写库与渲染是「双保险」而不是冗余。
 - 保存后 `303 /admin/settings?section=<当前分区>&ok=settings_saved`（改密走 `?section=password&ok=password_changed`）。
 - 顶部「保存设置」按钮只在 `settings_editable`（分区有字段且非 `standalone`）时渲染，否则点下去会提交一个不存在的表单。
 
@@ -896,32 +896,30 @@ python3 scripts/check_version.py                   # CHANGELOG 顶部 ↔ docker
 | 主题 | 主题皮肤 | `.js-skin-option` `data-skin-value="ink\|nes\|island\|bubbletea"`（4 个） | 2.13.0 |
 | 配色 | 配色模式 | `.js-theme-option` `data-theme-value="system\|light\|dark"`（3 个） | 2.13.0 |
 | 代码行号 | 代码行号 | `.js-linenos-option` `data-linenos-value="off\|on"`（2 个） | 2.13.0 |
-| 版式 | 正文对齐 | `.js-align-option` `data-align-value="center\|left\|right"`（3 个） | 本轮新增 |
 | 版式 | 正文宽度 | `.js-width-option` `data-width-value="narrow\|normal\|wide"`（3 个） | 本轮新增 |
 | 版式 | 章节侧栏 | `.js-toc-option` `data-toc-value="1\|0"`（显示 / 隐藏，2 个） | 本轮新增 |
 | 内容 | 评论区 | `.js-comments-option` `data-comments-value="1\|0"`（显示评论 / 隐藏评论，2 个） | 本轮新增 |
 | 按键 | Vim 键绑定 | `.js-vim-option` `data-vim-value="0\|1"`（关 / 开，2 个） | 本轮新增 |
 
-共 **6 组 / 21 个按钮**，全部走 `aria-pressed`，与前三组共用 `.appearance__option` 样式。
+共 **6 组 / 18 个按钮**，全部走 `aria-pressed`，与前三组共用 `.appearance__option` 样式。
 
-- **版式组内部不再各占一个 `.appearance__group`**：三个小标题（正文对齐 / 正文宽度 / 章节侧栏）共用一个组标题 + 次级小标题 `.appearance__label`（`.appearance__choices--row` 让按钮排成一行），视觉上才是一个板块，否则面板会被组间距撑得更长。
+- **版式组内部不再各占一个 `.appearance__group`**：两个小标题（正文宽度 / 章节侧栏）共用一个组标题 + 次级小标题 `.appearance__label`（`.appearance__choices--row` 让按钮排成一行），视觉上才是一个板块，否则面板会被组间距撑得更长。
 - **面板高度**：`.appearance__panel` 的 `max-height` 从 `min(70vh, 480px)` 放宽到 `min(76vh, 620px)`。6 组内容实测高 **791px**，480px 的面板只露出 478px，正好把「正文宽度」那一行按钮从中间切断（第一眼像渲染 bug 而不是「下面还有内容」）；900px 高的视口下 `min(76vh, 620px) = 620px`（`clientHeight` 618，含 2px 边框），能完整露出整个「版式」组，滚动量减半。矮视口仍受 76vh 约束，不会顶出屏幕。
-- **「版式」组的三档只在宽屏 ≥1100px 看得出差别**（「内容」的评论区显隐与「按键」的 Vim 开关不受宽度约束）：窄屏本来就是单栏，而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（见 §17.5），在这里动它等于把手机上的目录一起杀掉。菜单底部提示行已写明「版式三档只在宽屏看得出差别」。
+- **「版式」组的两行设置只在宽屏 ≥1100px 看得出差别**（「内容」的评论区显隐与「按键」的 Vim 开关不受宽度约束）：窄屏本来就是单栏，而且窄屏的 `#post-aside` 是被 `@media (max-width: 1099.98px)` 改造成 FAB 底部抽屉的（见 §17.5），在这里动它等于把手机上的目录一起杀掉。菜单底部提示行已写明「版式设置只在宽屏看得出差别」。
 
 ### 18.2 版式 / 内容开关的契约
 
 | 设置键 | 取值 | 默认 | `<html>` 属性 | `localStorage` | 说明 |
 |---|---|---|---|---|---|
 | `show_comments` | `1` / `0` | `1` | `data-show-comments` | `showcomments` | 文章页评论区显隐；`0` 时 `html[data-show-comments="0"] .comments { display: none }` |
-| `layout_align` | `center` / `left` / `right` | `center` | `data-layout-align` | `layoutalign` | 宽屏正文对齐：挪 `.article-wrap` 的 `margin`（居中 = `0 auto` 默认、无需规则；靠左只清 `margin-left`，靠右只清 `margin-right`） |
 | `layout_width` | `narrow` / `normal` / `wide` | `normal` | `data-layout-width` | `layoutwidth` | 只在文章页重定义 `--reading`：620 / 680（默认）/ 780px；宽档只放宽正文，目录栏仍固定 232px |
 | `layout_toc` | `1` / `0` | `1` | `data-layout-toc` | `layouttoc` | 宽屏章节侧栏显隐；`0` 时三条规则必须成套（藏 `#post-aside`、`.article__layout` 退回单栏、`.article-wrap` 收窄回 `var(--reading)`），少一条都会露馅 |
 | `vim_keys` | `0` / `1` | `0` | `data-vim-keys` | `vimkeys` | Vim 键绑定开关，见 §18.3 |
 
-- 取值三处必须一致：保存时归一（`routes_admin._read_layout_align` / `_read_layout_width` / `_read_checkbox`）、渲染时兜底（`templating.base_context()` 的 `_whitelist_setting`）、前台 CSS / `app.js` 认的取值。非法值一律回落默认，不会让属性落到第三种分支上静默失效。
+- 取值三处必须一致：保存时归一（`routes_admin._read_layout_width` / `_read_checkbox`）、渲染时兜底（`templating.base_context()` 的 `_whitelist_setting`）、前台 CSS / `app.js` 认的取值。非法值一律回落默认，不会让属性落到第三种分支上静默失效。
 - `show_comments` / `layout_toc` / `vim_keys` 都是「1 / 0」语义，必须登记进 `_SETTINGS_CHECKBOX_FIELDS`，否则「勾掉保存后还是 1」（静默失败，页面上完全看不出来）。
 - `<html>` 上同时有 `data-default-*` 镜像（见 §7 主题约定）：`_theme_init.html` 在 CSS 之前落定本地偏好，既防首屏闪烁，又让 `app.js` 的 `default*()` 能在「另一个标签页删掉 `localStorage` 键」时回落到站点默认。
-- 默认值（`normal` / `center` / `1` / `0`）下新增的 CSS 规则一条都不生效，所以没开 JS、没存偏好的读者看到的排版与改动前逐像素一致。
+- 默认值（`normal` / `1` / `0`）下新增的 CSS 规则一条都不生效，所以没开 JS、没存偏好的读者看到的排版与改动前逐像素一致。
 
 ### 18.3 Vim 键绑定（`vim_keys`，默认关）
 

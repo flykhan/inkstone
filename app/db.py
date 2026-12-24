@@ -116,9 +116,6 @@ DEFAULT_SETTINGS = {
     # 文章页是否显示评论区。默认 "1"：老站一直在显示评论区，升级后不该
     # 因为多了个开关就悄悄把评论藏起来 —— 「不显示」必须是作者主动选的。
     "show_comments": "1",
-    # 宽屏正文对齐：center（默认，两端留白对称）/ left（贴左，长文更好扫读）
-    # / right（贴右，少见于中文排版，留一个选项给想试的人）。
-    "layout_align": "center",
     # 宽屏正文宽度：narrow（窄栏，阅读节奏最稳）/ normal（默认）/ wide（宽栏，
     # 代码与表格多的文章更划算）。
     "layout_width": "normal",

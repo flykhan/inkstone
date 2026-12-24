@@ -976,9 +976,9 @@ button {
   text-transform: uppercase;
 }
 
-/* 组内次级小标题（「版式」组下的 正文对齐 / 正文宽度 / 章节侧栏）：
-   比组标题更淡、更小，同一组里三行控件靠它区分。
-   不另开 .appearance__group 是因为组间有 0.75rem 间距，会把一个板块拆成三块。 */
+/* 组内次级小标题（「版式」组下的 正文宽度 / 章节侧栏）：
+   比组标题更淡、更小，同一组里多行控件靠它区分。
+   不另开 .appearance__group 是因为组间有 0.75rem 间距，会把一个板块拆开。 */
 .appearance__label {
   margin: 0 0 0.3rem;
   color: var(--muted);
@@ -988,7 +988,7 @@ button {
 }
 
 /* 上一行控件与下一行小标题之间补一点间距。紧跟组标题的第一个小标题不加，
-   否则「版式」和「正文对齐」之间会空出一大块。 */
+   否则「版式」和「正文宽度」之间会空出一大块。 */
 .appearance__choices + .appearance__label {
   margin-top: 0.7rem;
 }
@@ -6513,24 +6513,10 @@ html[data-show-comments="0"] .comments {
   display: none;
 }
 
-/* 对齐与侧栏只在宽屏生效：窄屏本来就是单栏，而且窄屏的 #post-aside 是被
+/* 侧栏只在宽屏生效：窄屏本来就是单栏，而且窄屏的 #post-aside 是被
    @media (max-width: 1099.98px) 那套规则改造成底部抽屉的（.toc-fab 触发），
    在这里动它等于把手机上的目录一起杀掉。 */
 @media (min-width: 1100px) {
-  /* 正文对齐：挪 .article-wrap 的 margin，而不是改 grid 的列。
-     面包屑、标题、正文、评论都挂在 .article-wrap 里，整块一起挪才不会出现
-     「标题居中、正文靠左」的割裂；目录侧栏始终贴着正文右侧，不会被拉开。
-     基础规则是 margin: 0 auto，所以「居中」不需要写规则（默认即现状）。 */
-  html[data-layout-align="left"] .article-wrap {
-    /* 只清左外边距、保留右边的 auto：盒子贴到 .shell 内容区左边，
-       富余的留白全跑到右边。 */
-    margin-left: 0;
-  }
-
-  html[data-layout-align="right"] .article-wrap {
-    margin-right: 0;
-  }
-
   /* 章节侧栏收起。三条规则必须成套，少一条都会露馅： */
   /* (1) 藏侧栏。用 id 提特异性，压过同一断点里的 .article__aside { display: block }。 */
   html[data-layout-toc="0"] #post-aside {

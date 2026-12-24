@@ -143,12 +143,11 @@ templates.env.filters.update(
 
 # 前台「版式 / 交互」开关的白名单。为什么必须归一而不是直接透传：
 #   settings 表是普通 SQLite 表，作者手改、老库升级、外部脚本写入都可能塞进
-#   非法值（比如 layout_align=BOGUS）。这些值最终会原样拼进 <html> 的 data-*
+#   非法值（比如 layout_width=BOGUS）。这些值最终会原样拼进 <html> 的 data-*
 #   属性，前台 CSS / app.js 只认白名单里的取值 —— 非法值会让属性落到第三种
-#   分支上（对齐失效、宽度错乱），而且这种错误在页面上是静默的，看不出哪里坏了。
+#   分支上（宽度错乱、开关失效），而且这种错误在页面上是静默的，看不出哪里坏了。
 #   所以在渲染入口按白名单收敛一次：认得的照用，认不出一律回落默认值，
 #   保证吐到 HTML 上的永远只有契约里那几个合法值。
-_LAYOUT_ALIGN_CHOICES = ("center", "left", "right")
 _LAYOUT_WIDTH_CHOICES = ("narrow", "normal", "wide")
 
 
@@ -169,13 +168,10 @@ def base_context(request: Request) -> dict:
     default_line_numbers = site.get("default_line_numbers", "0")
     if default_line_numbers not in ("0", "1"):
         default_line_numbers = "0"
-    # 下面五个是「文章页版式 / 交互」开关，取值全部走白名单归一（见上面
+    # 下面四个是「文章页版式 / 交互」开关，取值全部走白名单归一（见上面
     # _whitelist_setting 的注释）：数据库里被塞了非法值时，前台拿到的一定是
     # 默认值而不是乱码，data-* 属性不会变成前端认不出的分支。
     show_comments = _whitelist_setting(site.get("show_comments", "1"), ("0", "1"), "1")
-    layout_align = _whitelist_setting(
-        site.get("layout_align", "center"), _LAYOUT_ALIGN_CHOICES, "center"
-    )
     layout_width = _whitelist_setting(
         site.get("layout_width", "normal"), _LAYOUT_WIDTH_CHOICES, "normal"
     )
@@ -193,7 +189,6 @@ def base_context(request: Request) -> dict:
         # 版式 / 交互开关：base.html 把它们写成 <html> 上的 data-* 属性，
         # 前台 JS 与 CSS 只读属性、不读库，属性是唯一契约。
         "show_comments": show_comments,
-        "layout_align": layout_align,
         "layout_width": layout_width,
         "layout_toc": layout_toc,
         "vim_keys": vim_keys,

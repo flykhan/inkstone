@@ -26,21 +26,40 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.15.0] - 2026-12-24
+
+### Added
+
+- **GitHub Pages 在线演示站**：[`flykhan.github.io/inkstone`](https://flykhan.github.io/inkstone/)。新增 `scripts/build_pages.py`（把站点用演示数据爬成纯静态文件：49 个 URL / 89 个文件 / 3.6 MB，URL 改写 1006 处，内置坏链检查 1057 条引用 0 问题）与 `.github/workflows/pages.yml`（`app/` 或导出脚本变动时自动重新构建发布）。演示站里的搜索是**客户端检索**（`search-index.json` + 拦截 `fetch("/api/search")`，匹配与排序规则复刻服务端），与服务端对拍 7 条查询 0 不一致；评论与后台登录在静态站上换成提示条。
+- 后台「设置 → 外观 → 版式」新增**正文宽度**与**章节侧栏显隐**两个开关的正式文档（见 `docs/DESIGN.md`）。
+
+### Changed
+
+- 演示数据 `scripts/seed_demo.py` 去个人化：站点名「砚边 · 示例站」、作者「示例作者」、页脚「演示站点」，并**置空 `site_repo_url`**（原来会漏出作者的 GitHub 账号）。新增 `make demo` / `./scripts/demo.sh` 一键起去个人化演示站（独立库 `data/demo/`，不碰真实数据）。
+
+### Removed
+
+- **移除「正文对齐」设置**（`layout_align`，居中 / 靠左 / 靠右）。2.14.0 引入后用户反馈多余，连同 `data-layout-align` 属性、`localStorage["layoutalign"]`、后台 `?section=layout` 里的那一行、以及对应 CSS/JS/文档一并删除。**正文宽度与章节侧栏两个开关保留**；宽屏正文固定居中。
+
+### Fixed
+
+- 海岛报头波浪在动画末尾露出缺口（`right` 从 `calc(clamp(...) - 128px)` 改成 `-128px`；128px 是漂移量、与容器 padding 无关，带 clamp 的写法在 1280px 视口下仍缺 32px）。
+
 ## [2.14.0] - 2026-12-24
 
 ### Added
 
-- **外观菜单从 3 组扩到 6 组**：新增「版式 / 内容 / 按键」三组，共 **6 组 21 个按钮**。
-  - **版式**：正文对齐（居中 / 靠左 / 靠右）、正文宽度（窄 620 / 标准 680 / 宽 780px）、章节侧栏（显示 / 隐藏）。三者**只在宽屏 ≥1100px 生效** —— 窄屏本来就是单栏，而且窄屏的目录侧栏是 FAB 底部抽屉，在这里动它等于把手机上的目录一起杀掉。版式组内三个小标题共用组标题 + 次级小标题（`.appearance__label`），不各占一个 `.appearance__group`，否则面板会被组间距撑得更长。
+- **外观菜单从 3 组扩到 6 组**：新增「版式 / 内容 / 按键」三组，共 **6 组 18 个按钮**。
+  - **版式**：正文宽度（窄 620 / 标准 680 / 宽 780px）、章节侧栏（显示 / 隐藏）。两者**只在宽屏 ≥1100px 生效** —— 窄屏本来就是单栏，而且窄屏的目录侧栏是 FAB 底部抽屉，在这里动它等于把手机上的目录一起杀掉。版式组内两个小标题共用组标题 + 次级小标题（`.appearance__label`），不各占一个 `.appearance__group`，否则面板会被组间距撑得更长。
   - **内容**：评论区显隐（`show_comments`）。关掉只是「不显示」，评论数据、待审队列与已有内容都保留，随时可以打开。
   - **按键**：Vim 键绑定开关（`vim_keys`，默认关）。
-  - 三组开关的取值以 `<html>` 上的 `data-show-comments` / `data-layout-align` / `data-layout-width` / `data-layout-toc` / `data-vim-keys` 为**唯一契约**：后端按白名单归一后输出，前台 CSS 与 JS 只读属性、不读库（非法值会让属性落到第三种分支上静默失效）。另有 `data-default-*` 镜像，由 `_theme_init.html` 在样式表之前写入 —— 既防首屏闪烁，又让「另一个标签页删掉 `localStorage` 键」时能回落到站点默认而不是上一个覆盖值。偏好分别存 `localStorage["showcomments"|"layoutalign"|"layoutwidth"|"layouttoc"|"vimkeys"]`。
+  - 三组开关的取值以 `<html>` 上的 `data-show-comments` / `data-layout-width` / `data-layout-toc` / `data-vim-keys` 为**唯一契约**：后端按白名单归一后输出，前台 CSS 与 JS 只读属性、不读库（非法值会让属性落到第三种分支上静默失效）。另有 `data-default-*` 镜像，由 `_theme_init.html` 在样式表之前写入 —— 既防首屏闪烁，又让「另一个标签页删掉 `localStorage` 键」时能回落到站点默认而不是上一个覆盖值。偏好分别存 `localStorage["showcomments"|"layoutwidth"|"layouttoc"|"vimkeys"]`。
 - **Vim 键绑定**（`vim_keys`，默认关，在「外观 → 按键」里打开）：`j` / `k` 一行（40px）、`d` / `u` 半屏、`f` / 空格 一屏、`b` / `Shift+Space` 上一屏、`gg`（600ms 内连按两次 `g`）顶 / `G` 底、`0` / `$` 横向两端、`H` / `L` 后退 / 前进、`/` 复用命令面板、`?` 快捷键帮助浮层、`r` 刷新、`Esc` 关帮助。三条硬规矩：输入态（`input` / `textarea` / `select` / `contenteditable`）一个键都不拦；带 `Ctrl` / `Cmd` / `Alt` 的组合一律放行（不抢 `Cmd+L` / `Cmd+R` / `Cmd+F`）；帮助浮层与命令面板开着时不抢键。每次按键现读 `<html>` 属性，菜单里随手一按就能开关，不必刷新。
-- **后台设置新增两个分区**：`?section=layout`（版式：正文对齐 / 宽度 / 章节侧栏）与 `?section=keys`（键绑定：Vim 键开关）；`?section=comments` 里多一个「在文章页显示评论区」（`show_comments`）。默认设置键从 16 个增到 **21 个**。
+- **后台设置新增两个分区**：`?section=layout`（版式：宽度 / 章节侧栏）与 `?section=keys`（键绑定：Vim 键开关）；`?section=comments` 里多一个「在文章页显示评论区」（`show_comments`）。默认设置键从 16 个增到 **20 个**。
 
 ### Changed
 
-- **外观菜单从 3 组扩到 6 组**（21 个按钮），面板 `max-height` 随之从 `min(70vh, 480px)` 放宽到 `min(76vh, 620px)`：6 组内容实测高 791px，480px 只露出 478px。
+- **外观菜单从 3 组扩到 6 组**（18 个按钮），面板 `max-height` 随之从 `min(70vh, 480px)` 放宽到 `min(76vh, 620px)`：6 组内容实测高 791px，480px 只露出 478px。
 - **文章页不再渲染「继续阅读」（相关推荐）与「关于作者」**：两块内容下线，页面更短更安静。`prev_post` / `next_post` 的轨迹条（`.post-nav`）保留不动。
 
 ### Fixed

@@ -302,29 +302,8 @@
             </label>
           </div>
           {% elif current_section == "layout" %}
-          {#- 版式三件套：对齐、宽度、目录。三者都只在宽屏（窄屏本来就堆叠）生效，
+          {#- 版式两件套：宽度、目录。两者都只在宽屏（窄屏本来就堆叠）生效，
               所以提示里统一说明「宽屏」，避免作者在手机宽度下调半天看不出变化。 -#}
-          {% set align_options = [
-            ("center", "居中", "正文两端留白对称。中文长文最稳，也是默认值。"),
-            ("left", "靠左", "正文贴左，右边留白。长文扫读更快，但左右不对称。"),
-            ("right", "靠右", "正文贴右，左边留白。少见，留给想试的人。"),
-          ] %}
-          <div class="field field--full">
-            <span class="field__label" id="layout-align-label">正文对齐方式</span>
-            <div class="order-options" role="radiogroup" aria-labelledby="layout-align-label">
-              {% for value, label, hint in align_options %}
-              <label class="checkbox-field">
-                <input type="radio" name="layout_align" value="{{ value }}"
-                       {% if layout_align == value %}checked{% endif %}>
-                <span>
-                  <span class="checkbox-field__title">{{ label }}</span>
-                  <span class="checkbox-field__hint">{{ hint }}</span>
-                </span>
-              </label>
-              {% endfor %}
-            </div>
-            <p class="field__hint">只在宽屏（有左右留白时）生效。</p>
-          </div>
           {% set width_value = layout_width %}
           <div class="field">
             <label class="field__label" for="layout-width">正文宽度</label>
