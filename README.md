@@ -1,92 +1,162 @@
-# 「砚边」— 自托管 Markdown 博客系统
+# Inkstone — A self-hosted Markdown blog
 
-**砚边** 是一个自托管的单用户博客系统。服务端渲染、无前端构建、无 CDN 依赖，克隆下来一条 `docker compose up -d --build` 就能拥有一个干净、耐读、完全离线可运行的写作空间。
+**English** · [简体中文](./README.zh-CN.md)
 
-- **形态**：FastAPI + Jinja2 服务端渲染的多页应用，SQLite 单文件存储
-- **风格**：纸／墨／朱。暖白纸底、墨色正文、朱砂点缀，衬线标题配无衬线正文
-- **交付**：多阶段 Docker 构建，非 root 运行，数据卷持久化，内置健康检查
+> **Language note**: This English README is the default one — it is what GitHub renders on the repository page. [简体中文](./README.zh-CN.md) is kept section-for-section in sync with it (same heading levels, same order, same table shapes, translated text only). If the two ever drift, this file is authoritative.
 
----
+Inkstone is a self-hosted, single-user blogging system. Server-side rendered, no frontend build step, no CDN dependency — one `docker compose up -d --build` gives you a clean, readable, fully offline-capable writing space.
 
-## 目录
+- **Form**: FastAPI + Jinja2 server-rendered multi-page app, SQLite single-file storage
+- **Style**: Paper / ink / cinnabar. Warm off-white background, ink-colored body text, cinnabar accents, serif headings with a sans-serif body
+- **Delivery**: Multi-stage Docker build, runs as non-root, persistent data volume, built-in health check
 
-- [功能特性](#功能特性)
-- [Markdown 与数学公式](#markdown-与数学公式)
-- [Markdown 导入](#markdown-导入)
-- [技术栈](#技术栈)
-- [快速开始（Docker）](#快速开始docker)
-- [已发布镜像（Docker Hub）](#已发布镜像docker-hub)
-- [部署](#部署)
-- [安装包与发布](docs/PACKAGING.md)（tar.gz / deb / rpm / 镜像）
-- [更新日志](CHANGELOG.md)（各版本改动与升级注意事项）
-- [待办清单](docs/BACKLOG.md)（已知未做的事：待拍板 / 未排期 / 刻意不做）
-- [本地开发](#本地开发)
-- [设计系统](#设计系统)
-- [环境变量](#环境变量)
-- [目录结构](#目录结构)
-- [数据备份与恢复](#数据备份与恢复)
-- [安全建议](#安全建议)
-- [常用命令](#常用命令)
-- [冒烟测试](#冒烟测试)
-- [常见问题（FAQ）](#常见问题faq)
+![Inkstone homepage, ink skin](./docs/screenshots/home-ink.png)
+
+*The default `ink` (paper-and-ink) skin on the homepage. Every screenshot on this page comes from the de-personalized demo site started by [`make demo`](#demo-site-de-personalized) — no real names, real domains or real GitHub accounts appear anywhere in them.*
 
 ---
 
-## 功能特性
+## Contents
 
-- **Markdown 写作**：标准 Markdown 渲染，编辑页支持实时预览、字数统计、`Ctrl/Cmd+S` 保存
-- **完整 Markdown 扩展**：表格（列对齐）、围栏代码（Pygments 服务端着色）、脚注、定义列表、缩写、属性列表、`[TOC]` 与标题锚点、提示块、任务列表、折叠块、删除线 / 高亮 / 上下标；逐条对照见 [docs/MARKDOWN.md](docs/MARKDOWN.md)
-- **数学公式**：行内 `$…$` / `\(…\)`、块级 `$$…$$` / `\[…\]`，服务端渲染成 MathML——页面不带公式 JS、断网可用、屏幕阅读器能读，RSS 的 `content:encoded` 里也是结构化数学而不是 TeX 原文
-- **草稿 / 发布**：草稿仅后台可见，发布后进入首页、归档、标签、RSS 与 sitemap；发布时间留空即用保存时刻，填成未来时间会被拉回保存时刻（容差 120 秒）并提示作者
-- **首页**：站点报头 + 精选区（策略可配：手动标记 / 按阅读量 / 关闭，1–3 篇，自动取正文首图作封面，2 篇以上排成网格）+ 最新文章列表（**精选文章不会被从这里摘走**）+ 侧栏（作者统计、热门标签、最近更新）
-- **标签与归档**：标签索引按文章数排序并画出权重条、按年/月归档、按标签翻页
-- **站内搜索**：多关键词（空白分隔、最多 6 个）按 AND 匹配，命中权重按标题 > 摘要 > 标签 > 正文排序，结果带正文上下文摘要；搜索页输入即出结果并高亮关键词，`/` 或 `⌘K` 打开命令面板；无 JS 时退回普通表单提交
-- **Markdown 导入**：后台上传多个 `.md`（支持 YAML frontmatter），可批量导入、保留原始日期（含 UTC 偏移）与草稿状态；日期落在未来时按导入时刻保存
-- **RSS 与 sitemap**：`/feed.xml` 输出全文（`content:encoded`）、文章分类与 `atom:self` 自引用；`/sitemap.xml` 收录首页、归档、标签索引、每个标签页与文章；另生成 `/robots.txt`
-- **文章阅读体验**：桌面侧栏目录（≥1100px，滚动高亮当前小节）、**窄屏目录**（<1100px 是右下角 FAB「目录」+ 底部抽屉，无 JS 时退成正文流里的内联目录）、**代码行号开关**（页头「外观」菜单里开关，默认关闭；行号由 CSS 画，不在 DOM 文本里，复制不含行号）、阅读进度条、代码块语言角标与一键复制、图片灯箱、上下篇与相关推荐、作者签名
-- **关于页**：作者卡（头像首字、简介、文章/标签统计）+ 独立 Markdown 正文
-- **分享与 SEO**：Open Graph / Twitter Card / JSON-LD；**每篇文章自动生成 1200×630 分享卡**（`/og/<slug>.png`，按 slug + 修改时间缓存，改文章就换新图），文章页 `og:image` 指向它，抓取器不支持时退回正文首图 / `/static/og-default.png`；卡片依赖 Pillow，可关、缺失即降级
-- **评论系统**：匿名评论，**默认需要后台审核**后才公开；内置蜜罐字段防垃圾评论
-- **后台管理**：登录、仪表盘、文章管理（含精选星标）、评论审核、Markdown 导入、层级导航的站点设置、修改密码；界面已同步重设计
-- **站点设置（层级导航）**：一级分组（站点 / 内容 / 外观 / 账号）+ 二级分区，每个分区一个独立 URL（`?section=basic` / `author` / `about` / `list` / `featured` / `comments` / `skin` / `code` / `password`），保存后回到同一分区、且**只覆盖本分区的字段**——不会像旧版那样「只改主题皮肤就把关于页正文清空」。字段包括标题、副标题、描述、作者信息、头像、页脚、关于页、项目地址、每页文章数、排序方式、精选策略、评论开关、默认主题、代码行号默认值
-- **四套皮肤**：纸墨（`ink`，默认）、NES 像素（`nes`）、海岛（`island`，菜单里写作「海岛 · 治愈系」）与终端（`bubbletea`，菜单里写作「终端 · Bubble Tea」）四套并存，各支持浅色 / 深色，共 8 种组合。海岛那套照 [animal-island-ui](https://github.com/guokaigdg/animal-island-ui) 的动森风重做：暖奶油羊皮纸底 + 大地棕文字 + 薄荷青点缀，大圆角 pill、带 3D 按压感的游戏按键主按钮、波点墙纸与燕尾飘带标题；它的深色是本项目自行扩展的（上游只有浅色）。终端那套照 [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) 的 TUI 全家桶（bubbles / lipgloss / tone）重做：等宽字体贯穿全站、方中带圆（6px）的面板 + 1.5px 硬边框、不用柔和阴影、底部固定 key-hint 帮助条、`>` 游标表示当前项、`## ` / `### ` 标题前缀、`█` / `░` 块状阅读进度条、` • ` 元信息分隔，配色取自 Charm™ 官方配色系统 tone；**深色（经典终端 `#201f26`）才是它的主面貌**，浅色是「浅色终端」。访客在页头「外观」菜单本地切换，后台「设置 → 外观 → 主题皮肤」定站点默认值，`localStorage` 持久化，首屏内联脚本防闪烁
-- **像素、圆体与终端字体**：NES 皮肤的 Press Start 2P（4.4 KB）与 island 皮肤的 Nunito（三个字重共约 40 KB）都只自带拉丁子集，均 SIL OFL，只在对应 `data-skin` 下通过 `--font-pixel` / `--font-rounded` 引用，其它皮肤不会下载；终端皮肤用系统等宽栈 `--font-term`，**不新增字体文件**。默认纸墨主题零额外字体请求。中文没有圆体或等宽可裁（中文字体裁到常用字集单字重就 1.1 MB 上下，比拉丁子集大两个数量级），回落到系统字体栈：圆体风味主要靠拉丁字母、数字和圆角/3D 按钮体现，终端风味则靠字符本身——中文缺等宽字体时浏览器回落到系统 CJK 字体，那本来就是终端渲染中文的样子
-- **响应式**：360px 起自适应，断点 700 / 960 / 1100px
-- **性能**：GZip 压缩（≥800 字节的响应）、带 `?v=` 的静态资源 `immutable` 长缓存、设置表进程内缓存（30 秒 TTL，写入即失效）、访问日志带耗时
-- **可访问性**：跳转正文链接、`:focus-visible` 焦点环、`aria-current`、`prefers-reduced-motion`、评论表单蜜罐
-- **无外部依赖**：不引用任何 CDN、在线字体、第三方 JS/CSS，可完全离线运行
-- **容器友好**：非 root（UID 10001）、`/data` 数据卷、`HEALTHCHECK`、优雅停机
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Markdown & Math](#markdown--math)
+- [Markdown Import](#markdown-import)
+- [Tech Stack](#tech-stack)
+- [Quick Start (Docker)](#quick-start-docker)
+- [Published Images (Docker Hub)](#published-images-docker-hub)
+- [Deployment](#deployment)
+- [Packaging & Releases](docs/PACKAGING.md) (tar.gz / deb / rpm / images)
+- [Changelog](CHANGELOG.md) (changes and upgrade notes per release)
+- [Backlog](docs/BACKLOG.md) (known unfinished work: pending decisions / not scheduled / deliberately not doing)
+- [Local Development](#local-development) (including the [demo site](#demo-site-de-personalized))
+- [Design System](#design-system)
+- [Environment Variables](#environment-variables)
+- [Directory Structure](#directory-structure)
+- [Data Backup & Restore](#data-backup--restore)
+- [Security Notes](#security-notes)
+- [Common Commands](#common-commands)
+- [Smoke Tests](#smoke-tests)
+- [FAQ](#faq)
 
 ---
 
-## Markdown 与数学公式
+## Features
 
-正文支持标准 Markdown 加一组扩展语法，完整对照手册在 [docs/MARKDOWN.md](docs/MARKDOWN.md)（每条语法都附实际渲染结果，文末有一份可整段复制的示例文章）。几个最常用的入口：
-
-- **数学公式**：行内 `$a^2+b^2=c^2$` 或 `\(a^2+b^2=c^2\)`；块级用独占一行的 `$$ … $$` 或 `\[ … \]`。渲染在服务端完成，输出 MathML，页面里没有 KaTeX / MathJax 之类的 JS，也不下载公式字体。
-- **提示块**：`!!! note "标题"` + 缩进四格正文，类型可用 `note` / `tip` / `warning` / `danger` / `info`。
-- **折叠块**：`??? tip "标题"`（`???+` 默认展开）。
-- **脚注**：正文写 `[^1]`，文末写 `[^1]: 注释内容`。
-- **任务列表与表格**：`- [ ]` / `- [x]`；管道表格用 `:---` / `:---:` / `---:` 控制列对齐。
-- **标题锚点**：`## 中文标题` 自动生成 `id="中文标题"` 与可点击的 `#` 锚点，`[TOC]` 输出二级、三级标题目录。
-
-LaTeX 一侧走 `latex2mathml`，支持分式、根号、上下标、希腊字母、求和与积分、矩阵（`pmatrix` / `bmatrix`）、多行对齐（`aligned`，内部转成 `align*`）、分段函数（`cases`）、`\text{}` 混排。`\require` 宏包加载、TikZ 绘图、`equation` / `align` 的自动编号不在支持范围内，解析失败时降级成带原始 TeX 的 `code.math-error`，不影响正文其余部分。
+- **Markdown writing**: standard Markdown rendering; the editor has live preview, a word count and `Ctrl/Cmd+S` to save
+- **Full Markdown extensions**: tables (with column alignment), fenced code (Pygments server-side highlighting), footnotes, definition lists, abbreviations, attribute lists, `[TOC]` and heading anchors, admonitions, task lists, collapsibles, strikethrough / highlight / sub- and superscript; item-by-item reference in [docs/MARKDOWN.md](docs/MARKDOWN.md)
+- **Math**: inline `$…$` / `\(…\)` and block `$$…$$` / `\[…\]`, rendered server-side to MathML — no formula JS on the page, works offline, readable by screen readers, and the RSS `content:encoded` carries structured math instead of raw TeX
+- **Draft / publish**: drafts are visible in the admin only; once published they show up on the homepage, archive, tags, RSS and sitemap. Leave the publish time empty and the save moment is used; a future time is pulled back to the save moment (120-second tolerance) with a note to the author
+- **Homepage**: site masthead + a featured block (strategy configurable: manually marked / by view count / off, 1–3 posts, first in-body image used as the cover, a grid when there are 2+) + the latest-posts list (**featured posts are never taken out of it**) + a sidebar (author stats, popular tags, recent updates)
+- **Tags & archive**: tag index sorted by post count with weight bars, archive by year/month, paginated per tag
+- **On-site search**: multiple keywords (whitespace-separated, at most 6) matched with AND, ranked by title > summary > tags > body, results carry a body-context snippet; the search page shows results as you type and highlights the keywords, `/` or `⌘K` opens the command palette; without JS it degrades to a plain form submission
+- **Markdown import**: upload several `.md` files at once in the admin (YAML frontmatter supported), keeping the original date (including UTC offset) and draft status; a date in the future is saved as the import moment
+- **RSS & sitemap**: `/feed.xml` emits full content (`content:encoded`), post categories and an `atom:self` link; `/sitemap.xml` lists the homepage, archive, tag index, every tag page and every post; `/robots.txt` is generated too
+- **Reading experience**: desktop sidebar table of contents (≥1100px, highlights the current section while scrolling), **narrow-screen TOC** (below 1100px it becomes a bottom-right "TOC" FAB plus a bottom drawer, and without JS it degrades to an inline TOC inside the body flow), a **line-number toggle** (in the header "Appearance" menu, off by default; line numbers are drawn by CSS, not part of the DOM text, so copying never includes them), a reading progress bar, a code-block language badge with one-click copy, an image lightbox, previous/next post navigation (the `.post-nav` trail stays; the "keep reading" and "about the author" blocks were removed from post pages — shorter and quieter)
+- **About page**: an author card (avatar initial, bio, post/tag stats) plus a standalone Markdown body
+- **Sharing & SEO**: Open Graph / Twitter Card / JSON-LD; **every post gets a generated 1200×630 share card** (`/og/<slug>.png`, cached by slug + modification time, so editing a post produces a new card), the post page's `og:image` points at it, and scrapers that cannot fetch it fall back to the first in-body image or `/static/og-default.png`; the cards need Pillow, can be disabled, and degrade gracefully when it is missing
+- **Comments**: anonymous comments, **hidden behind admin approval by default**; a built-in honeypot field fights spam
+- **Admin**: login, dashboard, post management (with featured stars), comment moderation, Markdown import, sectioned site settings, password change; the UI was redesigned along with the frontend
+- **Site settings (sectioned navigation)**: top-level groups (Site / Content / Appearance / Account) plus second-level sections — **11 sections** in total, each with its own URL (`?section=basic` / `author` / `about` / `list` / `featured` / `comments` / `skin` / `code` / `layout` / `keys` / `password`) and not a line of JS required (this is a server-rendered app; JS is avoided wherever possible), so a section can be bookmarked, shared and survives a reload. Saving returns you to the same section and **only overwrites the fields in that section** — unlike the old version, changing just the theme skin no longer wipes the about-page body. Fields: title, subtitle, description, author info, avatar, footer, about page, project URL, posts per page, ordering, featured strategy, comment switches, default theme, default code line numbers, the layout trio and the Vim key switch (default setting keys grew from 16 to **21**)
+- **Layout settings (the "Layout / Content / Keys" groups in the appearance menu)**: body text alignment (center / left / right), body width (narrow 620 / standard 680 / wide 780px), section sidebar show/hide, comment section show/hide, Vim keybinding on/off — the appearance menu grew from 3 groups to **6 groups, 21 buttons** (Theme / Color / Code line numbers / Layout / Content / Keys). Alignment, width and the section sidebar **only take effect on wide screens ≥1100px**: narrow screens are single-column anyway, and there the TOC sidebar is the FAB bottom drawer — changing it here would kill the TOC on phones too. The values of these three groups use the attributes on `<html>` (`data-show-comments` / `data-layout-align` / `data-layout-width` / `data-layout-toc` / `data-vim-keys`) as the **single contract**; preferences are stored in `localStorage["showcomments"|"layoutalign"|"layoutwidth"|"layouttoc"|"vimkeys"]`
+- **Vim keybindings** (`vim_keys`, off by default, turned on under "Appearance → Keys"): `j` / `k` one line (40px), `d` / `u` half a screen, `f` / space a full screen, `b` / `Shift+Space` the previous screen, `gg` (two `g` within 600ms) top / `G` bottom, `0` / `$` the two horizontal ends, `H` / `L` back / forward, `/` reuses the command palette, `?` opens the shortcut help overlay, `r` reloads, `Esc` closes the help. Three hard rules: while typing (`input` / `textarea` / `select` / `contenteditable`) not a single key is intercepted; any combination with `Ctrl` / `Cmd` / `Alt` is passed through untouched (so `Cmd+L` / `Cmd+R` / `Cmd+F` stay the browser's); while the help overlay or the command palette is open, keys are not captured. The `<html>` attributes are read on every keypress, so toggling it in the menu takes effect immediately — no reload needed
+- **Four skins**: paper-and-ink (`ink`, default), NES pixel (`nes`), island (`island`, labelled "Island · cozy" in the menu) and terminal (`bubbletea`, labelled "Terminal · Bubble Tea" in the menu) coexist, each with a light and a dark variant — 8 combinations. The island skin was rebuilt after [animal-island-ui](https://github.com/guokaigdg/animal-island-ui)'s Animal Crossing look: warm cream parchment background, earth-brown text, mint accents, large pill radii, game-button primary buttons with a 3D press feel, polka-dot wallpaper and swallowtail ribbon headings; its dark variant is our own extension (upstream only ships light). The terminal skin was rebuilt after [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) and its TUI family (bubbles / lipgloss / tone): a monospace stack across the whole site, panels that are square-ish (6px) with 1.5px hard borders, no soft shadows, a fixed key-hint help bar at the bottom, a `>` cursor for the current item, `## ` / `### ` heading prefixes, a `█` / `░` block reading progress bar, ` • ` as the meta separator, colors taken from Charm™'s tone palette; **the dark variant (classic terminal `#201f26`) is its true face**, the light one is "a light terminal". Visitors switch locally from the header "Appearance" menu, the admin ("Settings → Appearance → Theme skin") sets the site default, `localStorage` persists it, and an inline first-paint script prevents a flash
+- **Pixel, rounded and terminal fonts**: the NES skin's Press Start 2P (4.4 KB) and the island skin's Nunito (three weights, ~40 KB) ship Latin subsets only, both SIL OFL, referenced only under their matching `data-skin` via `--font-pixel` / `--font-rounded`, so no other skin downloads them; the terminal skin uses the system monospace stack `--font-term` and adds **no font files at all**. The default paper-and-ink theme makes zero extra font requests. Chinese has no round or monospace variant worth subsetting (subsetting a Chinese typeface to the common character set costs about 1.1 MB per weight, two orders of magnitude more than a Latin subset), so it falls back to the system font stack: the rounded feel comes mostly from the Latin letters, digits and the rounded/3D buttons, while the terminal feel comes from the characters themselves — when no monospace CJK font exists the browser falls back to the system CJK font, which is exactly what a terminal looks like when rendering Chinese
+- **Responsive**: adapts from 360px up, breakpoints at 700 / 960 / 1100px
+- **Performance**: GZip compression (responses ≥800 bytes), `immutable` long caching on static assets via `?v=`, in-process settings cache (30s TTL, invalidated on write), access logs with timings
+- **Accessibility**: skip-to-content link, `:focus-visible` focus rings, `aria-current`, `prefers-reduced-motion`, comment-form honeypot
+- **No external dependencies**: no CDN, no online fonts, no third-party JS/CSS — runs fully offline
+- **Container-friendly**: non-root (UID 10001), `/data` volume, `HEALTHCHECK`, graceful shutdown
 
 ---
 
-## Markdown 导入
+## Screenshots
 
-后台导航「导入」（`/admin/import`），可拖拽或选择多个 Markdown 文件批量导入：
+All of these come from the same **de-personalized demo site** ([`make demo`](#demo-site-de-personalized), see "Local Development"): the site title is "砚边 · 示例站", the subtitle is "一个用来演示的博客模板", the author is "示例作者", the footer is "© {year} 砚边 · 演示站点", and the about page and repository URL are placeholders — **no real names, real domains or real GitHub accounts appear anywhere**. Desktop shots are 1280×900, mobile shots 390×844, all PNG. The capture script and the exact command for every shot are recorded in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
-- **支持格式**：`.md` / `.markdown` / `.txt`，单文件 ≤5MB，单次最多 50 个文件；正文 ≤200000 字符。
-- **frontmatter（可选）**：`title`、`date`、`tags`、`slug`、`summary`、`status` / `draft`。
-  缺省时标题回退到正文首个 `# H1` 或文件名，`slug` 由标题生成，摘要自动截取正文。
-- **日期**：支持 `2024-04-17T11:52:50+08:00`、`2024-04-17 11:52:50`、`2024-04-17`、Unix 时间戳；
-  带偏移的写法（`+05:30`、`+0530`、RFC 2822、`Z`）会把偏移原样记进 `posts.tz_offset`，
-  页面按这个偏移回显（例如 `10:00` + `UTC+05:30`）；没写偏移的按 `SITE_TZ` 解释，
-  只在导入结果里提示「没有时区偏移」，不伪造一个偏移。
-- **选项**：默认发布状态（frontmatter 中的 `status`/`draft` 优先）、默认标签、slug 冲突策略（跳过 / 覆盖）。
-- **结果**：逐条显示新建 / 更新 / 跳过 / 失败，并附文章编辑链接。
+### Theme skins
+
+Four skins coexist, each with a light and a dark variant — 8 combinations. The same homepage switched between them:
+
+<table>
+<tr><th>Paper & ink <code>ink</code> (default)</th><th>NES pixel <code>nes</code></th></tr>
+<tr><td><img src="./docs/screenshots/home-ink.png" width="420" alt="Homepage, ink skin"></td><td><img src="./docs/screenshots/home-nes.png" width="420" alt="Homepage, NES pixel skin"></td></tr>
+<tr><th>Island <code>island</code> (labelled "Island · cozy")</th><th>Terminal <code>bubbletea</code> (labelled "Terminal · Bubble Tea")</th></tr>
+<tr><td><img src="./docs/screenshots/home-island.png" width="420" alt="Homepage, island skin"></td><td><img src="./docs/screenshots/home-bubbletea.png" width="420" alt="Homepage, terminal Bubble Tea skin"></td></tr>
+</table>
+
+Visitors switch locally from the header "Appearance" menu; the admin ("Settings → Appearance → Theme skin") sets the site default, `localStorage` persists the choice, and an inline first-paint script prevents a flash.
+
+### Article pages & typography
+
+All three show the same post (《前端构建从 webpack 换到 Vite》 — "Frontend builds: from webpack to Vite"), scrolled to the code block, so the title, the body and the code block are visible together:
+
+<table>
+<tr><th>Paper & ink <code>ink</code></th><th>Island <code>island</code></th><th>Terminal <code>bubbletea</code></th></tr>
+<tr><td><img src="./docs/screenshots/post-ink.png" width="280" alt="Article page, ink skin"></td><td><img src="./docs/screenshots/post-island.png" width="280" alt="Article page, island skin"></td><td><img src="./docs/screenshots/post-bubbletea.png" width="280" alt="Article page, terminal skin"></td></tr>
+</table>
+
+Code highlighting is done server-side by Pygments; line numbers are drawn by CSS (toggleable) and are not part of the copied text.
+
+### Dark mode
+
+Every skin ships a light and a dark palette, following the system or set by hand:
+
+<table>
+<tr><th>Homepage · island <code>island</code></th><th>Article · terminal <code>bubbletea</code></th></tr>
+<tr><td><img src="./docs/screenshots/home-dark-island.png" width="420" alt="Dark mode homepage, island skin"></td><td><img src="./docs/screenshots/post-dark-bubbletea.png" width="420" alt="Dark mode article page, terminal skin"></td></tr>
+</table>
+
+### Mobile
+
+Adapts from 360px up, breakpoints at 700 / 960 / 1100px. Below 1100px the article TOC stops occupying a sidebar and becomes a bottom-right "TOC" FAB plus a bottom drawer; without JS it degrades to an inline TOC inside the body flow:
+
+<table>
+<tr><th>Homepage (390×844)</th><th>Article TOC drawer</th></tr>
+<tr><td><img src="./docs/screenshots/mobile-home.png" width="220" alt="Mobile homepage"></td><td><img src="./docs/screenshots/mobile-toc-drawer.png" width="220" alt="Mobile article TOC drawer"></td></tr>
+</table>
+
+### Admin
+
+The admin requires a login (demo site credentials `admin` / `demo12345`). It shares the same design tokens as the frontend, and the sidebar collapses into a drawer on small screens:
+
+<table>
+<tr><th>Dashboard</th><th>Post management</th></tr>
+<tr><td><img src="./docs/screenshots/admin-dashboard.png" width="420" alt="Admin dashboard"></td><td><img src="./docs/screenshots/admin-posts.png" width="420" alt="Admin post list"></td></tr>
+<tr><th>Site settings (sectioned navigation)</th><th>Editor (Markdown + live preview)</th></tr>
+<tr><td><img src="./docs/screenshots/admin-settings.png" width="420" alt="Admin settings page"></td><td><img src="./docs/screenshots/admin-editor.png" width="420" alt="Admin editor"></td></tr>
+</table>
+
+---
+
+## Markdown & Math
+
+The body supports standard Markdown plus a set of extensions. The full reference is [docs/MARKDOWN.md](docs/MARKDOWN.md) — every syntax there comes with its actual rendered output, and the end of the file has a sample article you can copy wholesale. The most-used entry points:
+
+- **Math**: inline `$a^2+b^2=c^2$` or `\(a^2+b^2=c^2\)`; block form uses `$$ … $$` or `\[ … \]` on its own line. Rendering happens on the server and outputs MathML — there is no KaTeX / MathJax JS on the page and no formula fonts are downloaded.
+- **Admonitions**: `!!! note "Title"` followed by the body indented four spaces; types are `note` / `tip` / `warning` / `danger` / `info`.
+- **Collapsibles**: `??? tip "Title"` (`???+` starts expanded).
+- **Footnotes**: write `[^1]` in the body and `[^1]: note text` at the end.
+- **Task lists and tables**: `- [ ]` / `- [x]`; pipe tables use `:---` / `:---:` / `---:` for column alignment.
+- **Heading anchors**: `## 中文标题` automatically produces `id="中文标题"` and a clickable `#` anchor; `[TOC]` emits a table of contents of level-2 and level-3 headings.
+
+On the LaTeX side the renderer is `latex2mathml`, which supports fractions, roots, sub/superscripts, Greek letters, sums and integrals, matrices (`pmatrix` / `bmatrix`), multi-line alignment (`aligned`, converted internally to `align*`), piecewise functions (`cases`) and mixed `\text{}`. `\require` package loading, TikZ drawing and automatic numbering for `equation` / `align` are out of scope; a parse failure degrades to a `code.math-error` element containing the raw TeX, and the rest of the post is unaffected.
+
+---
+
+## Markdown Import
+
+The admin's "Import" nav item (`/admin/import`) accepts drag-and-drop or multi-select of several Markdown files at once:
+
+- **Formats**: `.md` / `.markdown` / `.txt`, ≤5MB per file, at most 50 files per request, body ≤200000 characters.
+- **frontmatter (optional)**: `title`, `date`, `tags`, `slug`, `summary`, `status` / `draft`.
+  When missing, the title falls back to the first `# H1` in the body or the filename, `slug` is generated from the title, and the summary is excerpted from the body.
+- **Dates**: `2024-04-17T11:52:50+08:00`, `2024-04-17 11:52:50`, `2024-04-17` and Unix timestamps are all accepted;
+  forms that carry an offset (`+05:30`, `+0530`, RFC 2822, `Z`) record that offset verbatim into `posts.tz_offset`,
+  and the page echoes it back (e.g. `10:00` + `UTC+05:30`); a date with no offset is interpreted in `SITE_TZ`,
+  and the import result merely notes "no timezone offset" instead of inventing one.
+- **Options**: default publish status (frontmatter `status` / `draft` wins), default tags, slug-conflict strategy (skip / overwrite).
+- **Result**: each row reports created / updated / skipped / failed, with a link to edit the post.
 
 ```markdown
 ---
@@ -103,184 +173,183 @@ status: published
 正文内容……
 ```
 
-**从 Halo / Hexo / Hugo 等博客迁移**：先从原博客导出 Markdown（保留 frontmatter），再批量导入；
-图片建议上传到数据卷的 `/data/uploads/`，Markdown 中用 `/uploads/图片名` 引用即可随站点一起提供。
+**Migrating from Halo / Hexo / Hugo**: export Markdown from the old blog (keeping the frontmatter), then import in bulk. Upload images to `/data/uploads/` on the data volume and reference them as `/uploads/<name>` in the Markdown — they will be served with the site.
 
-> 安全提示：文章内容按「管理员可信内容」处理，Markdown 中的内联 HTML 会被原样渲染；导入第三方来源的 HTML 前请先自行清洗。
+> Security note: article content is treated as **trusted admin content**, so inline HTML in Markdown is rendered as-is. Sanitize HTML from third-party sources yourself before importing it.
 
 ---
 
-## 技术栈
+## Tech Stack
 
-| 层 | 选型 |
+| Layer | Choice |
 |---|---|
-| Web 框架 | FastAPI + Uvicorn |
-| 模板 | Jinja2（`StrictUndefined`，服务端渲染） |
-| 存储 | SQLite（Python 标准库 `sqlite3`） |
-| Markdown | `markdown`（Python） |
-| 前端 | 原生 HTML / CSS / JavaScript，无构建步骤 |
-| 传输 | Starlette `GZipMiddleware` + 自定义 `StaticFiles` 缓存头 |
-| 运行时 | Python 3.12（镜像与安装包）；源码部署需 3.11.5+ |
-| 部署 | Docker 多阶段构建 + Docker Compose |
+| Web framework | FastAPI + Uvicorn |
+| Templates | Jinja2 (`StrictUndefined`, server-side rendering) |
+| Storage | SQLite (Python standard library `sqlite3`) |
+| Markdown | `markdown` (Python) |
+| Frontend | Plain HTML / CSS / JavaScript, no build step |
+| Transport | Starlette `GZipMiddleware` + a custom `StaticFiles` cache header |
+| Runtime | Python 3.12 (images and packages); source installs need 3.11.5+ |
+| Deployment | Docker multi-stage build + Docker Compose |
 
 ---
 
-## 快速开始（Docker）
+## Quick Start (Docker)
 
-### 前置要求
+### Requirements
 
 - Docker 24+
-- Docker Compose **v2.24+**（使用 `env_file.required: false` 需要该版本；更低版本请先手动创建 `.env`）
+- Docker Compose **v2.24+** (needed for `env_file.required: false`; on older versions create `.env` by hand first)
 
-### 一条命令启动
+### Start with one command
 
 ```bash
-git clone <仓库地址> myblog
+git clone <repo-url> myblog
 cd myblog
 
-# 可选：准备环境变量（不创建也能直接启动，全部有默认值）
+# Optional: prepare environment variables (startable without it, everything has a default)
 cp .env.example .env
-# 按需修改 .env，重点：ADMIN_PASSWORD、SECRET_KEY、SITE_URL
+# Edit .env as needed — the ones that matter: ADMIN_PASSWORD, SECRET_KEY, SITE_URL
 
 docker compose up -d --build
 ```
 
-不想碰 Docker、也不想自己配 Python 环境的话，可以直接下载 Release 里的 deb / rpm 或便携 tar.gz（包内自带依赖，目标机要有 `python3.12`），安装步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+If you would rather not touch Docker or set up a Python environment, download the deb / rpm or the portable tar.gz from the Releases page (dependencies are bundled; the target machine needs `python3.12`). Installation steps are in [docs/PACKAGING.md](docs/PACKAGING.md).
 
-启动后访问：
+Then open:
 
-| 页面 | 地址 |
+| Page | URL |
 |---|---|
-| 前台首页 | http://localhost:8080 |
-| 后台登录 | http://localhost:8080/admin/login |
+| Site homepage | http://localhost:8080 |
+| Admin login | http://localhost:8080/admin/login |
 
-> 容器端口默认只绑定 `127.0.0.1`，公网访问请按[安全建议](#安全建议)用 Nginx / Caddy 反向代理并启用 HTTPS。
+> The container port is bound to `127.0.0.1` only by default; for public access put Nginx / Caddy in front of it and enable HTTPS, as described in [Security Notes](#security-notes).
 
-> **首次启动管理员**：默认用户名 `admin`；若未设置 `ADMIN_PASSWORD`，系统会**生成随机初始密码**：
-> - 启动日志：`docker compose logs blog | grep 初始密码`
-> - 或容器内文件：`docker compose exec blog cat /data/initial_admin_password.txt`
+> **First-start admin**: the default username is `admin`; if `ADMIN_PASSWORD` is not set, the system **generates a random initial password**:
+> - Startup log: `docker compose logs blog | grep 初始密码`
+> - Or the file inside the container: `docker compose exec blog cat /data/initial_admin_password.txt`
 >
-> 登录后请立即在「后台 → 设置」修改密码（后台也会显示醒目提醒）。
-> 想固定初始密码，可在 `.env` 中设置 `ADMIN_PASSWORD=你的强密码` 后首次启动。
-> 若未设置 `SECRET_KEY`，后端会自动生成并保存到 `/data/.secret_key`，重启后会话不会失效。
+> Change it immediately under "Admin → Settings" after logging in (the admin also shows a prominent reminder).
+> To pin the initial password, set `ADMIN_PASSWORD=<your strong password>` in `.env` before the first start.
+> If `SECRET_KEY` is unset, the backend generates one and saves it to `/data/.secret_key`, so sessions survive restarts.
 
-### 检查状态
+### Check status
 
 ```bash
-docker compose ps          # STATUS 一列显示 healthy 即正常
-docker compose logs -f     # 查看日志
+docker compose ps          # STATUS column shows healthy when all is well
+docker compose logs -f     # follow the logs
 curl http://localhost:8080/healthz   # {"status":"ok"}
 ```
 
-停止服务（**保留数据**）：
+Stop the service (**keeping data**):
 
 ```bash
 docker compose down
 ```
 
-需要升级版本时：
+When upgrading:
 
 ```bash
 git pull
-docker compose up -d --build   # 数据卷 blog-data 会保留
+docker compose up -d --build   # the blog-data volume is kept
 ```
 
 ---
 
-## 已发布镜像（Docker Hub）
+## Published Images (Docker Hub)
 
-镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
+Image: `flykhan/inkstone` (linux/amd64 + linux/arm64 multi-arch), manifest list digest:
 
 ```
 sha256:2cec51b4395288232ced7ed8e756ae141dd175d5e333239b227c0b733e823ae2
 ```
 
 
-| Tag | 说明 |
+| Tag | Notes |
 |---|---|
-| `2.13.4` | 固定版本（当前最新：目录跳转偏移修复） |
-| `2.13.1` | 终端皮肤手机端错位修复 |
-| `2.13.0` | 终端皮肤 + 代码行号 + 精选可配置 + 设置分层级 + 8 种组合配色校验 |
-| `2.12.1` | 海岛皮肤的代码块字色修正（`.prose pre code` 不再跟着正文墨色走） |
-| `2.12.0` | 固定版本（海岛皮肤 + 圆体字体 + 6 种组合配色校验） |
-| `2.11.2` | 发布时间晚于当前时刻时拉回保存时刻 |
-| `2.11.1` | 像素字体 MIME 修正 |
-| `2.11.0` | 双主题皮肤 + 后台默认主题 |
-| `2.10.0` | 页脚收成一行 |
-| `2.9.1` | HTML 页面 ETag 与条件请求 |
-| `2.9.0` | 结构化数据、表格语义与图片固有尺寸 |
-| `2.8.0` | 打印配色、无障碍与 SEO/HTTP 修复 |
-| `2.7.0` | 每篇文章自动生成分享卡 |
-| `2.6.0` | 导入保留原始时区偏移、首屏瘦身 |
-| `2.5.1` | 配色护栏、表格语义与滚动容器 |
-| `2.0.0` | 更名砚边 + 设计重做 + 完整 Markdown/数学 + 安装包与签名 |
-| `1.1.0` | 上一代（保留） |
-| `1.1` | 1.1.x 版本线 |
-| `1.0.0` | 更早版本（保留） |
-| `latest` | 最新构建 |
+| `2.13.4` | Pinned version (current latest: TOC scroll-offset fix) |
+| `2.13.1` | Terminal skin mobile misalignment fix |
+| `2.13.0` | Terminal skin + code line numbers + configurable featured block + sectioned settings + 8-combination color validation |
+| `2.12.1` | Island skin code-block text color fix (`.prose pre code` no longer inherits the body ink color) |
+| `2.12.0` | Pinned version (island skin + rounded font + 6-combination color validation) |
+| `2.11.2` | Publish times later than "now" are pulled back to the save moment |
+| `2.11.1` | Pixel font MIME fix |
+| `2.11.0` | Dual-theme skins + admin default theme |
+| `2.10.0` | Footer collapsed to one line |
+| `2.9.1` | HTML page ETag and conditional requests |
+| `2.9.0` | Structured data, table semantics and intrinsic image sizes |
+| `2.8.0` | Print colors, accessibility and SEO/HTTP fixes |
+| `2.7.0` | Per-post generated share cards |
+| `2.6.0` | Import preserves the original timezone offset, slimmer first paint |
+| `2.5.1` | Color guardrails, table semantics and scroll containers |
+| `2.0.0` | Renamed to Inkstone + design rework + full Markdown/math + packages and signing |
+| `1.1.0` | Previous generation (kept) |
+| `1.1` | The 1.1.x line |
+| `1.0.0` | Older releases (kept) |
+| `latest` | Latest build |
 
 ```bash
 docker pull flykhan/inkstone:2.13.0
 
-# 使用仓库内 release compose（不构建，直接拉镜像）
+# Use the in-repo release compose (no build, pulls the image)
 docker compose -f docker-compose.release.yml up -d
 
-# 想装别的版本不用改文件
+# Another version without editing the file
 INKSTONE_VERSION=2.6.0 docker compose -f docker-compose.release.yml up -d
 ```
 
-镜像不含站点数据与密钥；首次启动会自动初始化 SQLite，并按 `ADMIN_PASSWORD` 环境变量创建管理员（未设置时生成随机密码写入 `/data/initial_admin_password.txt`）。升级前请先备份数据卷。
+The image contains no site data or secrets; the first start initializes SQLite and creates the admin from the `ADMIN_PASSWORD` environment variable (when unset, a random password is generated and written to `/data/initial_admin_password.txt`). Back up the data volume before upgrading.
 
 ---
 
-## 部署
+## Deployment
 
-完整步骤在 [DEPLOYMENT.md](DEPLOYMENT.md)：环境变量逐项说明、Caddy / Nginx 反向代理、数据备份与恢复、升级、运维检查、常见问题。反向代理与 systemd 示例文件在 [deploy/](deploy/)（`Caddyfile`、`nginx.conf`、`inkstone.service`）。
+The full walkthrough is [DEPLOYMENT.md](DEPLOYMENT.md): every environment variable explained, Caddy / Nginx reverse proxying, data backup and restore, upgrades, operational checks and troubleshooting. Reverse-proxy and systemd examples live in [deploy/](deploy/) (`Caddyfile`, `nginx.conf`, `inkstone.service`).
 
-三条路径，挑一条：
+Three paths — pick one:
 
-| 路径 | 命令 |
+| Path | Command |
 |---|---|
-| 从源码构建 | `cp .env.example .env` → 改 `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
-| 用已发布镜像 | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='请替换为强密码' -e SITE_URL=https://blog.example.com flykhan/inkstone:2.13.0` |
-| 裸机 venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，`uvicorn app.main:app --host 127.0.0.1 --port 8000` 起服务，托管用 [deploy/inkstone.service](deploy/inkstone.service) |
+| Build from source | `cp .env.example .env` → edit `ADMIN_PASSWORD` / `SITE_URL` → `docker compose up -d --build` |
+| Use a published image | `docker run -d --name inkstone -p 127.0.0.1:8080:8000 -v blog-data:/data -e ADMIN_PASSWORD='<replace with a strong password>' -e SITE_URL=https://blog.example.com flykhan/inkstone:2.13.0` |
+| Bare-metal venv | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, then `uvicorn app.main:app --host 127.0.0.1 --port 8000`; for supervising use [deploy/inkstone.service](deploy/inkstone.service) |
 
-不想自己搭这套，用第二条 `docker run` 拉已发布镜像，环境变量都在命令行里给完，数据落在命名卷 `blog-data`。
+If you do not want to assemble any of this yourself, the second row's `docker run` pulls a published image, gives every environment variable on the command line, and keeps data in the named volume `blog-data`.
 
-也可以直接用发版产物：Release 里的 `.deb` / `.rpm` 与便携 `tar.gz`，或者 `ghcr.io/flykhan/inkstone` 上的多架构镜像（`linux/amd64`、`linux/arm64`）。安装、升级、卸载的完整步骤见 [docs/PACKAGING.md](docs/PACKAGING.md)。
+You can also use the release artifacts directly: the `.deb` / `.rpm` and portable `tar.gz` from Releases, or the multi-arch images on `ghcr.io/flykhan/inkstone` (`linux/amd64`, `linux/arm64`). Full install, upgrade and uninstall steps are in [docs/PACKAGING.md](docs/PACKAGING.md).
 
-每个版本改了什么、升级要不要动手，记在 [CHANGELOG.md](CHANGELOG.md)（含 2.0.0 更名的兼容性与升级步骤）。
+What changed in each version, and whether an upgrade needs your hands, is recorded in [CHANGELOG.md](CHANGELOG.md) (including the 2.0.0 rename's compatibility notes and upgrade steps).
 
-> **发布约定**：每个版本必须在 `CHANGELOG.md` 增加一节 `## [<版本号>]`，且与 git tag 的版本号一致（tag `v1.2.2` ↔ `## [1.2.2]`）。发布流水线会把这一节正文抽出来拼进 GitHub Release 说明；没写这一节时发布仍会成功，但 Release 只有安装方式摘要，并在流水线日志里留下 `::warning::`。
+> **Release convention**: every release must add a `## [<version>]` section to `CHANGELOG.md` whose number matches the git tag (tag `v1.2.2` ↔ `## [1.2.2]`). The release pipeline extracts that section and pastes it into the GitHub Release notes; when the section is missing the release still succeeds, but the Release carries only an install summary and the pipeline log gets a `::warning::`.
 
 ---
 
-## 本地开发
+## Local Development
 
-本地开发不依赖 Docker，需要 Python 3.11.5+（推荐 3.12）。最省事的是：
+Local development does not need Docker; it needs Python 3.11.5+ (3.12 recommended). The easiest way:
 
 ```bash
-make dev              # 建 .venv、装依赖、生成 .env、灌演示数据、启动热重载
-PORT=8099 make dev    # 换端口
-SEED_DEMO=0 make dev  # 不灌演示数据
+make dev              # create .venv, install deps, generate .env, seed demo data, start with reload
+PORT=8099 make dev    # different port
+SEED_DEMO=0 make dev  # skip the demo data
 ```
 
-`make dev` 调用 `scripts/dev.sh`：没虚拟环境就建，没 `.env` 就从 `.env.example` 复制，缺演示文章时补一遍（已有则跳过），最后用 `uvicorn --reload` 起在 `127.0.0.1:8000`。
+`make dev` calls `scripts/dev.sh`: it creates the virtualenv if missing, copies `.env.example` when there is no `.env`, seeds demo posts when they are absent (skipped when present), and finally starts `uvicorn --reload` on `127.0.0.1:8000`.
 
-`.env.example` 里的 `DATA_DIR` / `DB_PATH` 是容器内路径（`/data`）。裸机上如果直接用了这份配置，启动会报写 `/data` 没有权限；把这两行改成 `./data` 和 `./data/blog.db`，或临时覆盖：
+`DATA_DIR` / `DB_PATH` in `.env.example` are container paths (`/data`). On a bare machine, using that file as-is makes startup fail because writing to `/data` is not permitted; change those two lines to `./data` and `./data/blog.db`, or override them for one run:
 
 ```bash
 DB_PATH=./data/blog.db make dev
 ```
 
-也可以手动来（下面这段显式 export 了本地路径，不受 `.env` 里的容器路径影响）：
+Doing it by hand also works (this snippet explicitly exports local paths, so the container paths in `.env` cannot leak in):
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate           # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 使用本地数据目录（默认 ./data/blog.db，首次启动自动建表并创建管理员）
+# Use a local data directory (defaults to ./data/blog.db; tables and the admin are created on first start)
 export DB_PATH=./data/blog.db
 export SITE_URL=http://localhost:8000
 export ADMIN_USERNAME=admin
@@ -289,87 +358,108 @@ export ADMIN_PASSWORD=admin123
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-打开 <http://localhost:8000>。首次启动日志中会出现默认管理员密码的提示警告。
+Open <http://localhost:8000>. The first startup logs a warning containing the default admin password.
 
-> 本地 SQLite 文件位于 `./data/blog.db`（已被 `.gitignore` 忽略），删除它即可重置全站数据。
-> 应用启动时也会读取仓库根目录的 `.env`（不覆盖已存在的环境变量），所以 `cp .env.example .env` 后直接跑 `uvicorn` 就行，不必每次 export。
+> The local SQLite file lives at `./data/blog.db` (git-ignored); delete it to reset all site data.
+> The app also reads a `.env` in the repository root at startup (without overriding variables that already exist), so after `cp .env.example .env` you can just run `uvicorn` — no need to export anything every time.
 
-### 演示数据
+### Demo data
 
-`make dev` 会自动灌一次演示数据。想指定别的数据库或单独重灌，用演示脚本：往空库里灌 12 篇文章、10 条已审核评论、4 张封面图和一套站点设置。脚本按 slug 去重，重复执行只会输出「全部跳过」：
+`make dev` seeds demo data once automatically. To target another database or re-seed on its own, use the seed script: it loads 12 posts, 10 approved comments, 4 cover images and one set of site settings into an empty database. It deduplicates by slug, so running it again just prints "all skipped":
 
 ```bash
 DB_PATH=/tmp/zb-demo/blog.db ADMIN_PASSWORD=admin12345 .venv/bin/python scripts/seed_demo.py
 
-# 用同一个数据库起服务
+# Serve with the same database
 DB_PATH=/tmp/zb-demo/blog.db SITE_URL=http://127.0.0.1:8099 \
   .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8099
 ```
 
-演示内容在 `scripts/demo_posts.py`（文章正文与评论线程），灌数据逻辑在 `scripts/seed_demo.py`。脚本会删掉首次建库写入的 `hello-world` 示例文章，并把站点标题、副标题、作者信息、每页篇数改成演示值。
+The demo content lives in `scripts/demo_posts.py` (post bodies and comment threads) and the seeding logic in `scripts/seed_demo.py`. The script deletes the `hello-world` sample post written when the database is first created, and rewrites the site title, subtitle, author info and posts-per-page to demo values.
+
+### Demo site (de-personalized)
+
+Want to look at a working site first, or re-shoot the screenshots? You do not have to touch real data:
+
+```bash
+make demo                 # same as ./scripts/demo.sh, serves on http://127.0.0.1:8090
+PORT=8091 make demo       # different port
+DEMO_RESET=1 make demo    # delete data/demo/ and rebuild it first
+```
+
+What the script does:
+
+- The database, cover images and `.secret_key` all live under a separate `data/demo/`, so the real `data/blog.db` and `data/uploads/` are **untouched**;
+- The port is separate too (8090 by default). `DB_PATH=/data/blog.db` in `.env` is a container path, and the script explicitly `export`s over it — `config.load_dotenv` does not override variables that already exist, so it cannot drag you off course;
+- It seeds demo data (12 posts, 10 approved comments, 4 cover images) and replaces every site field with a placeholder: title "砚边 · 示例站", subtitle "一个用来演示的博客模板", author "示例作者", footer "© {year} 砚边 · 演示站点", with the about page and repository URL left empty;
+- Admin at <http://127.0.0.1:8090/admin>, default account `admin` / password `demo12345` (override with `ADMIN_USERNAME` / `ADMIN_PASSWORD`).
+
+Overridable environment variables: `PORT` (default 8090), `HOST` (default `127.0.0.1`), `DEMO_DIR` (default `./data/demo`), `SEED_DEMO=0` (start an empty site without demo data), `RELOAD=1` (add `--reload`), `DEMO_RESET=1` (reset the demo directory; guarded — it refuses to run when `DEMO_DIR` does not look like a path under `data/`). Dependencies are reinstalled only when `requirements.txt` changes, so starting the demo site never waits on the network.
+
+Every screenshot in this README was captured from that demo site with headless Chrome (`cdp_shot.py`, which supports `--skin` / `--theme` / `--width` / `--height` / `--eval` / `--login`); the command for each shot is listed in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md). When re-shooting, **always pass `--theme` explicitly**: the browser profile remembers the previous light/dark choice, and omitting it produces screenshots of the wrong theme.
 
 ---
 
-## 设计系统
+## Design System
 
-前台样式集中在 `app/static/style.css`，设计规范写在 [docs/DESIGN.md](docs/DESIGN.md)。改界面前先看那份文档，里面有：
+Frontend styles are concentrated in `app/static/style.css`, and the design rules are written up in [docs/DESIGN.md](docs/DESIGN.md). Read that document before changing any UI; it contains:
 
-- 纸／墨／朱、NES 像素、海岛与终端四套皮肤的颜色 token 取值、实测对比度（四套皮肤 × 浅色/深色共 8 种组合）
-- 字体栈、字号层级、间距、圆角、阴影、动效时长
-- 三个 `min-width` 断点（700 / 960 / 1100px）加一个 `max-width: 699px` 移动端覆盖下各组件的变化
-- 组件清单（类名、关键元素、修饰与状态类）与对应的模板文件
-- 状态类命名（`is-stuck` / `is-active` / `is-current` / `is-cursor` 等）和可访问性检查清单
-- 新增页面时的复用步骤与模板骨架
+- Color token values for the four skins — paper/ink/cinnabar, NES pixel, island and terminal — plus measured contrast ratios (4 skins × light/dark = 8 combinations)
+- Font stacks, type scale, spacing, radii, shadows and animation durations
+- How every component changes at the three `min-width` breakpoints (700 / 960 / 1100px) plus one `max-width: 699px` mobile override
+- The component inventory (class names, key elements, modifier and state classes) and the matching template files
+- State-class naming (`is-stuck` / `is-active` / `is-current` / `is-cursor`, …) and the accessibility checklist
+- The reuse steps and template skeleton for adding a new page
 
-约定三条：
+Three conventions:
 
-1. 颜色、字体、圆角、断点只从 token 块取值，新增颜色时四套皮肤 × 浅色/深色共八个块一起补（`check_tokens.py` 缺任一块会直接报错）。
-2. 前台不拆多个 CSS/JS 文件，不引外部字体、图标库、CDN；像素字体与圆体都随仓库自托管（各只带拉丁子集），只在对应皮肤下加载，终端皮肤走系统等宽栈、不加载字体。
-3. 后台 `/admin` 先加载 `style.css` 再加载 `admin.css`，沿用同一套 token；界面跟着重做，设置页从 2.13.0 起按 `?section=` 分区，路由与字段契约见 [SPEC.md](SPEC.md) §6 与 §17。
+1. Colors, fonts, radii and breakpoints are only taken from the token blocks; when adding a color, extend all eight blocks (4 skins × light/dark) at once (`check_tokens.py` fails outright if any block is missing).
+2. The frontend is not split into several CSS/JS files and pulls no external fonts, icon libraries or CDNs; the pixel and rounded fonts are self-hosted in-repo (Latin subsets only) and load only under their matching skin, while the terminal skin uses the system monospace stack and loads no font.
+3. The admin (`/admin`) loads `style.css` first and then `admin.css`, reusing the same token set; the UI was redesigned along with the frontend, and since 2.13.0 the settings page is sectioned by `?section=` — the routing and field contract is in [SPEC.md](SPEC.md) §6 and §17.
 
 ---
 
-## 环境变量
+## Environment Variables
 
-所有变量均有安全缺省值，**缺少 `.env` 也能直接启动**。`docker compose` 会自动读取项目根目录的 `.env` 用于变量插值，并注入容器。
+Every variable has a safe default, so **the app starts without a `.env` at all**. `docker compose` reads the project root `.env` automatically for variable interpolation and injects it into the container.
 
-| 变量 | 默认值 | 说明 |
+| Variable | Default | Description |
 |---|---|---|
-| `SECRET_KEY` | 自动生成并持久化到 `/data/.secret_key` | 会话签名密钥。生产环境建议显式设置随机值，更换后所有登录会话失效 |
-| `DB_PATH` | `./data/blog.db`（容器内 `/data/blog.db`） | SQLite 数据库路径；compose 中固定为 `/data/blog.db` |
-| `ADMIN_USERNAME` | `admin` | 首次初始化管理员用户名（仅数据库为空时生效） |
-| `ADMIN_PASSWORD` | 随机生成 | 首次初始化管理员密码；留空时随机生成并写入 `/data/initial_admin_password.txt`、打印到启动日志 |
-| `TRUST_PROXY` | `false` | 反向代理后设为 `true`，从 `X-Forwarded-For` 取真实客户端 IP（限流用）；直连时保持 `false` 防伪造 |
-| `MAX_BODY_BYTES` | `1048576` | 单次请求体大小上限（字节），超限返回 413 |
-| `MAX_IMPORT_BYTES` | `26214400` | 后台 Markdown 多文件导入的请求体上限（默认 25MiB） |
-| `SITE_URL` | `http://localhost:8080` | RSS / sitemap 绝对链接前缀，部署公网时改成真实域名 |
-| `SITE_TZ` | `Asia/Shanghai` | 展示时区（数据库始终以 UTC 存储） |
-| `BLOG_PORT` | `8080` | 宿主机映射端口（容器内固定 8000） |
-| `ALLOW_COMMENTS` | `true` | 评论功能的初始化默认值（之后以后台设置为准） |
-| `COOKIE_SECURE` | `false` | HTTPS 部署时设为 `true`，Cookie 带 Secure 标记 |
-| `SESSION_MAX_AGE` | `604800`（7 天） | 会话有效期（秒） |
-| `OG_CARD` | `true` | 文章分享卡开关。设 `false` 后 `/og/<slug>.png` 返回 404，文章页 `og:image` 退回正文首图 |
-| `OG_CACHE_DIR` | 空（数据库同目录下 `og-cache`；容器内 `/var/lib/inkstone/og-cache`） | 分享卡磁盘缓存目录 |
-| `OG_FONT_PATH` | 空（用仓库自带 `app/static/fonts/og-title.otf`） | 自定义分享卡字体，支持 `.ttf/.otf/.ttc` |
-| `WITH_OG_CARD` | `1` | 仅构建期：`docker compose build` 时是否装 Pillow（镜像 +22 MB）。`0` 则不装，卡片自动降级 |
+| `SECRET_KEY` | Generated and persisted to `/data/.secret_key` | Session signing key. Set an explicit random value in production; changing it invalidates every login session |
+| `DB_PATH` | `./data/blog.db` (inside the container `/data/blog.db`) | SQLite database path; fixed to `/data/blog.db` in the compose file |
+| `ADMIN_USERNAME` | `admin` | Admin username created on first initialization (only when the database is empty) |
+| `ADMIN_PASSWORD` | Randomly generated | Admin password created on first initialization; when blank a random one is generated, written to `/data/initial_admin_password.txt` and printed to the startup log |
+| `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy to take the real client IP from `X-Forwarded-For` (used for rate limiting); keep `false` on a direct connection so the header cannot be forged |
+| `MAX_BODY_BYTES` | `1048576` | Maximum request body size in bytes; over the limit returns 413 |
+| `MAX_IMPORT_BYTES` | `26214400` | Request body limit for the admin's multi-file Markdown import (25MiB by default) |
+| `SITE_URL` | `http://localhost:8080` | Absolute-link prefix for RSS / sitemap; use the real domain in public deployments |
+| `SITE_TZ` | `Asia/Shanghai` | Display timezone (the database always stores UTC) |
+| `BLOG_PORT` | `8080` | Host port mapping (the container always listens on 8000) |
+| `ALLOW_COMMENTS` | `true` | Initial default for the comment feature (afterwards the admin settings win) |
+| `COOKIE_SECURE` | `false` | Set to `true` for HTTPS deployments so cookies carry the Secure flag |
+| `SESSION_MAX_AGE` | `604800` (7 days) | Session lifetime in seconds |
+| `OG_CARD` | `true` | Post share-card switch. With `false`, `/og/<slug>.png` returns 404 and the post page's `og:image` falls back to the first in-body image |
+| `OG_CACHE_DIR` | Empty (an `og-cache` directory next to the database; inside the container `/var/lib/inkstone/og-cache`) | On-disk cache directory for share cards |
+| `OG_FONT_PATH` | Empty (uses the in-repo `app/static/fonts/og-title.otf`) | Custom share-card font; `.ttf/.otf/.ttc` supported |
+| `WITH_OG_CARD` | `1` | Build-time only: whether `docker compose build` installs Pillow (+22 MB in the image). `0` skips it and cards degrade automatically |
 
-生成 `SECRET_KEY` 的方法：
+Generating a `SECRET_KEY`:
 
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-示例 `.env`：
+Example `.env`:
 
 ```dotenv
-SECRET_KEY=替换为上面命令生成的随机字符串
-ADMIN_PASSWORD=替换为强密码
+SECRET_KEY=<replace with the random string from the command above>
+ADMIN_PASSWORD=<replace with a strong password>
 SITE_URL=https://blog.example.com
 BLOG_PORT=8080
 COOKIE_SECURE=true
 ```
 
-修改环境变量后重新应用：
+Re-apply after changing environment variables:
 
 ```bash
 docker compose up -d
@@ -377,97 +467,99 @@ docker compose up -d
 
 ---
 
-## 目录结构
+## Directory Structure
 
 ```text
 myblog/
-├── SPEC.md                  # 接口契约与实现规范（开发文档）
-├── CHANGELOG.md             # 版本变更记录（Keep a Changelog 风格，发布说明从这里抽）
-├── DEPLOYMENT.md            # 部署指南（三种方式、环境变量、反代、备份、排错）
-├── deploy/                  # Caddyfile / nginx.conf / inkstone.service 示例
+├── SPEC.md                  # API contract and implementation spec (developer docs)
+├── CHANGELOG.md             # Version history (Keep a Changelog style; release notes are extracted from here)
+├── DEPLOYMENT.md            # Deployment guide (three methods, env vars, reverse proxy, backups, troubleshooting)
+├── deploy/                  # Caddyfile / nginx.conf / inkstone.service examples
 ├── docs/
-│   ├── BACKLOG.md           # 待办清单（待拍板 / 未排期 / 刻意不做 / 运维遗留）
-│   ├── DATABASE.md          # 数据库说明（表结构、索引、备份恢复、常用 SQL）
-│   ├── DESIGN.md            # 前台设计系统（token、断点、组件、可访问性）
-│   ├── MARKDOWN.md          # Markdown 与 LaTeX 数学语法手册
-│   ├── PACKAGING.md         # 安装包与发布（tar.gz / deb / rpm / 镜像）
-│   └── schema.sql           # 从真实库导出的 DDL，可手工建空库
-├── requirements.txt         # Python 依赖
-├── app/                     # 应用源码
-│   ├── main.py              # FastAPI 入口（app.main:app）
-│   ├── config.py            # 环境变量与配置
-│   ├── db.py                # SQLite 初始化与连接
-│   ├── auth.py              # 登录会话 / CSRF
-│   ├── repo.py              # 数据访问层
-│   ├── utils.py             # 通用工具
-│   ├── markdown_render.py   # Markdown 渲染
-│   ├── templating.py        # Jinja2 环境、过滤器与渲染辅助
-│   ├── frontmatter.py       # Markdown frontmatter 解析（导入用）
-│   ├── routes_public.py     # 前台路由
-│   ├── routes_admin.py      # 后台路由
-│   ├── og_card.py           # 文章分享卡渲染（Pillow 可选，缺失即降级）
-│   ├── templates/           # Jinja2 模板
-│   └── static/              # CSS / JS / favicon / 分享图 / 卡片字体（无外部依赖）
+│   ├── BACKLOG.md           # Backlog (pending decisions / not scheduled / deliberately not doing / ops leftovers)
+│   ├── DATABASE.md          # Database notes (schema, indexes, backup and restore, common SQL)
+│   ├── DESIGN.md            # Frontend design system (tokens, breakpoints, components, accessibility)
+│   ├── MARKDOWN.md          # Markdown and LaTeX math syntax manual
+│   ├── PACKAGING.md         # Packaging and releases (tar.gz / deb / rpm / images)
+│   └── schema.sql           # DDL exported from a real database; can build an empty DB by hand
+├── requirements.txt         # Python dependencies
+├── app/                     # Application source
+│   ├── main.py              # FastAPI entry point (app.main:app)
+│   ├── config.py            # Environment variables and configuration
+│   ├── db.py                # SQLite initialization and connections
+│   ├── auth.py              # Login sessions / CSRF
+│   ├── repo.py              # Data access layer
+│   ├── utils.py             # Shared utilities
+│   ├── markdown_render.py   # Markdown rendering
+│   ├── templating.py        # Jinja2 environment, filters and rendering helpers
+│   ├── frontmatter.py       # Markdown frontmatter parsing (used by import)
+│   ├── routes_public.py     # Public routes
+│   ├── routes_admin.py      # Admin routes
+│   ├── og_card.py           # Post share-card rendering (Pillow optional; degrades when missing)
+│   ├── templates/           # Jinja2 templates
+│   └── static/              # CSS / JS / favicon / share images / card font (no external deps)
 ├── docker/
-│   └── entrypoint.sh        # 容器入口：修正 /data 权限后降权 exec
-├── packaging/               # deb/rpm 打包：nfpm.yaml、systemd unit、env 示例、安装脚本
-├── .github/workflows/       # ci.yml（测试/巡检/构建镜像）、release.yml（打 tag 发版）
+│   └── entrypoint.sh        # Container entry point: fixes /data ownership, then drops privileges and execs
+├── packaging/               # deb/rpm packaging: nfpm.yaml, systemd unit, env example, install scripts
+├── .github/workflows/       # ci.yml (tests / audits / image build), release.yml (tag-driven releases)
 ├── scripts/
-│   ├── dev.sh               # make dev 的入口：venv + .env + 演示数据 + 热重载
-│   ├── smoke_test.sh        # 端到端冒烟测试（bash + curl，会写入数据）
-│   ├── verify_site.py       # 全站巡检（只读，检查页面、SEO、RSS、缓存头）
-│   ├── check_markdown.py    # Markdown/数学渲染断言（136 项）
-│   ├── check_tokens.py      # 配色对比度与硬编码颜色检查（离线，不起服务）
-│   ├── check_og.py          # 分享卡折行禁则/页脚域名/真图断言（需要 Pillow）
-│   ├── build_og_font.py     # 裁剪分享卡字体子集（构建期用，需要 fontTools）
-│   ├── seed_demo.py         # 灌演示数据
-│   ├── demo_posts.py        # 演示文章与评论内容
-│   └── build_dist.py        # 打便携 tar.gz（deb/rpm 复用它的目录树）
-├── Dockerfile               # 多阶段构建
-├── docker-compose.yml       # 一键部署
+│   ├── dev.sh               # Entry point for make dev: venv + .env + demo data + reload
+│   ├── demo.sh              # De-personalized demo site (own DB under data/demo/, port 8090)
+│   ├── smoke_test.sh        # End-to-end smoke test (bash + curl; writes data)
+│   ├── verify_site.py       # Site-wide audit (read-only: pages, SEO, RSS, cache headers)
+│   ├── check_markdown.py    # Markdown/math rendering assertions (136 checks)
+│   ├── check_tokens.py      # Color contrast and hardcoded-color checks (offline, no server needed)
+│   ├── check_og.py          # Share-card line-break rules / footer domain / real-image assertions (needs Pillow)
+│   ├── build_og_font.py     # Subsets the share-card font (build time; needs fontTools)
+│   ├── seed_demo.py         # Seeds demo data
+│   ├── demo_posts.py        # Demo posts and comment content
+│   └── build_dist.py        # Builds the portable tar.gz (deb/rpm reuse its directory tree)
+├── Dockerfile               # Multi-stage build
+├── docker-compose.yml       # One-command deployment
 ├── .dockerignore
-├── .env.example             # 环境变量示例
-├── Makefile                 # 常用命令封装
-├── README.md
-└── data/                    # 本地运行时 SQLite（已被 git 忽略）
+├── .env.example             # Environment variable example
+├── Makefile                 # Common command wrappers
+├── README.md                # English README (the one GitHub renders by default)
+├── README.zh-CN.md          # Simplified Chinese README
+└── data/                    # Local runtime SQLite (git-ignored)
 ```
 
-容器内的数据布局：
+The data layout inside the container:
 
 ```text
 /data/
-├── blog.db          # SQLite 数据库（文章、评论、设置、用户）
-├── .secret_key      # 未显式设置 SECRET_KEY 时自动生成
-└── initial_admin_password.txt  # 未设置 ADMIN_PASSWORD 时生成的随机初始密码
+├── blog.db          # SQLite database (posts, comments, settings, users)
+├── .secret_key      # Generated automatically when SECRET_KEY is not set
+└── initial_admin_password.txt  # Random initial password, when ADMIN_PASSWORD is not set
 ```
 
 ---
 
-## 数据备份与恢复
+## Data Backup & Restore
 
-数据全部保存在 Docker 卷 `blog-data` 中，核心是单文件 SQLite 数据库 `/data/blog.db`。
+All data lives in the Docker volume `blog-data`, and the core of it is the single-file SQLite database `/data/blog.db`.
 
-表结构、索引、WAL 参数、常用 SQL 与已知限制见 [docs/DATABASE.md](docs/DATABASE.md)，其中第 5 节专门讲备份与恢复；完整 DDL 在 [docs/schema.sql](docs/schema.sql)，可以 `sqlite3 data/blog.db < docs/schema.sql` 手工建一个空库。下面留在 README 的是最常用的几条命令。
+The schema, indexes, WAL settings, common SQL and known limitations are in [docs/DATABASE.md](docs/DATABASE.md), whose section 5 is dedicated to backup and restore; the complete DDL is in [docs/schema.sql](docs/schema.sql), so you can build an empty database by hand with `sqlite3 data/blog.db < docs/schema.sql`. What stays in this README is the handful of commands you will actually reach for.
 
-### 方式一：在线备份数据库（推荐，无需停机）
+### Option 1: Back up the database online (recommended, no downtime)
 
-利用 Python 标准库 `sqlite3.backup()` 做一致性快照，再复制到宿主机：
+Use the standard library's `sqlite3.backup()` to take a consistent snapshot, then copy it to the host:
 
 ```bash
-# 1. 在容器内生成一致性快照
+# 1. Create a consistent snapshot inside the container
 docker compose exec -T blog python -c \
   "import sqlite3; s=sqlite3.connect('/data/blog.db'); d=sqlite3.connect('/data/blog.db.bak'); s.backup(d); d.close(); s.close()"
 
-# 2. 复制到宿主机
+# 2. Copy it to the host
 docker compose cp blog:/data/blog.db.bak "./blog-backup-$(date +%Y%m%d-%H%M%S).db"
 
-# 3. 清理容器内临时快照
+# 3. Remove the temporary snapshot from the container
 docker compose exec -T blog rm -f /data/blog.db.bak
 ```
 
-### 方式二：备份整个数据卷（含 SECRET_KEY）
+### Option 2: Back up the whole data volume (including SECRET_KEY)
 
-停机后打包整个卷更彻底，适合迁移服务器：
+Stopping the service and archiving the whole volume is more thorough, and suits migrating to another server:
 
 ```bash
 docker compose stop blog
@@ -476,16 +568,16 @@ docker run --rm -v blog-data:/data -v "$PWD":/backup alpine \
 docker compose start blog
 ```
 
-> 未设置 `SECRET_KEY` 时，密钥保存在 `/data/.secret_key`。迁移或恢复时一并保留可避免所有用户被强制重新登录。
+> When `SECRET_KEY` is not set, the key is stored in `/data/.secret_key`. Keeping it along with the data on migration or restore avoids forcing every user to log in again.
 
-### 恢复
+### Restore
 
-**恢复数据库文件**（服务已停止，避免覆盖正在使用的数据库）：
+**Restoring the database file** (stop the service first, so you do not overwrite a database that is in use):
 
 ```bash
 docker compose stop blog
 
-# 用备份覆盖容器卷中的数据库（--entrypoint 绕过降权入口，以 root 写入卷）
+# Overwrite the database in the container volume (the --entrypoint bypasses the privilege-dropping entry point, writing to the volume as root)
 docker compose run --rm --no-deps --entrypoint sh blog \
   -c 'cat > /data/blog.db' < blog-backup-20261118-093000.db
 docker compose run --rm --no-deps --entrypoint sh blog \
@@ -494,7 +586,7 @@ docker compose run --rm --no-deps --entrypoint sh blog \
 docker compose start blog
 ```
 
-**恢复整个数据卷**：
+**Restoring the whole data volume**:
 
 ```bash
 docker compose down
@@ -505,24 +597,24 @@ docker run --rm -v blog-data:/data -v "$PWD":/backup alpine \
 docker compose up -d
 ```
 
-> 备份文件包含站点全部内容，请妥善保管并避免提交到版本库（`.gitignore` 已忽略 `*.db` 与 `backups/`）。
+> Backup files contain the entire site; keep them somewhere safe and never commit them to version control (`.gitignore` already ignores `*.db` and `backups/`).
 
 ---
 
-## 安全建议
+## Security Notes
 
-1. **立即修改初始密码**：登录后进入「后台 → 设置 → 修改密码」。未设置 `ADMIN_PASSWORD` 时密码是随机生成的，但仍建议改成只有你知道的强密码。
-2. **显式设置 `SECRET_KEY`**：在 `.env` 中使用随机值（`python -c "import secrets; print(secrets.token_hex(32))"`），并妥善保管 `.env`。
-3. **生产环境务必启用 HTTPS**：通过 Nginx / Caddy 等反向代理终止 TLS，并设置 `COOKIE_SECURE=true`、`SITE_URL=https://你的域名`。
-4. **不要直接暴露后台端口到公网**：仅将 8080 映射到本机（如 `127.0.0.1:8080:8000`），由反向代理对外提供服务；或使用防火墙 / 内网访问。
-5. **限制管理入口**：如需更高安全性，可在反向代理层对 `/admin` 增加 IP 白名单或额外认证。
-6. **定期备份**：按上文方案定期备份数据库与 `.secret_key`，并验证恢复流程。
-7. **及时更新**：关注基础镜像与应用依赖的安全更新，升级后重新构建镜像。
-8. **评论默认审核**：保持评论审核开启，避免垃圾内容直接公开。
+1. **Change the initial password immediately**: after logging in, go to "Admin → Settings → Change password". When `ADMIN_PASSWORD` is not set the password is random, but set a strong one only you know anyway.
+2. **Set `SECRET_KEY` explicitly**: use a random value in `.env` (`python -c "import secrets; print(secrets.token_hex(32))"`) and keep `.env` safe.
+3. **HTTPS is a must in production**: terminate TLS at a reverse proxy such as Nginx / Caddy, and set `COOKIE_SECURE=true` and `SITE_URL=https://your-domain`.
+4. **Never expose the admin port directly to the internet**: map 8080 to localhost only (e.g. `127.0.0.1:8080:8000`) and let the reverse proxy serve it; or use a firewall / private network.
+5. **Restrict the admin entry point**: for stronger security, add an IP allowlist or extra authentication for `/admin` at the reverse-proxy layer.
+6. **Back up regularly**: back up the database and `.secret_key` on a schedule per the schemes above, and verify the restore procedure.
+7. **Keep things updated**: watch for security updates to the base image and the application dependencies, and rebuild the image after upgrading.
+8. **Keep comment moderation on**: leaving approval enabled keeps spam out of the public pages.
 
-### 反向代理示例
+### Reverse proxy examples
 
-Caddy（自动申请证书）：
+Caddy (certificates handled automatically):
 
 ```caddyfile
 blog.example.com {
@@ -530,7 +622,7 @@ blog.example.com {
 }
 ```
 
-Nginx（TLS 由 certbot 等管理）：
+Nginx (TLS managed by certbot and friends):
 
 ```nginx
 server {
@@ -553,41 +645,42 @@ server {
 }
 ```
 
-此时修改 `.env`：
+Then update `.env`:
 
 ```dotenv
 SITE_URL=https://blog.example.com
 COOKIE_SECURE=true
-# 反向代理后启用，限流才能拿到真实客户端 IP
+# Enable behind a reverse proxy so rate limiting sees the real client IP
 TRUST_PROXY=true
-# 公网部署时建议改成只绑定本机，由反向代理访问
-# BLOG_PORT=8080（配合 compose 端口改为 127.0.0.1:8080:8000）
+# For a public deployment, bind to localhost only and let the reverse proxy connect
+# BLOG_PORT=8080 (together with a compose port mapping of 127.0.0.1:8080:8000)
 ```
 
 ---
 
-## 常用命令
+## Common Commands
 
-项目提供 Makefile 封装：
+The project wraps its workflow in a Makefile:
 
 ```bash
-make help      # 查看所有目标
-make init      # 从 .env.example 生成 .env
-make dev       # 本地开发：venv + 演示数据 + 热重载（不需要 Docker）
-make build     # 构建镜像
-make up        # 后台启动（首次自动构建）
-make down      # 停止并移除容器（保留数据卷）
-make restart   # 重启服务
-make logs      # 跟踪日志
-make ps        # 查看状态
-make shell     # 进入容器 shell
-make smoke     # 执行冒烟测试
-make verify    # 全站巡检（只读）
-make test      # smoke 的别名
-make clean     # 停止并删除容器、数据卷与镜像（危险：删除所有数据）
+make help      # list all targets
+make init      # generate .env from .env.example
+make dev       # local development: venv + demo data + reload (no Docker needed)
+make demo      # de-personalized demo site (own DB under data/demo/, port 8090)
+make build     # build the image
+make up        # start in the background (builds on first run)
+make down      # stop and remove containers (keeps the data volume)
+make restart   # restart the service
+make logs      # follow the logs
+make ps        # show status
+make shell     # open a shell inside the container
+make smoke     # run the smoke test
+make verify    # site-wide audit (read-only)
+make test      # alias of smoke
+make clean     # stop and remove containers, volumes and images (dangerous: deletes all data)
 ```
 
-不习惯 make 时直接用 compose：
+If you would rather not use make, talk to compose directly:
 
 ```bash
 docker compose up -d --build
@@ -597,153 +690,159 @@ docker compose down
 
 ---
 
-## 冒烟测试
+## Smoke Tests
 
-`scripts/smoke_test.sh` 使用纯 bash + curl（不需要 jq / Python），对运行中的实例执行端到端验证：
+`scripts/smoke_test.sh` uses plain bash + curl (no jq / Python needed) to run end-to-end checks against a running instance:
 
 ```bash
-# 密码默认值仅适用于显式设置了 ADMIN_PASSWORD=admin123 的实例；
-# 随机初始密码请从日志或 /data/initial_admin_password.txt 获取后传入。
-BASE_URL=http://localhost:8080 ADMIN_USER=admin ADMIN_PASS=你的密码 ./scripts/smoke_test.sh
-./scripts/smoke_test.sh http://localhost:8080 admin 你的密码
+# The default password only applies to an instance where ADMIN_PASSWORD=admin123 was set explicitly;
+# for a random initial password, take it from the log or /data/initial_admin_password.txt.
+BASE_URL=http://localhost:8080 ADMIN_USER=admin ADMIN_PASS=your-password ./scripts/smoke_test.sh
+./scripts/smoke_test.sh http://localhost:8080 admin your-password
 ```
 
-覆盖链路：
+Covered flow:
 
-1. `GET /healthz` 健康检查
-2. 登录（cookie jar，从登录页解析 `csrf_token`）
-3. 新建并发布文章（`status=published`）
-4. 首页与文章详情页可见
-5. `/feed.xml` RSS 可访问且包含新文章
-6. 后台设置页可访问
-7. 匿名提交评论（应进入待审核状态、暂不公开）
-8. 后台审核通过评论
-9. 文章页出现已审核评论
-10. 删除文章，文章页返回 404
-11. 退出登录，后台访问被重定向到登录页
+1. `GET /healthz` health check
+2. Login (cookie jar, `csrf_token` parsed from the login page)
+3. Create and publish a post (`status=published`)
+4. The post is visible on the homepage and on its detail page
+5. `/feed.xml` RSS is reachable and contains the new post
+6. The admin settings page is reachable
+7. An anonymous comment is submitted (should land in the pending queue and stay private)
+8. The admin approves the comment
+9. The approved comment appears on the post page
+10. The post is deleted and its page returns 404
+11. Logging out redirects admin access back to the login page
 
-每一步输出 `[PASS]` / `[FAIL]`，结束时汇总；存在失败时退出码为 `1`，可直接接入 CI：
+Every step prints `[PASS]` / `[FAIL]` and the run ends with a summary; the exit code is `1` when anything failed, so it plugs straight into CI:
 
 ```bash
 docker compose up -d --build
 make smoke
 ```
 
-### 全站巡检（只读）
+### Site-wide audit (read-only)
 
-`scripts/verify_site.py` 用 Python 标准库检查一个正在运行的实例，不写数据：
+`scripts/verify_site.py` uses only the Python standard library to check a running instance without writing any data:
 
 ```bash
-make verify                                   # 默认检查 http://localhost:8080
+make verify                                   # defaults to http://localhost:8080
 make verify BASE_URL=http://127.0.0.1:8099
 
 .venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099
 
-# 机器可读输出（JSON 走 stdout，人类可读输出走 stderr）
+# Machine-readable output (JSON to stdout, human-readable to stderr)
 .venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099 --json > report.json
 
-# 带登录 Cookie 时顺带检查 /admin 页面
+# With a login cookie it also checks the /admin pages
 .venv/bin/python scripts/verify_site.py --base http://127.0.0.1:8099 --cookie "blog_session=..."
 ```
 
-### 配色检查（离线）
+### Color check (offline)
 
-`scripts/check_tokens.py` 不需要起服务，直接解析 `app/static/style.css`：
+`scripts/check_tokens.py` needs no running server — it parses `app/static/style.css` directly:
 
 ```bash
-.venv/bin/python scripts/check_tokens.py          # 断言对比度并扫描硬编码颜色
-.venv/bin/python scripts/check_tokens.py --list   # 顺带打印每对配色的比值
+.venv/bin/python scripts/check_tokens.py          # assert contrast and scan for hardcoded colors
+.venv/bin/python scripts/check_tokens.py --list   # also print the ratio for every pair
 ```
 
-纸墨 / NES 像素 / 海岛 / 终端四套皮肤 × 浅色 / 深色共 **8 种组合**各算一遍，合计 155 对对比度（含打印配色 11 对）：正文、次级正文、弱化文字、链接色对底色要求 ≥ 4.5:1，其中 `--accent` / `--pine` 这类文字色要在 `--bg` / `--surface` / `--surface-2` / `--bg-deep` 四种纸底上都达标；装饰分隔线只打印比值，不计入失败。`TOKEN_BLOCKS` 里声明的 16 个 token 块（`style.css` 8 个 + `highlight.css` 8 个）必须都存在且非空——缺一套皮肤的块会直接报错，而不是静默回落到 ink 的配色（那样对比度断言照样全绿，等于「声明了但一点没生效」也没人发现）。token 块之外出现十六进制颜色、字体栈没走 `--font-*` token，同样报行号并失败——颜色与字体只能有一个出处。CI 的 test job 会跑它。
+It computes all **8 combinations** (paper-and-ink / NES pixel / island / terminal × light / dark), 155 contrast pairs in total including 11 print pairs: body text, secondary text, muted text and link colors must reach ≥ 4.5:1 against their backgrounds, and text colors such as `--accent` / `--pine` must pass on all four paper backgrounds (`--bg` / `--surface` / `--surface-2` / `--bg-deep`); decorative separators only print their ratio and do not count as failures. The 16 token blocks declared in `TOKEN_BLOCKS` (8 in `style.css` + 8 in `highlight.css`) must all exist and be non-empty — a missing block for one skin fails loudly instead of silently falling back to the ink palette (which would still show all-green contrast assertions, i.e. "declared but not actually applied" with nobody noticing). A hex color or a font stack outside the token blocks, or one that does not go through a `--font-*` token, is reported with its line number and fails the run — colors and fonts must have exactly one source. The CI test job runs it.
 
-检查五类：页面可达性（含 404、`/feed.xml`、`/sitemap.xml`、未登录访问 `/admin` 应 303）、HTML 结构（h1 数量、title、`html lang`、图片 alt、表单命名、站内资源是否可取、主题皮肤标记与外观菜单——四套皮肤 × 三种配色都要在）、SEO（OG 标签、canonical、文章页 JSON-LD）、RSS/sitemap 是否合法 XML、HTTP 头（静态资源 `immutable`、HTML `Cache-Control`、CSP、`/healthz`、像素字体文件）。有失败项时退出码为 `1`。
+Five categories are checked: page reachability (including 404, `/feed.xml`, `/sitemap.xml`, and that `/admin` returns 303 when not logged in), HTML structure (number of `h1`s, `title`, `html lang`, image `alt`, form naming, whether in-site assets are fetchable, the theme-skin markers and the appearance menu — all 4 skins × 3 color modes must be present), SEO (OG tags, canonical, JSON-LD on post pages), whether RSS/sitemap are valid XML, and HTTP headers (static `immutable`, HTML `Cache-Control`, CSP, `/healthz`, the pixel font files). The exit code is `1` when anything fails.
 
 ---
 
-## 常见问题（FAQ）
+## FAQ
 
-### 1. 端口 8080 被占用 / 想换端口
+### 1. Port 8080 is taken / I want a different port
 
-在 `.env` 中修改 `BLOG_PORT`，然后 `docker compose up -d`：
+Change `BLOG_PORT` in `.env`, then run `docker compose up -d`:
 
 ```dotenv
 BLOG_PORT=9090
 ```
 
-容器内始终监听 8000，只有宿主机映射端口变化。
+The container always listens on 8000; only the host mapping changes.
 
-### 2. 忘记管理员密码怎么办
+### 2. I forgot the admin password
 
-系统目前不提供邮件找回。建议：
+There is no email recovery at the moment. Options:
 
-- 若有数据库备份，按[恢复](#恢复)流程回滚到修改密码前；
-- 若已无可用密码且数据可以接受丢失，可删除数据卷重新初始化：
+- If you have a database backup, roll back to before the password change following [Restore](#restore);
+- If no usable password remains and losing the data is acceptable, delete the volume and re-initialize:
   ```bash
   docker compose down -v
   docker compose up -d --build
   ```
-  随后使用 `.env` 中的 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 首次初始化（**会丢失全部文章与评论**，务必先备份）。
+  The first initialization then uses `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env` (**all posts and comments are lost** — back up first, definitely).
 
-### 3. 修改 `.env` 后不生效
+### 3. Changes to `.env` have no effect
 
-环境变量在容器创建时注入，修改后需要重建容器：
+Environment variables are injected when the container is created, so changing them requires recreating it:
 
 ```bash
 docker compose up -d --force-recreate
 ```
 
-### 4. 启动后容器状态一直是 `unhealthy`
+### 4. The container stays `unhealthy` after startup
 
 ```bash
 docker compose logs --tail=200 blog
 docker compose exec blog python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/healthz').read())"
 ```
 
-常见原因是应用启动异常（如依赖缺失、端口被占、数据库权限问题），日志会给出具体堆栈。
+The usual causes are a failing application start (missing dependency, port already in use, database permission problem); the log carries the full traceback.
 
-### 5. 数据库权限错误 / `unable to open database file`
+### 5. Database permission error / `unable to open database file`
 
-入口脚本会以 root 修正 `/data` 所有权后降权到 UID 10001。如果手动拷贝过数据导致属主异常，可执行：
+The entry point fixes `/data` ownership as root and then drops to UID 10001. If a manual copy left odd ownership, run:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint sh blog -c 'chown -R 10001:10001 /data'
 docker compose restart blog
 ```
 
-### 6. 修改 `SECRET_KEY` 后所有人都要重新登录
+### 6. Changing `SECRET_KEY` logs everybody out
 
-这是预期行为：`SECRET_KEY` 用于签名会话 Cookie，更换后旧会话全部失效。
+Expected: `SECRET_KEY` signs the session cookie, so changing it invalidates every existing session.
 
-### 7. 评论提交成功但前台看不到
+### 7. A comment was submitted successfully but is not visible
 
-评论默认需要审核。登录后台 → 「评论」→ 待审列表 → 点击「通过」，刷新文章页即可看到。若站点设置中关闭了评论，前台将不显示评论表单。
+Comments need approval by default. Log into the admin → "Comments" → the pending list → click "Approve", then reload the post page. If comments are switched off in the site settings, the frontend does not show the comment form at all.
 
-### 8. 时区/日期显示不对
+### 8. Dates and times look wrong
 
-设置 `SITE_TZ`（如 `Asia/Shanghai`）后重建容器。数据库中的时间始终以 UTC 保存，仅展示时区不同。
+Set `SITE_TZ` (e.g. `Asia/Shanghai`) and recreate the container. Times are always stored in UTC; only the display timezone differs.
 
-### 9. 能离线/内网部署吗
+### 9. Can it be deployed offline / on an intranet?
 
-可以。页面不引用任何外部 CDN、在线字体或第三方脚本，镜像构建完成后可完全离线运行。首次构建需要能访问 PyPI 拉取 Python 依赖。
+Yes. The pages reference no external CDN, online font or third-party script, so once the image is built it runs fully offline. The first build needs access to PyPI to fetch the Python dependencies.
 
-### 10. 支持 ARM64 / 树莓派吗
+### 10. Does it support ARM64 / Raspberry Pi?
 
-基础镜像 `python:3.12-slim` 提供多架构版本，`docker compose build` 会在本机架构上正常构建。
+The base image `python:3.12-slim` is published multi-arch, and `docker compose build` builds fine for the local architecture.
 
-### 11. 如何升级并保留数据
+### 11. How do I upgrade and keep my data?
 
 ```bash
 git pull
 docker compose up -d --build
 ```
 
-数据保存在命名卷 `blog-data` 中，重建镜像不会影响文章、评论与设置。升级前建议先备份。
+Data lives in the named volume `blog-data`, so rebuilding the image does not touch posts, comments or settings. Back up before upgrading anyway.
+
+### 12. Why are there two READMEs?
+
+GitHub does **not** switch the README by the visitor's browser language — only the single root `README.md` is rendered (same-named files under `.github/` or `docs/` would actually override it). So this project uses the common layout: `README.md` is English (default) and [README.zh-CN.md](./README.zh-CN.md) is Simplified Chinese, with a one-line language switcher at the top of each file. The current language is bold and unlinked.
+
+The two files keep the same heading levels, section order and table shapes, and only the text is translated — so `diff README.md README.zh-CN.md` shows immediately which part has not been synced yet. The Chinese version also carries a "translation status" note naming the version it corresponds to; if it ever lags behind, the English version wins.
 
 ---
 
-## 许可
+## License
 
-- **程序代码**：以 [MIT License](LICENSE) 开源。可自由使用、修改、分发、商用，保留版权与许可声明即可；Docker 镜像也已在 OCI 元数据中声明 `licenses=MIT`。
-- **站点内容**（数据库/`/data` 中的文章、上传图片、站点文案等）：版权归作者所有，默认保留所有权利；未经作者许可请勿转载。如果你希望文章也采用开放许可，可自行改为 CC BY / CC BY-NC-SA 等。
-- **第三方依赖**（FastAPI、Jinja2、python-markdown、PyYAML 等）：遵循各自的开源许可证。
+- **Program code**: open source under the [MIT License](LICENSE). Use, modify, distribute and commercialize freely as long as the copyright and license notice are kept; the Docker images also declare `licenses=MIT` in their OCI metadata.
+- **Site content** (posts, uploaded images and site copy in the database / `/data`): copyright belongs to the author, all rights reserved by default; do not republish without permission. If you want your posts under an open license, switch them to CC BY / CC BY-NC-SA or similar yourself.
+- **Third-party dependencies** (FastAPI, Jinja2, python-markdown, PyYAML, …): each under its own open-source license.
