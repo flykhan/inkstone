@@ -263,13 +263,14 @@ docker compose up -d --build   # the blog-data volume is kept
 Image: `flykhan/inkstone` (linux/amd64 + linux/arm64 multi-arch), manifest list digest:
 
 ```
-sha256:b364e1358e7c04ca45937d9d275bfce7ccee366778a80fd4e673ccec320692fa
+sha256:5b8858d72888c8657432eb9e9b198d001c6acd90192446c994515b10ae5fccf9
 ```
 
 
 | Tag | Notes |
 |---|---|
-| `2.15.0` | Pinned version (current latest: GitHub Pages live demo, layout width/sidebar toggles, Vim keys, bilingual README) |
+| `2.16.0` | Pinned version (current latest: appearance split into three menus — theme / layout / reading) |
+| `2.15.0` | GitHub Pages live demo, layout width/sidebar toggles, Vim keys, bilingual README |
 | `2.14.0` | Layout settings, Vim keys, comments toggle, article page trimmed, bilingual README, demo site |
 | `2.13.4` | TOC jump offset fix (headings no longer hide under the sticky header) |
 | `2.13.3` | Masthead title wraps only at Chinese punctuation |
