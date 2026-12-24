@@ -1220,7 +1220,11 @@ img.avatar {
      但实测对这条标题没有可观察效果 —— 真正起作用的是 balance；
      留着是因为它是这条属性该有的取值，不支持时整条失效、无副作用。 */
   text-wrap: balance;
-  word-break: auto-phrase;
+  /* keep-all 让 CJK 字符之间不断行；配合 cjk_breaks 过滤器插在标点后的零宽空格，
+     断行只落在标点处，不会把「记录」「生活」劈成两半。
+     overflow-wrap: anywhere 兜底，没有标点的长句也不会溢出容器。 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .masthead__meta {

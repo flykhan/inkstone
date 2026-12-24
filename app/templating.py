@@ -19,6 +19,7 @@ from .config import settings
 from .markdown_render import render_markdown
 from .utils import (
     build_flash,
+    cjk_breaks,
     clean_summary,
     excerpt,
     format_date,
@@ -134,6 +135,7 @@ templates.env.filters.update(
         "reading_time": reading_time,
         "footer": format_footer,
         "clean_summary": clean_summary,
+        "cjk_breaks": cjk_breaks,
         "hl": highlight_filter,
     }
 )

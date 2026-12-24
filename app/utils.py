@@ -461,3 +461,20 @@ def build_flash(ok_code, err_code) -> list[dict[str, str]]:
     if err_code and err_code in ERR_MESSAGES:
         messages.append({"kind": "err", "text": ERR_MESSAGES[err_code]})
     return messages
+
+# 中文标点后是天然的可断行点。标题在窄版心里换行时，浏览器只认这些位置，
+# 不会把「记录」「生活」这类词从中间劈开。
+CJK_BREAK_AFTER = "。，、；：！？）】》」』”…"
+CJK_ZWSP = "\u200b"
+
+
+def cjk_breaks(text: str) -> str:
+    """在中文标点后面插入零宽空格，配合 `word-break: keep-all` 控制换行点。
+
+    只影响显式换行机会，不改变可见文本；`keep-all` 让 CJK 字符之间不断行，
+    于是断行只会落在标点后。没有标点的长句靠 `overflow-wrap: anywhere` 兜底，
+    不会溢出容器。
+    """
+    if not text:
+        return text
+    return "".join(ch + (CJK_ZWSP if ch in CJK_BREAK_AFTER else "") for ch in text)

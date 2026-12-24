@@ -20,7 +20,7 @@
           所以版式零变化；h1 用 .sr-only 而不是把标语换成 p —— p 会丢掉衬线与 600 字重，
           做到一模一样需要新增样式（style.css 不在本次改动范围）。 -#}
       <h1 class="sr-only">{{ site.site_title }}</h1>
-      <h2 class="masthead__title">{{ site.site_description }}</h2>
+      <h2 class="masthead__title">{{ site.site_description|cjk_breaks }}</h2>
       <ul class="masthead__meta">
         <li>{{ site.author_name }}</li>
         <li>{{ stats.post_count }} 篇文章</li>
