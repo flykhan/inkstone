@@ -6,6 +6,8 @@
 
 **砚边** 是一个自托管的单用户博客系统。服务端渲染、无前端构建、无 CDN 依赖，克隆下来一条 `docker compose up -d --build` 就能拥有一个干净、耐读、完全离线可运行的写作空间。
 
+**在线演示**：[flykhan.github.io/inkstone](https://flykhan.github.io/inkstone/) —— 演示内容的静态导出，`app/` 改动后自动重新构建并发布。
+
 - **形态**：FastAPI + Jinja2 服务端渲染的多页应用，SQLite 单文件存储
 - **风格**：纸／墨／朱。暖白纸底、墨色正文、朱砂点缀，衬线标题配无衬线正文
 - **交付**：多阶段 Docker 构建，非 root 运行，数据卷持久化，内置健康检查

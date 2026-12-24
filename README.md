@@ -6,6 +6,8 @@
 
 Inkstone is a self-hosted, single-user blogging system. Server-side rendered, no frontend build step, no CDN dependency — one `docker compose up -d --build` gives you a clean, readable, fully offline-capable writing space.
 
+**Live demo**: [flykhan.github.io/inkstone](https://flykhan.github.io/inkstone/) — a static export of the demo content, automatically rebuilt and republished when `app/` changes.
+
 - **Form**: FastAPI + Jinja2 server-rendered multi-page app, SQLite single-file storage
 - **Style**: Paper / ink / cinnabar. Warm off-white background, ink-colored body text, cinnabar accents, serif headings with a sans-serif body
 - **Delivery**: Multi-stage Docker build, runs as non-root, persistent data volume, built-in health check

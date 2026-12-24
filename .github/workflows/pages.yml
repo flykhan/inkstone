@@ -1,0 +1,167 @@
+# 「砚边」博客系统 — GitHub Pages 演示站
+#
+# 触发：
+#   push 到 main，但只盯「会改变站点内容」的路径：app/（模板、路由、静态资源）、
+#   导出脚本本身、演示数据脚本、依赖清单。
+#   workflow_dispatch（手动，用于改完流水线自己、或想强制重发一次）
+#
+# 为什么用 paths 卡住而不是每次 push 都跑：
+#   Pages 部署实打实吃 Actions 分钟数，而 README / 文档 / CI 自身的改动
+#   不会让线上演示站有任何变化，跑了纯属浪费。
+#   注意 paths 里没有列本文件自身——改这个流水线不会自动触发，
+#   要么手动 dispatch，要么等下一次 app/ 的提交（这是刻意的）。
+#
+# 产物：scripts/build_pages.py 自己起服务、爬站、改写站内 URL，把静态站导出到 site/，
+#       再原样交给 upload-pages-artifact。--base-path 缺省 /inkstone，
+#       对应线上 https://flykhan.github.io/inkstone/。
+#
+# 权限按最小化给：
+#   contents: read   只读代码，流水线不推仓库
+#   pages: write     发布 Pages 必需
+#   id-token: write  deploy-pages 走 OIDC 换发布令牌，不能用 PAT 替代
+#
+# 并发：group 固定成 pages，新推送直接取消旧的一次。
+#   演示站只保留「最后一次」的状态，排队没有意义，反而会让旧产物覆盖新产物。
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'scripts/build_pages.py'
+      - 'scripts/seed_demo.py'
+      - 'scripts/demo_posts.py'
+      - 'requirements.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: '3.12'
+  # 与 scripts/build_pages.py 的 --base-path 缺省值保持一致；改了这里要同步改脚本
+  BASE_PATH: /inkstone
+
+jobs:
+  deploy:
+    name: 导出静态站并发布到 Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Pages 的官方发布链路要求走 environment，部署 URL 由 deploy-pages 这一步产出
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: 安装依赖
+        run: |
+          set -eu
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          # 导出脚本要解析 HTML 再改写站内链接，所以额外要 beautifulsoup4。
+          # 它只服务 Pages 导出、不进生产镜像，所以故意不写进 requirements.txt。
+          python -m pip install "beautifulsoup4==4.15.0"
+
+      - name: 导出静态站（scripts/build_pages.py）
+        run: |
+          set -eu
+          # 脚本自己起服务、爬站、改写 URL，成功退出码 0；这里只负责给产物目录
+          python scripts/build_pages.py --out site --base-path "${BASE_PATH}"
+
+      # 上传前最后一关。Pages 上的断链在线上是 404，而 Actions 页面会全是绿的——
+      # 这种「假成功」比直接失败更难发现，所以在上传之前就把产物钉死。
+      - name: 产物健全性检查（缺文件 / 漏加 base-path 的绝对路径）
+        run: |
+          set -eu
+          python - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          SITE = Path("site")
+          BASE_PATH = os.environ.get("BASE_PATH", "/inkstone").rstrip("/")
+          BASE_SEG = BASE_PATH.lstrip("/")
+
+          problems = []
+
+          # 1) 必需产物在不在
+          for rel in ("index.html", "static/style.css"):
+              if not (SITE / rel).is_file():
+                  problems.append(f"缺少必需产物：site/{rel}")
+
+          # 2) 站内绝对路径必须带 base-path。
+          #    站点发布在 /inkstone/ 下，href="/post/x" 这种写法会指到仓库根 → 404。
+          #    协议相对 URL（//cdn.example.com/...）不算站内路径，放行。
+          pattern = re.compile(
+              r"""(?:href|src)\s*=\s*(?P<q>["'])(?P<url>/(?!/)(?!%s(?:/|$|[?#]))[^"']*)(?P=q)"""
+              % re.escape(BASE_SEG)
+          )
+
+          html_files = sorted(SITE.rglob("*.html"))
+          offenders = []
+          for html in html_files:
+              text = html.read_text(encoding="utf-8", errors="replace")
+              for match in pattern.finditer(text):
+                  line = text.count("\n", 0, match.start()) + 1
+                  offenders.append(f"{html}:{line}  {match.group(0)}")
+
+          if offenders:
+              problems.append(
+                  "发现 %d 处未加 %s 前缀的站内绝对路径：\n  %s"
+                  % (len(offenders), BASE_PATH, "\n  ".join(offenders[:20]))
+              )
+
+          # 信息量：产物规模，失败时一眼能看出是不是「导出了个空站」
+          total = sum(1 for _ in SITE.rglob("*") if _.is_file())
+          print(f"site/ 文件总数 {total}，HTML {len(html_files)} 个")
+          for rel in ("index.html", "static/style.css"):
+              p = SITE / rel
+              if p.is_file():
+                  print(f"  {rel}: {p.stat().st_size} 字节")
+
+          if problems:
+              for problem in problems:
+                  print(f"::error::{problem}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"产物健全性检查通过（base-path={BASE_PATH}）")
+          PY
+
+      - name: 产物清单（失败时）
+        if: failure()
+        run: |
+          set -u
+          echo '--- site/ 前 200 个文件 ---'
+          find site -type f 2>/dev/null | sort | head -n 200 || true
+          echo '--- 体积 ---'
+          du -sh site 2>/dev/null || true
+
+      - name: 配置 Pages（actions/configure-pages）
+        uses: actions/configure-pages@v5
+
+      - name: 上传站点产物（site/）
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
