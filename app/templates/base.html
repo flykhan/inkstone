@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-skin="{{ default_skin }}" data-default-skin="{{ default_skin }}" data-default-line-numbers="{{ default_line_numbers }}">
+{#- 版式 / 交互开关全部以 data-* 属性挂在 <html> 上：前台 JS 与 CSS 只读属性、
+    不读库，属性就是唯一契约。取值已由 base_context() 按白名单归一，这里直接输出。 -#}
+<html lang="zh-CN" data-theme="light" data-skin="{{ default_skin }}" data-default-skin="{{ default_skin }}" data-default-line-numbers="{{ default_line_numbers }}"
+      data-show-comments="{{ show_comments }}" data-layout-align="{{ layout_align }}" data-layout-width="{{ layout_width }}" data-layout-toc="{{ layout_toc }}" data-vim-keys="{{ vim_keys }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

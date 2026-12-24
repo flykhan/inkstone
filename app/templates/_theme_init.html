@@ -30,6 +30,41 @@
           : siteLineNumbers
       );
 
+      // 版式 / 交互开关（评论显隐、正文对齐、正文宽度、目录、Vim 键）：
+      // 站点默认值由服务端写成 data-show-comments / data-layout-align /
+      // data-layout-width / data-layout-toc / data-vim-keys，访客在页头「外观」
+      // 菜单里的选择存在 localStorage。这里在样式表之前把本地偏好回写到同一批
+      // 属性上 —— 否则首屏会先按站点默认布局画一帧，再被 app.js 改掉，
+      // 肉眼就是「闪一下才对」。
+      //
+      // 顺带把服务端原值镜像到 data-default-*：属性一旦被本地偏好改写，
+      // 「站点默认」就看不见了，而 app.js 的 default*() 要拿它做回落
+      // （另一标签页删掉 localStorage 键时，得回到站点默认而不是上一个覆盖值）。
+      // 与上面 data-default-skin / data-default-line-numbers 是同一套约定。
+      var switches = [
+        // [localStorage 键, <html> 属性, 允许的取值]
+        ["showcomments", "data-show-comments", ["0", "1"]],
+        ["layoutalign", "data-layout-align", ["center", "left", "right"]],
+        ["layoutwidth", "data-layout-width", ["narrow", "normal", "wide"]],
+        ["layouttoc", "data-layout-toc", ["0", "1"]],
+        ["vimkeys", "data-vim-keys", ["0", "1"]]
+      ];
+      switches.forEach(function (item) {
+        var key = item[0];
+        var attribute = item[1];
+        var allowed = item[2];
+        var siteValue = root.getAttribute(attribute);
+        // 镜像先写：认得出的服务端值才镜像，认不出就交给 app.js 自己兜底，
+        // 不在这里凭空造一个默认值（否则会把后端的白名单归一绕过去）。
+        if (allowed.indexOf(siteValue) !== -1) {
+          root.setAttribute("data-default-" + attribute.slice(5), siteValue);
+        }
+        var storedValue = window.localStorage.getItem(key);
+        if (allowed.indexOf(storedValue) !== -1) {
+          root.setAttribute(attribute, storedValue);
+        }
+      });
+
       var colors = {
         ink: { light: "#fbf9f5", dark: "#131210" },
         nes: { light: "#f2efe4", dark: "#14161c" },

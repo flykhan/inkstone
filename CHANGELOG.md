@@ -26,6 +26,29 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [Unreleased]
+
+### Added
+
+- **外观菜单从 3 组扩到 6 组**：新增「版式 / 内容 / 按键」三组，共 **6 组 21 个按钮**。
+  - **版式**：正文对齐（居中 / 靠左 / 靠右）、正文宽度（窄 620 / 标准 680 / 宽 780px）、章节侧栏（显示 / 隐藏）。三者**只在宽屏 ≥1100px 生效** —— 窄屏本来就是单栏，而且窄屏的目录侧栏是 FAB 底部抽屉，在这里动它等于把手机上的目录一起杀掉。版式组内三个小标题共用组标题 + 次级小标题（`.appearance__label`），不各占一个 `.appearance__group`，否则面板会被组间距撑得更长。
+  - **内容**：评论区显隐（`show_comments`）。关掉只是「不显示」，评论数据、待审队列与已有内容都保留，随时可以打开。
+  - **按键**：Vim 键绑定开关（`vim_keys`，默认关）。
+  - 三组开关的取值以 `<html>` 上的 `data-show-comments` / `data-layout-align` / `data-layout-width` / `data-layout-toc` / `data-vim-keys` 为**唯一契约**：后端按白名单归一后输出，前台 CSS 与 JS 只读属性、不读库（非法值会让属性落到第三种分支上静默失效）。另有 `data-default-*` 镜像，由 `_theme_init.html` 在样式表之前写入 —— 既防首屏闪烁，又让「另一个标签页删掉 `localStorage` 键」时能回落到站点默认而不是上一个覆盖值。偏好分别存 `localStorage["showcomments"|"layoutalign"|"layoutwidth"|"layouttoc"|"vimkeys"]`。
+- **Vim 键绑定**（`vim_keys`，默认关，在「外观 → 按键」里打开）：`j` / `k` 一行（40px）、`d` / `u` 半屏、`f` / 空格 一屏、`b` / `Shift+Space` 上一屏、`gg`（600ms 内连按两次 `g`）顶 / `G` 底、`0` / `$` 横向两端、`H` / `L` 后退 / 前进、`/` 复用命令面板、`?` 快捷键帮助浮层、`r` 刷新、`Esc` 关帮助。三条硬规矩：输入态（`input` / `textarea` / `select` / `contenteditable`）一个键都不拦；带 `Ctrl` / `Cmd` / `Alt` 的组合一律放行（不抢 `Cmd+L` / `Cmd+R` / `Cmd+F`）；帮助浮层与命令面板开着时不抢键。每次按键现读 `<html>` 属性，菜单里随手一按就能开关，不必刷新。
+- **后台设置新增两个分区**：`?section=layout`（版式：正文对齐 / 宽度 / 章节侧栏）与 `?section=keys`（键绑定：Vim 键开关）；`?section=comments` 里多一个「在文章页显示评论区」（`show_comments`）。默认设置键从 16 个增到 **21 个**。
+
+### Changed
+
+- **外观菜单从 3 组扩到 6 组**（21 个按钮），面板 `max-height` 随之从 `min(70vh, 480px)` 放宽到 `min(76vh, 620px)`：6 组内容实测高 791px，480px 只露出 478px。
+- **文章页不再渲染「继续阅读」（相关推荐）与「关于作者」**：两块内容下线，页面更短更安静。`prev_post` / `next_post` 的轨迹条（`.post-nav`）保留不动。
+
+### Fixed
+
+- **海岛报头波浪在动画末尾露出 18px 缺口**：`[data-skin="island"] .masthead::after` 的 `right` 原来是 `calc(clamp(1.125rem, 4vw, 2rem) - 128px)`，元素右边缘只到「容器右边缘 + (128px − padding)」，而漂移动画要走满 128px —— 390px 视口下 padding 是 18px，周期末尾右边缘只剩「容器右边缘 − 18px」，右侧露出缺口后瞬间跳回。改成平的 `right: -128px`：这 128px 是**漂移量**、与容器 padding 无关，只有平值在所有宽度下都对（写成 `calc(clamp(...) - 146px)` 在 1280px 视口下又变成缺 14px）。逐相位实测（0 / 1600 / 3200 / 4800 / 6400 / 6900ms）波浪右边缘 518 → 391.8px，**全部 ≥ 容器宽 390px**。
+- **外观面板把「正文宽度」那一行按钮从中间切断**：新增三组后内容高 791px，而 `max-height: 480px` 只露出 478px，按钮被切成两半，第一眼像渲染 bug 而不是「下面还有内容」。放宽到 620px 后（900px 高视口下 `clientHeight` 618）整个「版式」组完整可见，滚动量减半；矮视口仍受 76vh 约束，不会顶出屏幕。
+- **清掉 `related_posts` 死参数与 `.related` / `.author-box` 死样式**：模板停止渲染后，`routes_public.py` 里那行 `related_posts=repo.related_posts(post, limit=3)` 与 `repo.related_posts()` 已无调用者（`scripts/` 里也没有），一并删除；`style.css` 里两块死样式同步清掉（核查确认已无残留，只剩同名的 `.comment__author` 评论作者名，那是另一个组件）。
+
 ## [2.13.4] - 2026-12-24
 
 ### Fixed

@@ -320,59 +320,6 @@ def get_adjacent_posts(post: dict | None) -> dict:
     }
 
 
-def related_posts(post: dict | None, limit: int = 3) -> list[dict]:
-    """按共享标签数降序、再按发布时间降序挑相关文章，不足时用最新文章补足。
-
-    仅统计已发布文章并排除自身；共享标签数为 0 的文章不会被优先选中，
-    仅在「无标签或匹配不足 limit」时作为最新文章补位。
-    """
-    if not post:
-        return []
-    try:
-        post_id = int(post["id"])
-        limit = int(limit)
-    except (KeyError, TypeError, ValueError):
-        return []
-    if limit <= 0:
-        return []
-    limit = min(limit, 20)
-
-    current_tags = {tag.casefold() for tag in taglist(post.get("tags") or "")}
-    with db.get_conn() as con:
-        rows = con.execute(
-            "SELECT id, slug, title, tags, published_at, created_at, tz_offset FROM posts "
-            "WHERE status = 'published' AND id <> ? "
-            f"ORDER BY {_ORDER_KEY_SQL} DESC, id DESC",
-            (post_id,),
-        ).fetchall()
-
-    # rows 已按发布时间倒序，稳定排序后同一共享数内仍保持时间倒序。
-    candidates: list[tuple[int, dict]] = []
-    for row in rows:
-        shared = len(
-            current_tags.intersection(
-                {tag.casefold() for tag in taglist(row["tags"] or "")}
-            )
-        )
-        candidates.append((shared, _post_brief(row)))
-    matched = sorted(
-        (item for item in candidates if item[0] > 0), key=lambda item: -item[0]
-    )
-    chosen = [brief for _, brief in matched[:limit]]
-
-    # 无标签 / 匹配不足：按最新发布时间补足（去重、排除自身）。
-    if len(chosen) < limit:
-        chosen_ids = {item["id"] for item in chosen}
-        for _, brief in candidates:
-            if len(chosen) >= limit:
-                break
-            if brief["id"] in chosen_ids:
-                continue
-            chosen.append(brief)
-            chosen_ids.add(brief["id"])
-    return chosen
-
-
 def count_posts_by_tag(tag: str) -> int:
     with db.get_conn() as con:
         return con.execute(

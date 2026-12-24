@@ -33,7 +33,7 @@ BUILD_DIST_ARGS ?= --target-python $(PY_TARGET) --target-platform $(CROSS_PLATFO
 ALLOW_CROSS ?= 0
 NFPM    ?= nfpm
 
-.PHONY: help init dev build up down logs ps restart smoke verify md tokens time og version test clean shell dist dist-deb dist-rpm
+.PHONY: help init dev demo build up down logs ps restart smoke verify md tokens time og version test clean shell dist dist-deb dist-rpm
 
 # 出包前核对产物本身：vendor 里的 .so 必须是 ARCH 对应架构、PY_TARGET 对应小版本。
 # 查的是实际文件而不是「构建机是什么」，所以交叉打包（x86 机器上打 arm64 包）也能过。
@@ -62,6 +62,7 @@ help: ## 显示帮助
 	  '' \
 	  '  init     从 .env.example 生成 .env（已存在则跳过）' \
 	  '  dev      本地开发：venv + 演示数据 + 热重载（scripts/dev.sh）' \
+	  '  demo     起一个去个人化的模板演示站：独立库 data/demo/blog.db + 端口 8090' \
 	  '  build    构建 Docker 镜像' \
 	  '  up       后台启动服务（docker compose up -d --build）' \
 	  '  down     停止并移除容器（保留数据卷）' \
@@ -93,6 +94,9 @@ init: ## 从 .env.example 生成 .env
 
 dev: ## 本地开发：venv + 演示数据 + 热重载
 	./scripts/dev.sh
+
+demo: ## 去个人化的模板演示站（独立库 data/demo/blog.db，端口 8090）
+	./scripts/demo.sh
 
 build: ## 构建镜像
 	$(COMPOSE) build

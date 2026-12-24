@@ -557,7 +557,7 @@ SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
                 "label": "评论",
                 "title": "评论",
                 "sub": "访客能不能在文章页留言",
-                "fields": ("allow_comments",),
+                "fields": ("allow_comments", "show_comments"),
             },
         ),
     },
@@ -581,6 +581,26 @@ SETTINGS_SECTION_GROUPS: tuple[dict, ...] = (
                 "title": "代码块",
                 "sub": "代码块在新访客那边的默认表现",
                 "fields": ("default_line_numbers",),
+            },
+            {
+                # 宽屏下的正文与侧栏排布。三个字段都是「同一件事的三个旋钮」，
+                # 所以放在同一个分区里，作者一次就能把版式调完，不用在三个页面
+                # 之间来回跳。对齐 / 宽度 / 目录三选一各占一个字段，互不覆盖。
+                "key": "layout",
+                "label": "版式",
+                "title": "版式",
+                "sub": "宽屏下的正文与侧栏排布",
+                "fields": ("layout_align", "layout_width", "layout_toc"),
+            },
+            {
+                # Vim 键绑定单独成节，不塞进「代码」：代码分区讲的是「代码块怎么
+                # 显示」，键绑定讲的是「键盘怎么用」，两件事的作者心智不一样；
+                # 而且键绑定会抢浏览器与输入框的按键，值得一句独立的说明。
+                "key": "keys",
+                "label": "键绑定",
+                "title": "键绑定",
+                "sub": "键盘快捷键的默认开关",
+                "fields": ("vim_keys",),
             },
         ),
     },
@@ -660,9 +680,28 @@ def settings_page(request: Request):
 # 主题白名单：与 templating.base_context 里那份保持一致（前台也只认这四个值）。
 _SKIN_CHOICES = ("ink", "nes", "island", "bubbletea")
 
+# 版式 / 交互开关的白名单。三处必须一致，改一处就是一处 bug：
+#   ① 这里（保存时把非法 posted 值挡在库外）；
+#   ② templating.base_context（渲染时兜底，防手改数据库）；
+#   ③ 前台 CSS / app.js 认的取值。
+# 保存时归一 + 渲染时再归一，是「双保险」而不是冗余：写库那条挡住正常表单，
+# 渲染那条挡住手改数据库与历史脏数据。
+_LAYOUT_ALIGN_CHOICES = ("center", "left", "right")
+_LAYOUT_WIDTH_CHOICES = ("narrow", "normal", "wide")
+
 # 复选框专属：没勾选时浏览器根本不提交这个键，所以「没出现」必须按「关」处理，
 # 不能像文本字段那样「没出现就保持原值」—— 否则评论开关永远关不掉。
-_SETTINGS_CHECKBOX_FIELDS = frozenset({"allow_comments", "default_line_numbers"})
+# show_comments / layout_toc / vim_keys 同样是「1 / 0」语义的开关，必须一起登记，
+# 漏登记的表现是「勾掉保存后还是 1」——静默失败，页面上完全看不出来。
+_SETTINGS_CHECKBOX_FIELDS = frozenset(
+    {
+        "allow_comments",
+        "default_line_numbers",
+        "show_comments",
+        "layout_toc",
+        "vim_keys",
+    }
+)
 
 
 def _read_checkbox(form, key: str) -> str:
@@ -697,6 +736,18 @@ def _read_featured_count(form, key: str) -> str:
 def _read_default_skin(form, key: str) -> str:
     value = str(form.get(key) or "ink")
     return value if value in _SKIN_CHOICES else "ink"
+
+
+def _read_layout_align(form, key: str) -> str:
+    # 只认 center / left / right：表单被绕过时也不会把 BOGUS 写进库，
+    # 前台 CSS 只认这三个值，写进去只会让对齐静默失效。
+    value = str(form.get(key) or "center")
+    return value if value in _LAYOUT_ALIGN_CHOICES else "center"
+
+
+def _read_layout_width(form, key: str) -> str:
+    value = str(form.get(key) or "normal")
+    return value if value in _LAYOUT_WIDTH_CHOICES else "normal"
 
 
 def _read_site_title(form, key: str) -> str:
@@ -740,6 +791,15 @@ _SETTINGS_FIELD_READERS = {
     # 复用复选框取值函数：没勾选时浏览器不提交这个键，这里统一归一成 "0" / "1"，
     # 与前台 _theme_init.html / app.js 的解释（"1" 才是显示）保持一致。
     "default_line_numbers": _read_checkbox,
+    # 文章页评论区开关：「1 / 0」语义，走复选框取值函数（没提交 = 关）。
+    "show_comments": _read_checkbox,
+    # 宽屏正文对齐 / 宽度：单选与下拉，取值必须落在白名单里。
+    "layout_align": _read_layout_align,
+    "layout_width": _read_layout_width,
+    # 宽屏目录侧栏开关：「1 / 0」语义，同上。
+    "layout_toc": _read_checkbox,
+    # Vim 键绑定开关：「1 / 0」语义，同上。
+    "vim_keys": _read_checkbox,
 }
 
 

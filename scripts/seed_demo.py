@@ -6,6 +6,9 @@
 
 脚本是幂等的：slug 已存在的文章直接跳过，跳过文章时也不会再给它加评论，
 重复执行只会输出「全部跳过」，不会产生重复数据。
+
+站点信息（标题 / 作者 / 简介 / 页脚 / 关于页 / 仓库地址）一律写成占位值，
+演示站不带任何真实作者或域名信息；装好后请在后台「设置」里改成自己的。
 """
 
 from __future__ import annotations
@@ -22,14 +25,19 @@ from app import db, repo  # noqa: E402
 from app.config import settings  # noqa: E402
 from demo_posts import COMMENT_THREADS, POSTS  # noqa: E402
 
-# 站点设置：设计验收用的站点标题、副标题与作者信息。
+# 站点设置：演示站用的站点标题、副标题与作者信息。
+#
+# 这里刻意全部用「占位值」：演示站是要发给别人看的模板站，不能带任何真实
+# 作者 / 域名 / 账号信息。装好之后请在自己的库里改这几项（后台「设置」页）。
 SITE_SETTINGS: dict[str, str] = {
-    "site_title": "砚边",
-    "site_subtitle": "写字的地方",
-    "site_description": "记录读过的书、写过的代码，和一些没地方放的生活碎片。",
-    "author_name": "flykhan",
-    "author_bio": "白天写代码，晚上写字。偶尔跑步，读得比写得多。",
-    "footer_text": "© {year} 砚边 · 慢一点写，慢慢看",
+    "site_title": "砚边 · 示例站",
+    "site_subtitle": "一个用来演示的博客模板",
+    "site_description": "演示站点：一个用 FastAPI 与 SQLite 手工搭起来的博客模板，文章均为示例内容。",
+    "author_name": "示例作者",
+    "author_bio": "这是演示站的占位简介，装好后请在后台「设置」里改成你自己的。",
+    "footer_text": "© {year} 砚边 · 演示站点",
+    # 留空：演示站不放任何真实仓库地址（默认值里带的是作者的 GitHub 账号）。
+    "site_repo_url": "",
     "posts_per_page": "6",
     # 演示站默认走「手动精选」，并标两篇（见 FEATURED_SLUGS）。
     # 不标的话，全新演示库在 manual 策略下精选区是空的 —— 功能本身看不出来。
@@ -39,7 +47,7 @@ SITE_SETTINGS: dict[str, str] = {
     "about_md": (
         "# 关于\n"
         "\n"
-        "你好，我是 flykhan，这个站叫「砚边」。\n"
+        "你好，这是一个演示站点，文章与简介都是占位内容。\n"
         "\n"
         "## 这里放什么\n"
         "\n"
@@ -55,7 +63,8 @@ SITE_SETTINGS: dict[str, str] = {
         "\n"
         "## 站本身\n"
         "\n"
-    "用 FastAPI 与 SQLite 手工搭的，没有前端框架，样式是一份 CSS。"
+        "用 FastAPI 与 SQLite 手工搭的，没有前端框架，样式是一份 CSS。"
+        "这一页是演示内容，装好后请改成你自己的介绍。"
     ),
 }
 
@@ -150,14 +159,14 @@ viewBox="0 0 1024 640" role="img" aria-label="{label}">
   <ellipse cx="742" cy="326" rx="360" ry="300" fill="url(#glow)"/>
   {_shapes(spec["shape"], accent)}
   <text x="72" y="150" font-family="Helvetica, Arial, sans-serif" font-size="15"
-        letter-spacing="4" fill="{accent}" fill-opacity="0.85">ZHI SHANG</text>
+        letter-spacing="4" fill="{accent}" fill-opacity="0.85">DEMO SITE</text>
   <text x="72" y="208" font-family="'Noto Serif CJK SC', 'Songti SC', serif"
         font-size="34" fill="#4d3423">{label}</text>
   <text x="72" y="586" font-family="Helvetica, Arial, sans-serif" font-size="112"
         fill="{accent}" fill-opacity="0.18">{spec["no"]}</text>
   <text x="952" y="588" text-anchor="end" font-family="Helvetica, Arial, sans-serif"
         font-size="16" letter-spacing="2" fill="{accent}"
-        fill-opacity="0.6">zhi.shang</text>
+        fill-opacity="0.6">demo.example</text>
 </svg>
 """
 
@@ -277,7 +286,7 @@ def main() -> int:
     print(f"封面图：{len(covers)} 张 → {uploads_dir}")
     for cover in covers:
         print(f"  - {cover.name} {cover.stat().st_size} 字节")
-    print("设置：site_title/副标题/描述/作者/页脚/每页 6 篇 已更新")
+    print("设置：站点标题/副标题/描述/作者/页脚/关于页/仓库地址 已写成占位值")
     return 0
 
 

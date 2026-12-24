@@ -50,6 +50,50 @@
         <button type="button" class="appearance__option js-linenos-option" data-linenos-value="on" aria-pressed="false">显示</button>
       </div>
     </div>
-    <p class="appearance__hint">主题与代码行号偏好保存在本浏览器；未选择时使用站点默认设置。</p>
+    {#- 版式 / 内容 / 按键三组：只控制「宽屏下正文怎么摆」，属性名与 data-* 取值
+        由 base_context() 归一后挂在 <html> 上，前台 JS 与 style.css 都只读属性。
+        三组之间不再各占一个 .appearance__group 的间距，而是共用一个「版式」组
+        标题 + 次级小标题（.appearance__label），看起来才是一个板块。 -#}
+    <div class="appearance__group">
+      <p class="appearance__title">版式</p>
+
+      <p class="appearance__label">正文对齐</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="正文对齐">
+        <button type="button" class="appearance__option js-align-option" data-align-value="center" aria-pressed="false">居中</button>
+        <button type="button" class="appearance__option js-align-option" data-align-value="left" aria-pressed="false">靠左</button>
+        <button type="button" class="appearance__option js-align-option" data-align-value="right" aria-pressed="false">靠右</button>
+      </div>
+
+      <p class="appearance__label">正文宽度</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="正文宽度">
+        <button type="button" class="appearance__option js-width-option" data-width-value="narrow" aria-pressed="false">窄</button>
+        <button type="button" class="appearance__option js-width-option" data-width-value="normal" aria-pressed="false">标准</button>
+        <button type="button" class="appearance__option js-width-option" data-width-value="wide" aria-pressed="false">宽</button>
+      </div>
+
+      <p class="appearance__label">章节侧栏</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="章节侧栏">
+        <button type="button" class="appearance__option js-toc-option" data-toc-value="1" aria-pressed="false">显示</button>
+        <button type="button" class="appearance__option js-toc-option" data-toc-value="0" aria-pressed="false">隐藏</button>
+      </div>
+    </div>
+
+    <div class="appearance__group">
+      <p class="appearance__title">内容</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="评论区">
+        <button type="button" class="appearance__option js-comments-option" data-comments-value="1" aria-pressed="false">显示评论</button>
+        <button type="button" class="appearance__option js-comments-option" data-comments-value="0" aria-pressed="false">隐藏评论</button>
+      </div>
+    </div>
+
+    <div class="appearance__group">
+      <p class="appearance__title">按键</p>
+      <div class="appearance__choices appearance__choices--row" role="group" aria-label="Vim 键绑定">
+        <button type="button" class="appearance__option js-vim-option" data-vim-value="0" aria-pressed="false">关</button>
+        <button type="button" class="appearance__option js-vim-option" data-vim-value="1" aria-pressed="false">开</button>
+      </div>
+    </div>
+
+    <p class="appearance__hint">主题、版式与按键偏好保存在本浏览器；未选择时使用站点默认设置。版式三档只在宽屏（页面左右有留白时）看得出差别，窄屏是单栏，对齐与侧栏设置不生效。</p>
   </div>
 </details>

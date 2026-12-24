@@ -113,6 +113,20 @@ DEFAULT_SETTINGS = {
     "default_skin": "ink",
     "default_line_numbers": "0",
     "allow_comments": "1" if settings.allow_comments else "0",
+    # 文章页是否显示评论区。默认 "1"：老站一直在显示评论区，升级后不该
+    # 因为多了个开关就悄悄把评论藏起来 —— 「不显示」必须是作者主动选的。
+    "show_comments": "1",
+    # 宽屏正文对齐：center（默认，两端留白对称）/ left（贴左，长文更好扫读）
+    # / right（贴右，少见于中文排版，留一个选项给想试的人）。
+    "layout_align": "center",
+    # 宽屏正文宽度：narrow（窄栏，阅读节奏最稳）/ normal（默认）/ wide（宽栏，
+    # 代码与表格多的文章更划算）。
+    "layout_width": "normal",
+    # 宽屏是否显示右侧章节（目录）侧栏。默认 "1"：长文有目录才好跳。
+    "layout_toc": "1",
+    # 是否启用 Vim 键绑定（j/k 翻页、g/G 首尾等）。默认 "0"：键位会抢走
+    # 浏览器与输入框的按键，不开规矩更保险，想要的人自己在外观里打开。
+    "vim_keys": "0",
 }
 
 WELCOME_MD = """\

@@ -269,6 +269,16 @@
               </span>
             </label>
           </div>
+          <div class="field field--full">
+            <label class="checkbox-field" for="show-comments">
+              <input type="checkbox" id="show-comments" name="show_comments" value="1"
+                     {% if show_comments == "1" %}checked{% endif %}>
+              <span>
+                在文章页显示评论区
+                <span class="checkbox-field__hint">只控制「显示不显示」：关闭后文章页不再出现评论区，但评论本身、待审队列与已有数据都保留，随时可以打开。</span>
+              </span>
+            </label>
+          </div>
           {% elif current_section == "skin" %}
           <div class="field field--full">
             <label class="field__label" for="default-skin">默认主题</label>
@@ -288,6 +298,61 @@
               <span>
                 新访客默认显示代码行号
                 <span class="checkbox-field__hint">只影响还没有本地偏好的访客：访客在页头「外观 → 代码行号」里手动切换后，本地偏好会覆盖这里；清除本站数据或换设备后按此默认值显示。</span>
+              </span>
+            </label>
+          </div>
+          {% elif current_section == "layout" %}
+          {#- 版式三件套：对齐、宽度、目录。三者都只在宽屏（窄屏本来就堆叠）生效，
+              所以提示里统一说明「宽屏」，避免作者在手机宽度下调半天看不出变化。 -#}
+          {% set align_options = [
+            ("center", "居中", "正文两端留白对称。中文长文最稳，也是默认值。"),
+            ("left", "靠左", "正文贴左，右边留白。长文扫读更快，但左右不对称。"),
+            ("right", "靠右", "正文贴右，左边留白。少见，留给想试的人。"),
+          ] %}
+          <div class="field field--full">
+            <span class="field__label" id="layout-align-label">正文对齐方式</span>
+            <div class="order-options" role="radiogroup" aria-labelledby="layout-align-label">
+              {% for value, label, hint in align_options %}
+              <label class="checkbox-field">
+                <input type="radio" name="layout_align" value="{{ value }}"
+                       {% if layout_align == value %}checked{% endif %}>
+                <span>
+                  <span class="checkbox-field__title">{{ label }}</span>
+                  <span class="checkbox-field__hint">{{ hint }}</span>
+                </span>
+              </label>
+              {% endfor %}
+            </div>
+            <p class="field__hint">只在宽屏（有左右留白时）生效。</p>
+          </div>
+          {% set width_value = layout_width %}
+          <div class="field">
+            <label class="field__label" for="layout-width">正文宽度</label>
+            <select class="input" id="layout-width" name="layout_width">
+              <option value="narrow" {% if width_value == "narrow" %}selected{% endif %}>窄（阅读节奏最稳）</option>
+              <option value="normal" {% if width_value == "normal" %}selected{% endif %}>标准（默认）</option>
+              <option value="wide" {% if width_value == "wide" %}selected{% endif %}>宽（代码与表格多的文章更划算）</option>
+            </select>
+            <p class="field__hint">宽屏下正文的最大宽度。</p>
+          </div>
+          <div class="field field--full">
+            <label class="checkbox-field" for="layout-toc">
+              <input type="checkbox" id="layout-toc" name="layout_toc" value="1"
+                     {% if layout_toc == "1" %}checked{% endif %}>
+              <span>
+                宽屏显示右侧章节（目录）侧栏
+                <span class="checkbox-field__hint">关闭后宽屏只剩正文，页面更干净；窄屏本来就不显示侧栏，不受影响。</span>
+              </span>
+            </label>
+          </div>
+          {% elif current_section == "keys" %}
+          <div class="field field--full">
+            <label class="checkbox-field" for="vim-keys">
+              <input type="checkbox" id="vim-keys" name="vim_keys" value="1"
+                     {% if vim_keys == "1" %}checked{% endif %}>
+              <span>
+                启用 Vim 键绑定
+                <span class="checkbox-field__hint">打开后可用 j / k 在文章间移动、g / G 跳到首尾等。键位会占用浏览器与输入框的按键，不需要就保持关闭。</span>
               </span>
             </label>
           </div>

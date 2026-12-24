@@ -139,45 +139,10 @@
       <div class="toc-scrim" id="toc-scrim" aria-hidden="true"></div>
     </article>
 
-    {% if related_posts %}
-      <section class="related" aria-labelledby="related-title">
-        <div class="section-head">
-          <h2 class="section-head__title" id="related-title">继续阅读</h2>
-          <span class="section-head__meta">{{ related_posts|length }} 篇</span>
-        </div>
-        <ul class="related__list">
-          {% for related in related_posts %}
-            <li class="related__item">
-              <a class="related__link" href="/post/{{ related.slug|urlencode }}">
-                <time class="related__date" datetime="{{ related.published_at }}">{{ related.published_at|recorded_date(related.tz_offset, "%Y-%m-%d") }}</time>
-                <span class="related__title">{{ related.title }}</span>
-              </a>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
-
-    <section class="author-box" aria-label="作者信息">
-      {% if site.author_avatar %}
-        <img class="avatar avatar--lg" src="{{ site.author_avatar }}" alt=""
-             width="48" height="48" loading="lazy" decoding="async">
-      {% else %}
-        <span class="avatar avatar--lg" aria-hidden="true">{{ site.author_name[0] if site.author_name else "砚" }}</span>
-      {% endif %}
-      <div class="author-box__body">
-        <p class="author-box__name">{{ site.author_name }}</p>
-        {% if site.author_bio %}<p class="author-box__bio">{{ site.author_bio }}</p>{% endif %}
-        <p class="author-box__links">
-          <a href="/about">关于作者</a>
-          <span aria-hidden="true">·</span>
-          <a href="/feed.xml">订阅 RSS</a>
-          <span aria-hidden="true">·</span>
-          <a href="/">全部文章</a>
-        </p>
-      </div>
-    </section>
-
+    {#- 「继续阅读」（相关推荐）与「关于作者」两块已下线：正文读完直接进评论，
+        页面更短更安静。related_posts 仍由 routes_public.py 传进模板，这里不再渲染
+        （路由没动，要不要顺手清掉由那边决定）；style.css 里 .related / .author-box
+        的规则已同步删除。 -#}
     <section class="comments" id="comments" aria-labelledby="comments-title">
       <div class="section-head">
         <h2 class="section-head__title" id="comments-title">评论</h2>

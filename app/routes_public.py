@@ -376,7 +376,6 @@ def post_detail(request: Request, slug: str):
         breadcrumb_jsonld=_breadcrumb_jsonld(post, site),
         prev_post=adjacent["prev"],
         next_post=adjacent["next"],
-        related_posts=repo.related_posts(post, limit=3),
     )
 
 

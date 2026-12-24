@@ -10,6 +10,8 @@
  *   7. 复制链接
  *   8. 即时搜索（/search 页）
  *   9. 命令面板（⌘K / Ctrl+K / “/”）
+ *  1b. 版式 / 交互开关（评论显隐、对齐、宽度、目录、Vim 键）
+ *  10. Vim 键绑定（j/k/d/u/f/b/gg/G/0/$/H/L///?/r）
  * 所有增强都是渐进式的：禁用 JS 时页面依然可用。
  */
 (function () {
@@ -135,6 +137,18 @@
     meta.setAttribute("content", skinColors[root.getAttribute("data-theme") === "dark" ? "dark" : "light"]);
   }
 
+  /* 一组「二选一 / 多选一」按钮的 aria-pressed 同步：按钮上的 data-* 值
+     与当前生效值相等即为按下。值一律从 <html> 属性读 —— 属性是唯一真源，
+     按钮状态只是它的镜像，这样不会出现「按钮显示按下、页面却没变」的错位。 */
+  function syncChoiceButtons(selector, valueAttribute, current) {
+    $$(selector).forEach(function (button) {
+      button.setAttribute(
+        "aria-pressed",
+        button.getAttribute(valueAttribute) === current ? "true" : "false"
+      );
+    });
+  }
+
   function syncAppearance() {
     var skin = currentSkin();
     var themeMode = readStoredTheme() || "system";
@@ -148,6 +162,11 @@
     $$(".js-linenos-option").forEach(function (button) {
       button.setAttribute("aria-pressed", button.getAttribute("data-linenos-value") === lineNumbers ? "true" : "false");
     });
+    syncChoiceButtons(".js-comments-option", "data-comments-value", root.getAttribute("data-show-comments"));
+    syncChoiceButtons(".js-align-option", "data-align-value", root.getAttribute("data-layout-align"));
+    syncChoiceButtons(".js-width-option", "data-width-value", root.getAttribute("data-layout-width"));
+    syncChoiceButtons(".js-toc-option", "data-toc-value", root.getAttribute("data-layout-toc"));
+    syncChoiceButtons(".js-vim-option", "data-vim-value", root.getAttribute("data-vim-keys"));
   }
 
   function closeAppearance(element) {
@@ -277,6 +296,194 @@
     }
   }
 
+  /* ------------------------------------------- 1b. 版式 / 交互开关（5 项） */
+
+  // 契约：服务端把站点默认值写成 <html> 上的 data-show-comments / data-layout-align /
+  // data-layout-width / data-layout-toc / data-vim-keys；访客在页头「外观」菜单里的
+  // 选择写 localStorage（键名见下面 5 个 KEY），再回写到同一批属性上。
+  // 属性是唯一真源（CSS 只认属性，不认 storage），localStorage 只负责
+  // 「记住这个浏览器选过什么」—— 与上面 skin / theme / linenos 是同一套分工。
+  //
+  // 为什么 default*() 读的是 data-default-* 镜像、而不是当前属性：
+  // _theme_init.html 在样式表之前就会按本地偏好改写这批属性（不改会先闪一帧
+  // 站点默认布局再跳一下），改写之后当前属性就不再是站点默认了。镜像在那次
+  // 改写之前写入，才拿得到真值 —— 否则另一标签页删掉 localStorage 键时，
+  // 本页会回落到「上一个覆盖值」而不是站点默认（与 data-default-skin 同一套约定）。
+  var SHOW_COMMENTS_KEY = "showcomments";
+  var LAYOUT_ALIGN_KEY = "layoutalign";
+  var LAYOUT_WIDTH_KEY = "layoutwidth";
+  var LAYOUT_TOC_KEY = "layouttoc";
+  var VIM_KEYS_KEY = "vimkeys";
+
+  // 取值白名单：与后端 templating.py 的 _whitelist_setting 保持同一套解释，
+  // 手改 storage 写进脏值时按「没选过」处理，不会把属性写成前端认不出的分支。
+  var COMMENT_VALUES = ["0", "1"];
+  var ALIGN_VALUES = ["center", "left", "right"];
+  var WIDTH_VALUES = ["narrow", "normal", "wide"];
+  var TOC_VALUES = ["0", "1"];
+  var VIM_VALUES = ["0", "1"];
+
+  function readStoredChoice(key, allowed) {
+    try {
+      var value = window.localStorage.getItem(key);
+      return allowed.indexOf(value) !== -1 ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /* 站点默认：优先读 _theme_init.html 写的镜像；镜像缺失（老缓存页面、
+     那段脚本被拦）时回落到当前属性 —— 那种情况下属性还没被本地覆盖改写过，
+     值就是站点默认；再认不出才用调用方给的兜底值。 */
+  function siteDefault(mirror, attribute, allowed, fallback) {
+    var mirrored = root.getAttribute(mirror);
+    if (allowed.indexOf(mirrored) !== -1) {
+      return mirrored;
+    }
+    var current = root.getAttribute(attribute);
+    return allowed.indexOf(current) !== -1 ? current : fallback;
+  }
+
+  function readStoredShowComments() {
+    return readStoredChoice(SHOW_COMMENTS_KEY, COMMENT_VALUES);
+  }
+
+  function defaultShowComments() {
+    return siteDefault("data-default-show-comments", "data-show-comments", COMMENT_VALUES, "1");
+  }
+
+  /* 属性是唯一真源：先落属性（CSS 立刻生效），再按调用方意愿写 localStorage。
+     启动那次 persist 必须是 false —— 把读出来的值写回去，后台改站点默认就永远
+     不生效了（这是 skin / theme / linenos 踩过的同一个坑，保持一致）。 */
+  function applyShowComments(value, options) {
+    var settings = options || {};
+    var next = value === "0" ? "0" : "1";
+    root.setAttribute("data-show-comments", next);
+    if (settings.persist) {
+      persistValue(SHOW_COMMENTS_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  function readStoredLayoutAlign() {
+    return readStoredChoice(LAYOUT_ALIGN_KEY, ALIGN_VALUES);
+  }
+
+  function defaultLayoutAlign() {
+    return siteDefault("data-default-layout-align", "data-layout-align", ALIGN_VALUES, "center");
+  }
+
+  function applyLayoutAlign(value, options) {
+    var settings = options || {};
+    var next = ALIGN_VALUES.indexOf(value) !== -1 ? value : "center";
+    root.setAttribute("data-layout-align", next);
+    if (settings.persist) {
+      persistValue(LAYOUT_ALIGN_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  function readStoredLayoutWidth() {
+    return readStoredChoice(LAYOUT_WIDTH_KEY, WIDTH_VALUES);
+  }
+
+  function defaultLayoutWidth() {
+    return siteDefault("data-default-layout-width", "data-layout-width", WIDTH_VALUES, "normal");
+  }
+
+  function applyLayoutWidth(value, options) {
+    var settings = options || {};
+    var next = WIDTH_VALUES.indexOf(value) !== -1 ? value : "normal";
+    root.setAttribute("data-layout-width", next);
+    if (settings.persist) {
+      persistValue(LAYOUT_WIDTH_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  function readStoredLayoutToc() {
+    return readStoredChoice(LAYOUT_TOC_KEY, TOC_VALUES);
+  }
+
+  function defaultLayoutToc() {
+    return siteDefault("data-default-layout-toc", "data-layout-toc", TOC_VALUES, "1");
+  }
+
+  function applyLayoutToc(value, options) {
+    var settings = options || {};
+    var next = value === "0" ? "0" : "1";
+    root.setAttribute("data-layout-toc", next);
+    if (settings.persist) {
+      persistValue(LAYOUT_TOC_KEY, next);
+    }
+    syncAppearance();
+  }
+
+  function readStoredVimKeys() {
+    return readStoredChoice(VIM_KEYS_KEY, VIM_VALUES);
+  }
+
+  function defaultVimKeys() {
+    return siteDefault("data-default-vim-keys", "data-vim-keys", VIM_VALUES, "0");
+  }
+
+  function applyVimKeys(value, options) {
+    var settings = options || {};
+    var next = value === "1" ? "1" : "0";
+    root.setAttribute("data-vim-keys", next);
+    if (settings.persist) {
+      persistValue(VIM_KEYS_KEY, next);
+    }
+    // Vim 键的开关是「按键时现读属性」（见第 11 节），这里只落属性即可。
+    syncAppearance();
+  }
+
+  // 首屏：本地偏好优先，没有就用站点默认（_theme_init.html 已经先跑过一遍，
+  // 这里是「JS 活着」的兜底，也负责把按钮的 aria-pressed 同步出来）。
+  applyShowComments(readStoredShowComments() || defaultShowComments(), { persist: false });
+  applyLayoutAlign(readStoredLayoutAlign() || defaultLayoutAlign(), { persist: false });
+  applyLayoutWidth(readStoredLayoutWidth() || defaultLayoutWidth(), { persist: false });
+  applyLayoutToc(readStoredLayoutToc() || defaultLayoutToc(), { persist: false });
+  applyVimKeys(readStoredVimKeys() || defaultVimKeys(), { persist: false });
+
+  $$(".js-comments-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyShowComments(button.getAttribute("data-comments-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-align-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyLayoutAlign(button.getAttribute("data-align-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-width-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyLayoutWidth(button.getAttribute("data-width-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-toc-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyLayoutToc(button.getAttribute("data-toc-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  $$(".js-vim-option").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyVimKeys(button.getAttribute("data-vim-value"), { persist: true });
+      closeAppearance(button);
+    });
+  });
+
+  /* 多标签页同步：另一个标签页改了这个浏览器里的偏好，本页跟着改。
+     键被删掉时（DevTools 里 clear、隐私模式回收）回落到站点默认，而不是
+     停在「上一个覆盖值」—— 这就是 default*() 要读 data-default-* 镜像的原因。 */
   window.addEventListener("storage", function (event) {
     if (event.key === SKIN_KEY) {
       applySkin(readStoredSkin() || defaultSkin(), { persist: false });
@@ -284,6 +491,16 @@
       applyTheme(readStoredTheme() || systemTheme(), { persist: false });
     } else if (event.key === LINENOS_KEY) {
       applyLineNumbers(readStoredLineNumbers() || defaultLineNumbers(), { persist: false });
+    } else if (event.key === SHOW_COMMENTS_KEY) {
+      applyShowComments(readStoredShowComments() || defaultShowComments(), { persist: false });
+    } else if (event.key === LAYOUT_ALIGN_KEY) {
+      applyLayoutAlign(readStoredLayoutAlign() || defaultLayoutAlign(), { persist: false });
+    } else if (event.key === LAYOUT_WIDTH_KEY) {
+      applyLayoutWidth(readStoredLayoutWidth() || defaultLayoutWidth(), { persist: false });
+    } else if (event.key === LAYOUT_TOC_KEY) {
+      applyLayoutToc(readStoredLayoutToc() || defaultLayoutToc(), { persist: false });
+    } else if (event.key === VIM_KEYS_KEY) {
+      applyVimKeys(readStoredVimKeys() || defaultVimKeys(), { persist: false });
     }
   });
 
@@ -1583,4 +1800,299 @@
       }
     });
   }
+
+  /* ---------------------------------------------------------- 10. Vim 键绑定 */
+
+  // 开关：<html data-vim-keys="1"> 才生效（站点默认 0，访客可在「外观」菜单里开）。
+  // 每次按键都现读属性 —— 这样菜单里随手一按就能开/关，不必刷新页面。
+  //
+  // 三条硬规矩（少一条就会咬人）：
+  //   1. 输入态一个键都不拦。焦点在 input / textarea / select / contenteditable
+  //      里时，j / k / f 都是正常字符，拦了用户就打不出字（搜索框里按 j 必须出 j）。
+  //   2. 带 Ctrl / Cmd / Alt 的组合一律放行。否则会抢掉 Cmd+L（地址栏）、
+  //      Cmd+R（刷新）、Cmd+F（查找）这些浏览器快捷键。
+  //   3. 复用现有的命令面板与对话框。「/」走 openCmdk，帮助浮层用原生 <dialog>
+  //      并套用 .cmdk 那套类名（自带四套皮肤的 token 配色），不另起一套浮层实现。
+  var VIM_LINE_HEIGHT = 40;  // 一行 ≈ 40px，与正文行高同量级，滚轮一格的体感
+  var VIM_GG_WINDOW = 600;   // 连按两次 g 的间隔上限（毫秒）
+  var VIM_HELP_ID = "vim-help";
+  var vimHelp = null;        // 首次按 ? 时才建，没开过就别在 DOM 里多一段
+  var vimLastG = 0;          // 上一个 g 的时间戳，用来认「gg」
+
+  var VIM_HELP_ROWS = [
+    ["j", "向下滚动一行"],
+    ["k", "向上滚动一行"],
+    ["d", "向下滚动半屏"],
+    ["u", "向上滚动半屏"],
+    ["f / Space", "向下滚动一屏"],
+    ["b / Shift+Space", "向上滚动一屏"],
+    ["gg", "跳到页面顶部"],
+    ["G", "跳到页面底部"],
+    ["0", "横向滚到最左"],
+    ["$", "横向滚到最右"],
+    ["H", "浏览器后退"],
+    ["L", "浏览器前进"],
+    ["/", "打开站内搜索（命令面板）"],
+    ["?", "打开这份快捷键帮助"],
+    ["r", "刷新页面"],
+    ["Esc", "关闭帮助浮层"],
+  ];
+
+  function vimEnabled() {
+    return root.getAttribute("data-vim-keys") === "1";
+  }
+
+  /* 焦点是不是在「打字的地方」。用 document.activeElement 判断（而不是只看
+     event.target）：键盘事件的 target 一定是聚焦元素，但 contenteditable 里
+     嵌了子元素时，activeElement 才是那个可编辑容器，判断更稳。 */
+  function isTypingTarget(element) {
+    if (!element || !element.tagName) {
+      return false;
+    }
+    var tag = element.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+      return true;
+    }
+    return element.isContentEditable === true;
+  }
+
+  /* 空格在聚焦按钮 / 链接 / 摘要时是「激活这个控件」，不是「翻一屏」。
+     抢过来键盘用户就点不了按钮了，所以这类元素上把空格让给浏览器。 */
+  function isActivatable(element) {
+    if (!element || !element.tagName) {
+      return false;
+    }
+    var tag = element.tagName;
+    if (tag === "BUTTON" || tag === "A" || tag === "SUMMARY") {
+      return true;
+    }
+    var role = element.getAttribute("role");
+    return role === "button" || role === "link";
+  }
+
+  // 尊重「减少动态效果」：开了就用瞬时滚动，否则平滑滚动（复用第 1 节的 reduceMotion）。
+  function vimBehavior() {
+    return reduceMotion.matches ? "auto" : "smooth";
+  }
+
+  function vimScrollBy(deltaY) {
+    window.scrollBy({ top: deltaY, behavior: vimBehavior() });
+  }
+
+  /* top / left 只传需要的那一个：scrollBy / scrollTo 缺省的分量按 0 处理，
+     所以「横向滚到最左」不会顺带把纵向位置也归零。 */
+  function vimScrollTo(position) {
+    var options = { behavior: vimBehavior() };
+    if (typeof position.top === "number") {
+      options.top = position.top;
+    }
+    if (typeof position.left === "number") {
+      options.left = position.left;
+    }
+    window.scrollTo(options);
+  }
+
+  /* 帮助浮层的骨架。类名全部复用命令面板那套（.cmdk / .cmdk__panel /
+     .cmdk__field / .cmdk__hint / .cmdk__results / .cmdk__item），所以零新增 CSS
+     就能跟上四套皮肤；vimhelp__* 只是留给样式微调的钩子。 */
+  function buildVimHelp() {
+    var dialog = doc.createElement("dialog");
+    dialog.className = "cmdk vimhelp";
+    dialog.id = VIM_HELP_ID;
+    dialog.setAttribute("aria-label", "快捷键帮助");
+
+    var panel = doc.createElement("div");
+    panel.className = "cmdk__panel";
+
+    var field = doc.createElement("div");
+    field.className = "cmdk__field";
+    var title = doc.createElement("span");
+    title.className = "vimhelp__title";
+    title.textContent = "快捷键";
+    // 关闭按钮沿用 .cmdk__esc 的样子，可访问名里带上可见的 ESC（与命令面板同理，
+    // 否则 axe 会报 label-content-name-mismatch）。
+    var closeButton = doc.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "cmdk__esc";
+    closeButton.textContent = "ESC";
+    closeButton.setAttribute("aria-label", "关闭快捷键帮助 Esc");
+    closeButton.addEventListener("click", function () {
+      closeVimHelp();
+    });
+    field.appendChild(title);
+    field.appendChild(closeButton);
+
+    var hint = doc.createElement("p");
+    hint.className = "cmdk__hint";
+    hint.textContent = "Vim 键绑定已开启；在输入框里不生效，带 Ctrl / Cmd / Alt 的组合也不拦。";
+
+    var list = doc.createElement("ul");
+    list.className = "cmdk__results vimhelp__list";
+    list.setAttribute("aria-label", "快捷键列表");
+    VIM_HELP_ROWS.forEach(function (row) {
+      var item = doc.createElement("li");
+      item.className = "cmdk__item vimhelp__row";
+      // 键与说明同一行：16 条两行排会把 620px 的浮层撑成两屏，一屏排得下才像
+      // 「速查表」。键用 <kbd>（等宽），说明用 span，两者都是行内元素，
+      // 不需要额外 CSS 就能排成一行；vimhelp__* 留给以后想对齐成两列的样式。
+      var key = doc.createElement("kbd");
+      key.className = "vimhelp__key";
+      key.textContent = row[0];
+      var desc = doc.createElement("span");
+      desc.className = "vimhelp__desc";
+      desc.textContent = "\u00a0\u00a0" + row[1];
+      item.appendChild(key);
+      item.appendChild(desc);
+      list.appendChild(item);
+    });
+
+    panel.appendChild(field);
+    panel.appendChild(hint);
+    panel.appendChild(list);
+    dialog.appendChild(panel);
+
+    // 点遮罩关闭：原生 <dialog> 的点击目标是 dialog 自己（面板外那一圈），
+    // 面板内部的点击会被面板吃掉，所以只认 target === dialog。
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) {
+        closeVimHelp();
+      }
+    });
+    // Esc 走浏览器自己的关闭路径，不经过 closeVimHelp，所以统一在 close 里收尾。
+    dialog.addEventListener("close", function () {
+      dialog.classList.remove("is-open");
+    });
+    doc.body.appendChild(dialog);
+    return dialog;
+  }
+
+  function openVimHelp() {
+    if (!vimHelp) {
+      vimHelp = buildVimHelp();
+    }
+    if (typeof vimHelp.showModal === "function" && !vimHelp.open) {
+      vimHelp.showModal();
+    }
+    vimHelp.classList.add("is-open");
+    // 焦点交给关闭按钮：读屏一进来就知道这是个对话框，Esc / Tab 也都有落点。
+    var closeButton = $(".cmdk__esc", vimHelp);
+    if (closeButton) {
+      closeButton.focus();
+    }
+  }
+
+  function closeVimHelp() {
+    if (!vimHelp) {
+      return;
+    }
+    if (vimHelp.open) {
+      vimHelp.close();
+    }
+    vimHelp.classList.remove("is-open");
+  }
+
+  function onVimKeydown(event) {
+    if (!vimEnabled()) {
+      return;
+    }
+    // 别的处理器已经处理过（例如命令面板那个「/」）就别插一脚。
+    if (event.defaultPrevented) {
+      return;
+    }
+    var key = event.key;
+    var isSpace = key === " " || key === "Spacebar";
+
+    // 帮助浮层开着时只认 Esc / ?：其余键一律不碰（浮层里的按钮还要用空格和回车）。
+    if (vimHelp && vimHelp.open) {
+      if (key === "Escape" || key === "?") {
+        event.preventDefault();
+        closeVimHelp();
+      }
+      return;
+    }
+    // 命令面板开着时同样不抢键：面板里的 ↑↓ 选结果、回车跳转都有自己的语义。
+    if (cmdk && cmdk.open) {
+      return;
+    }
+    // 规矩 1：输入态让路。
+    if (isTypingTarget(doc.activeElement) || isTypingTarget(event.target)) {
+      return;
+    }
+    // 规矩 2：带修饰键的组合放行（Shift 不算 —— G / $ / ? / Shift+Space 都要它）。
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (isSpace && isActivatable(doc.activeElement)) {
+      return;
+    }
+    // gg 必须是「连按」：任何其他键都把等待状态清掉。
+    if (key !== "g") {
+      vimLastG = 0;
+    }
+
+    var halfPage = Math.max(160, Math.round(window.innerHeight / 2));
+    var fullPage = Math.max(240, window.innerHeight);
+
+    if (key === "j") {
+      event.preventDefault();
+      vimScrollBy(VIM_LINE_HEIGHT);
+    } else if (key === "k") {
+      event.preventDefault();
+      vimScrollBy(-VIM_LINE_HEIGHT);
+    } else if (key === "d") {
+      event.preventDefault();
+      vimScrollBy(halfPage);
+    } else if (key === "u") {
+      event.preventDefault();
+      vimScrollBy(-halfPage);
+    } else if (key === "f") {
+      event.preventDefault();
+      vimScrollBy(fullPage);
+    } else if (key === "b") {
+      event.preventDefault();
+      vimScrollBy(-fullPage);
+    } else if (isSpace) {
+      event.preventDefault();
+      vimScrollBy(event.shiftKey ? -fullPage : fullPage);
+    } else if (key === "g") {
+      event.preventDefault();
+      var now = Date.now();
+      if (now - vimLastG <= VIM_GG_WINDOW) {
+        vimLastG = 0;
+        vimScrollTo({ top: 0 });
+      } else {
+        vimLastG = now;
+      }
+    } else if (key === "G") {
+      event.preventDefault();
+      vimScrollTo({ top: doc.documentElement.scrollHeight });
+    } else if (key === "0") {
+      event.preventDefault();
+      vimScrollTo({ left: 0 });
+    } else if (key === "$") {
+      event.preventDefault();
+      vimScrollTo({ left: doc.documentElement.scrollWidth });
+    } else if (key === "H") {
+      event.preventDefault();
+      window.history.back();
+    } else if (key === "L") {
+      event.preventDefault();
+      window.history.forward();
+    } else if (key === "/") {
+      event.preventDefault();
+      if (typeof openCmdk === "function") {
+        openCmdk("");
+      }
+    } else if (key === "?") {
+      event.preventDefault();
+      openVimHelp();
+    } else if (key === "r") {
+      event.preventDefault();
+      window.location.reload();
+    }
+    // Esc 在帮助浮层没开时不归 Vim 管：关掉外观菜单那套交给原有逻辑，
+    // 这里什么都不做（也不 preventDefault）。
+  }
+
+  doc.addEventListener("keydown", onVimKeydown);
 })();
