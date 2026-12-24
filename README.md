@@ -261,13 +261,13 @@ docker compose up -d --build   # the blog-data volume is kept
 Image: `flykhan/inkstone` (linux/amd64 + linux/arm64 multi-arch), manifest list digest:
 
 ```
-sha256:2cec51b4395288232ced7ed8e756ae141dd175d5e333239b227c0b733e823ae2
+sha256:011c9c0c241767296a9d8af75b118fa032b0e7d93b124e571c2d374d91ff2902
 ```
 
 
 | Tag | Notes |
 |---|---|
-| `2.13.4` | Pinned version (current latest: TOC scroll-offset fix) |
+| `2.14.0` | Pinned version (current latest: TOC scroll-offset fix) |
 | `2.13.1` | Terminal skin mobile misalignment fix |
 | `2.13.0` | Terminal skin + code line numbers + configurable featured block + sectioned settings + 8-combination color validation |
 | `2.12.1` | Island skin code-block text color fix (`.prose pre code` no longer inherits the body ink color) |

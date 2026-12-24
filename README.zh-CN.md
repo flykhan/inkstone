@@ -262,13 +262,13 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:2cec51b4395288232ced7ed8e756ae141dd175d5e333239b227c0b733e823ae2
+sha256:011c9c0c241767296a9d8af75b118fa032b0e7d93b124e571c2d374d91ff2902
 ```
 
 
 | Tag | 说明 |
 |---|---|
-| `2.13.4` | 固定版本（当前最新：目录跳转偏移修复） |
+| `2.14.0` | 固定版本（当前最新：目录跳转偏移修复） |
 | `2.13.1` | 终端皮肤手机端错位修复 |
 | `2.13.0` | 终端皮肤 + 代码行号 + 精选可配置 + 设置分层级 + 8 种组合配色校验 |
 | `2.12.1` | 海岛皮肤的代码块字色修正（`.prose pre code` 不再跟着正文墨色走） |
