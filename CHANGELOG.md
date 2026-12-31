@@ -26,6 +26,25 @@
 - 预发布写成 `X.Y.Z-rc.1` 这类形式，发布流水线会自动标成 prerelease。
 - 带破坏性的版本必须在那一节里写清「升级步骤」，别只写「注意兼容」。
 
+## [2.19.0] - 2026-12-31
+
+### Added
+
+- **原生 Mermaid 图表**：` ```mermaid ` 围栏代码块不再当普通代码块做语法高亮，而是渲染成可交互的流程图 / 时序图 / 饼图等。服务端只产出结构与无障碍名称，真正画图在浏览器里完成。
+  - **渲染层**：`pymdownx.superfences` 的 `custom_fences` 把 mermaid 映射到 `<div class="mermaid" role="img" aria-label="Mermaid 流程图">源码</div>`。源码 HTML 转义后作为**文本节点**留在 div 里（浏览器端 mermaid 读 `textContent` 拿原始源码），**JS 没跑起来时读者看到的是源码本身而不是空白**。`aria-label` 按首行声明推断图类型（`flowchart TD` → 「流程图」、`sequenceDiagram` → 「时序图」、`pie` → 「饼图」等，认不出退回「图表」），屏幕阅读器念得出这是个什么图。
+  - **渲染库**：mermaid **11.17.2** 的官方预编译 IIFE 单文件（3.5 MB，gzip 后约 957 KB）打包进 `app/static/vendor/mermaid/`，同目录附 LICENSE 与升级步骤。**站点无 CDN 依赖** —— 图表渲染库不允许走外网。
+  - **按需加载**：`app/static/mermaid.js` 先看本页有没有 `.mermaid` 元素，没有就**一个字节都不下载**（列表页、标签页、归档页都不受影响），有才动态插入脚本。
+  - **主题跟随**：mermaid 的 `theme` 只用自带的 `default` / `dark` 两档跟随站点明暗，皮肤差异（纸墨 / NES / 海岛 / 终端）通过 `themeVariables` 从运行时 CSS 变量现算（`--bg` / `--ink` / `--accent` / `--accent-soft` / `--muted` / `--surface` / `--surface-2` / `--font-sans` / `--font-mono`），**四套皮肤自动跟随，不必为每套皮肤写一份覆盖**；`MutationObserver` 盯 `data-theme` / `data-skin`，切换主题或皮肤时图表跟正文一起重画。
+  - **多张图安全**：初始化带 `deterministicIds: true`，保证同一毫秒内渲染多张图时生成的 id 不撞车；mermaid 自带的 `startOnLoad` 被关掉 —— 除了 `initialize({startOnLoad: false})`，还得显式把 `window.mermaid.startOnLoad` 置为 `false`（命名空间上那个属性默认 `true`，`contentLoaded` 会拿它判断并再触发一次渲染），否则会多出一次并发的 `run()`。
+  - **坏图降级**：画之前先用 `mermaid.parse()` 预检，语法错误的图保持源码态，**不把 mermaid 的「Syntax error」报错块泄漏到页面**。
+  - `nl2br` 不会把 mermaid 源码的换行转成 `<br>`：nl2br 是行内 pattern，而围栏内容在进入行内解析之前已被 superfences stash 成占位符，换行不经过它。这条结论由 `scripts/check_markdown.py` 的断言守住。
+- 测试：`scripts/check_markdown.py` 新增 **41 条** mermaid 断言（总数 136 → 177），覆盖容器结构、`aria-label` 的图类型推断、源码 HTML 转义、nl2br 不干扰换行、多张图与坏图等路径。
+
+### Changed
+
+- `app/templates/base.html` 引入 `app/static/mermaid.js`（页面级脚本，与 `about.js` / `admin-extra.js` 同一模式，能吃到 `IMMUTABLE_CACHE`）。
+- `app/static/style.css` 新增「16c. mermaid 图表」段。同一个 `.mermaid` 容器有两种状态，靠 JS 打的 `data-mermaid` 属性区分：**未渲染**（无 JS / 脚本还没加载完 / 画图抛错）退化成「源码块」视觉（等宽字 + `--surface-2` 纸底 + 横向滚动，换行与缩进保留），读者至少看得到图怎么画的；**已渲染**（`data-mermaid="rendered"`）撤掉源码块视觉，容器只留排版职责。CSS **不给 SVG 写任何颜色**，配色全交给运行时 `themeVariables`。
+
 ## [2.18.0] - 2026-12-24
 
 ### Added

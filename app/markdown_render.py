@@ -5,12 +5,18 @@
 
 - 内置：tables、sane_lists、nl2br、footnotes、def_list、abbr、attr_list、
   md_in_html、admonition、toc（标题自动 id）
-- pymdownx：superfences（围栏代码）、highlight（Pygments 服务端着色）、
-  tasklist、details、tilde（~~删除~~ / ~下标~）、caret（^^下划线^^ / ^上标^）、
-  mark（==高亮==）、arithmatex（识别数学，交给 markdown_math 转 MathML）
+- pymdownx：superfences（围栏代码 + mermaid 图表）、highlight（Pygments
+  服务端着色）、tasklist、details、tilde（~~删除~~ / ~下标~）、caret（^^下划线^^ /
+  ^上标^）、mark（==高亮==）、arithmatex（识别数学，交给 markdown_math 转 MathML）
+
+```mermaid 围栏不走代码块，而是输出 <div class="mermaid">源码</div>：
+服务端只产出结构与无障碍名称，真正画图在浏览器里由本地打包的 mermaid.js
+完成（`app/static/mermaid.js` + `app/static/vendor/mermaid/`，无 CDN）。
 
 关于 nl2br：单换行即换行，符合中文写作者的习惯；标准 CommonMark 里单换行
 只是空格，如果要严格 CommonMark 语义，把 EXTENSIONS 里的 nl2br 去掉即可。
+mermaid 源码是多行的，但它的换行不会被 nl2br 转成 <br>（见 _mermaid_fence_format
+的注释，以及 scripts/check_markdown.py 里的 check_mermaid 断言）。
 
 文章内容只来自受信任的管理员（单用户博客），因此允许内嵌 HTML；
 如果需要多作者或开放投稿，请在渲染后追加 HTML 白名单清洗。
@@ -41,6 +47,104 @@ def _slugify(value, separator: str = "-") -> str:
     text = re.sub(r"[^\w\u3400-\u4dbf\u4e00-\u9fff]+", separator, text)
     text = re.sub(rf"{re.escape(separator)}{{2,}}", separator, text)
     return text.strip(separator) or "section"
+
+
+# ---------------------------------------------------------------------------
+# mermaid 图表
+# ---------------------------------------------------------------------------
+
+# 图表容器的类名。JS（app/static/mermaid.js）按这个选择器找图，
+# CSS（app/static/style.css 的「mermaid 图表」段）按它排版，三处必须一致。
+MERMAID_CLASS = "mermaid"
+
+# 首行图表类型 → 中文通名，用于 aria-label（屏幕阅读器念出来的名字）。
+# mermaid 的图表声明都在第一行（flowchart TD / sequenceDiagram / ...），
+# 按「-」截断以兼容 flowchart-elk 这类带渲染器后缀的写法。
+_MERMAID_DIAGRAM_KINDS = {
+    "flowchart": "流程图",
+    "graph": "流程图",
+    "sequencediagram": "时序图",
+    "classdiagram": "类图",
+    "statediagram": "状态图",
+    "erdiagram": "实体关系图",
+    "journey": "用户旅程图",
+    "gantt": "甘特图",
+    "pie": "饼图",
+    "quadrantchart": "象限图",
+    "requirementdiagram": "需求图",
+    "gitgraph": "Git 分支图",
+    "mindmap": "思维导图",
+    "timeline": "时间线",
+    "sankey": "桑基图",
+    "xychart": "XY 图表",
+    "block": "区块图",
+    "packet": "数据包图",
+    "architecture": "架构图",
+    "kanban": "看板",
+    "c4context": "C4 架构图",
+    "c4container": "C4 架构图",
+    "c4component": "C4 架构图",
+    "c4dynamic": "C4 架构图",
+}
+_MERMAID_FALLBACK_KIND = "图表"
+
+
+def _mermaid_kind(source: str) -> str:
+    """从源码首行推断图表类型；认不出就退回通名。
+
+    只影响 aria-label 的说法（「Mermaid 流程图」vs「Mermaid 图表」），
+    推断失败不会让渲染出错，所以这里允许宽松。
+    """
+    for line in source.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # 声明后面可能跟方向（flowchart TD）、标题（pie title 销量）或注释（%%）。
+        token = stripped.split(maxsplit=1)[0]
+        if token.startswith("%%"):  # 首行是注释：继续往下找声明行
+            continue
+        key = token.lower().split("-", 1)[0]
+        return _MERMAID_DIAGRAM_KINDS.get(key, _MERMAID_FALLBACK_KIND)
+    return _MERMAID_FALLBACK_KIND
+
+
+def _mermaid_fence_format(source, language, class_name, options, md, **kwargs) -> str:
+    """superfences 的 mermaid 围栏 formatter：源码 → 图表容器。
+
+    输出形如
+        <div class="mermaid" role="img" aria-label="Mermaid 流程图">flowchart TD
+            A[开始] --&gt; B[结束]</div>
+
+    三点设计说明：
+
+    1. **源码以文本节点留在 div 里**（HTML 转义后）。浏览器端 mermaid 读
+       `textContent` 拿到原始源码再画 SVG；JS 没跑起来时读者看到的是源码
+       本身而不是空白，属于可接受的降级。
+    2. **换行不会被 nl2br 转成 <br>**。nl2br 是行内 pattern（
+       `markdown.extensions.nl2br` 注册在 inlinePatterns 的 `nl` 上），
+       而围栏内容在进入行内解析之前已被 superfences stash 成占位符，
+       换行不会经过 nl2br。用 div 而不是 <pre><code> 也不影响这一点。
+       结论由 scripts/check_markdown.py 的 check_mermaid 断言守住。
+    3. **不继承 pymdownx 的 fence_div_format**：那个函数不转义双引号，而且
+       没法加 role / aria-label。这里自己拼属性，转义交给 html.escape。
+    """
+    classes = list(kwargs.get("classes") or [])
+    if class_name:
+        classes.insert(0, class_name)
+    class_attr = f' class="{html.escape(" ".join(classes), quote=True)}"' if classes else ""
+    raw_id = kwargs.get("id_value") or ""
+    id_attr = f' id="{html.escape(str(raw_id), quote=True)}"' if raw_id else ""
+    extra_attrs = kwargs.get("attrs") or {}
+    extra_attr = "".join(
+        f' {key}="{html.escape(str(value), quote=True)}"' for key, value in extra_attrs.items()
+    )
+    kind = _mermaid_kind(source)
+    label = f"Mermaid {kind}" if kind != _MERMAID_FALLBACK_KIND else f"Mermaid {_MERMAID_FALLBACK_KIND}"
+    return (
+        f"<div{class_attr}{id_attr}{extra_attr} role=\"img\" "
+        f'aria-label="{html.escape(label, quote=True)}">'
+        f"{html.escape(source, quote=True)}</div>"
+    )
 
 
 EXTENSIONS = [
@@ -77,7 +181,19 @@ EXTENSION_CONFIGS = {
         "preview": False,
     },
     # 代码：服务端 Pygments 着色，输出 <div class="language-x highlight">。
-    "pymdownx.superfences": {},
+    # custom_fences：```mermaid 单独走一条路，输出 <div class="mermaid">源码</div>
+    # 交给浏览器里的 mermaid.js 画图（见 _mermaid_fence_format）。
+    # 注意 format 必须是可调用的 formatter：传 None 会让 _formatter 直接返回
+    # None，围栏内容退化成裸文本，不会报错但图是坏的。
+    "pymdownx.superfences": {
+        "custom_fences": [
+            {
+                "name": "mermaid",
+                "class": MERMAID_CLASS,
+                "format": _mermaid_fence_format,
+            }
+        ]
+    },
     "pymdownx.highlight": {
         "use_pygments": True,
         "css_class": "highlight",

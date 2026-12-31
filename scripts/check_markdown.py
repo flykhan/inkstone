@@ -2,7 +2,7 @@
 """Markdown / LaTeX 数学渲染断言（仅用标准库，直接调用应用内渲染器）。
 
 用一份内置 fixture 覆盖「完整 Markdown + 数学」的全部语法，渲染后对 HTML 做
-结构断言；另外检查代码块隔离、坏公式降级与输出幂等。
+结构断言；另外检查代码块隔离、mermaid 图表容器、坏公式降级与输出幂等。
 
 用法：
     .venv/bin/python scripts/check_markdown.py
@@ -240,6 +240,58 @@ ROW_HEADER_TABLE_DOC = (
     "<thead><tr><th>项目</th><th>数值</th></tr></thead>\n"
     "<tbody><tr><th>厚度</th><td>12 mm</td></tr></tbody>\n"
     "</table>\n"
+)
+
+# ---------------------------------------------------------------------------
+# mermaid 图表夹具（对应 app/markdown_render.py 的 _mermaid_fence_format）
+# ---------------------------------------------------------------------------
+
+# 流程图：aria-label 应推断成「流程图」；源码里的 --> 必须转义成 --&gt;
+MERMAID_FLOWCHART_DOC = (
+    "```mermaid\n"
+    "flowchart TD\n"
+    "    A[开始] --> B{判断}\n"
+    "    B -->|是| C[结束]\n"
+    "```\n"
+)
+
+# 时序图：类型推断不能只会认 flowchart
+MERMAID_SEQUENCE_DOC = (
+    "```mermaid\n"
+    "sequenceDiagram\n"
+    "    Alice->>Bob: 你好\n"
+    "```\n"
+)
+
+# 认不出的声明行：退化成通名「图表」，不能抛异常
+MERMAID_UNKNOWN_DOC = (
+    "```mermaid\n"
+    "mysterydiagram TD\n"
+    "    X --> Y\n"
+    "```\n"
+)
+
+# 注释打头：声明行在后面，类型推断要跳过 %% 继续往下找
+MERMAID_COMMENT_FIRST_DOC = (
+    "```mermaid\n"
+    "%% 先写一行注释\n"
+    "gantt\n"
+    "    title 排期\n"
+    "```\n"
+)
+
+# 注入探针：源码里的标签、引号、箭头都必须被 HTML 转义
+MERMAID_ESCAPE_DOC = (
+    "```mermaid\n"
+    'flowchart LR\n    A["<script>alert(1)</script>"] --> B\n'
+    "```\n"
+)
+
+# 普通围栏回归探针：非 mermaid 的代码块行为必须一点没变
+MERMAID_NEIGHBOUR_DOC = (
+    "```python\n"
+    "print('不是图表')\n"
+    "```\n"
 )
 
 
@@ -1139,6 +1191,203 @@ def check_toc_contract(checks: Checks, render) -> None:
                   "style.css 里有 .toc__item--h4", snippet(css, "--h4", 40, 40))
 
 
+def check_mermaid(checks: Checks, render) -> None:
+    """mermaid 围栏：出图表容器 + 无障碍名称，源码转义且不经过 nl2br。"""
+    section = "mermaid 图表"
+
+    try:
+        html = str(render(MERMAID_FLOWCHART_DOC))
+    except Exception as exc:  # noqa: BLE001
+        checks.expect(section, "mermaid 围栏渲染不抛异常", False,
+                      "render_markdown 正常返回", f"{type(exc).__name__}: {exc}")
+        return
+    checks.expect(section, "mermaid 围栏渲染不抛异常", True,
+                  "render_markdown 正常返回", "已正常返回")
+
+    container = find_tag(html, r'<div class="mermaid"[^>]*>.*?</div>')
+    checks.expect(section, "围栏渲染成 <div class=\"mermaid\">", container is not None,
+                  '<div class="mermaid" …>源码</div>', snippet(html, "mermaid"))
+    checks.expect(section, "不再退化成 <pre><code class=\"language-mermaid\">",
+                  "language-mermaid" not in html.lower()
+                  and "class=\"mermaid\"" in html,
+                  "没有 language-mermaid 类，容器是 .mermaid",
+                  snippet(html, "language-mermaid") if "language-mermaid" in html.lower()
+                  else snippet(html, "mermaid"))
+
+    if container is None:
+        return
+
+    checks.expect(section, "容器不套 <pre>/<code>（源码是纯文本节点）",
+                  "<pre" not in container.lower() and "<code" not in container.lower(),
+                  "容器内没有 <pre>/<code>", snippet(container, "flowchart"))
+    checks.expect(section, "容器带 role=\"img\"（屏幕阅读器按图读）",
+                  'role="img"' in container,
+                  'role="img"', snippet(container, "role="))
+    checks.expect(section, "容器带 aria-label（可访问名称非空）",
+                  re.search(r'aria-label="[^"]+"', container) is not None,
+                  'aria-label="Mermaid …"', snippet(container, "aria-label"))
+    checks.expect(section, "流程图推断为「流程图」",
+                  'aria-label="Mermaid 流程图"' in container,
+                  'aria-label="Mermaid 流程图"', snippet(container, "aria-label"))
+    checks.expect(section, "aria-label 与 role 在同一个标签上",
+                  re.search(r'<div[^>]*role="img"[^>]*aria-label="[^"]+"[^>]*>', container) is not None,
+                  "同一个 <div> 上同时有 role 与 aria-label", snippet(container, "<div"))
+    checks.expect(section, "源码作为文本节点留下（JS 未加载时仍可读）",
+                  "flowchart TD" in container and "A[开始]" in container,
+                  "容器文本里能读到原始源码", snippet(container, "flowchart TD"))
+
+    # nl2br 是行内 pattern，围栏内容在进 行内解析前已被 superfences stash。
+    # 这条断言就是防「哪换位围栏实现导致多行 mermaid 贴成一团」。
+    checks.expect(section, "多行源码里没有 <br>（nl2br 未误伤围栏内容）",
+                  "<br" not in container.lower(),
+                  "容器里不出现 <br> / <br />", snippet(container, "<br") if "<br" in container.lower()
+                  else snippet(container, "flowchart TD"))
+    checks.expect(section, "源码换行保留为文本换行（未压成一行）",
+                  "\n    A[开始] --&gt; B{判断}" in container,
+                  "第二行前面仍带 4 个空格缩进",
+                  snippet(container, "A[开始]"))
+
+    # 箭头若不转义，浏览器会把 --> 当成注释/标签边界的开始。
+    checks.expect(section, "箭头 --> 被转义成 --&gt;",
+                  "--&gt;" in container and "-->" not in container,
+                  "源码里只有 --&gt;，没有裸 -->", snippet(container, "--&gt;"))
+
+    escaped = str(render(MERMAID_ESCAPE_DOC))
+    checks.expect(section, "源码里的标签被转义（无裸 <script> 注入）",
+                  "<script" not in escaped.lower() and "&lt;script&gt;" in escaped,
+                  "&lt;script&gt; 出现、裸 <script 不出现",
+                  snippet(escaped, "script"))
+    escaped_text = strip_inner_tags(escaped)
+    checks.expect(section, "源码里的双引号被转义（属性不提前闭合）",
+                  '"' not in escaped_text and "&quot;" in escaped,
+                  "文本节点里没有裸双引号，引号以 &quot; 出现",
+                  snippet(escaped_text, "A["))
+    checks.expect(section, "转义后源码仍完整（没被剥掉内容）",
+                  "alert(1)" in escaped and "A[" in escaped,
+                  "alert(1) 与 A[ 都还在",
+                  snippet(escaped, "alert(1)"))
+
+    sequence = str(render(MERMAID_SEQUENCE_DOC))
+    checks.expect(section, "时序图推断为「时序图」",
+                  'aria-label="Mermaid 时序图"' in sequence,
+                  'aria-label="Mermaid 时序图"', snippet(sequence, "aria-label"))
+    checks.expect(section, "时序图源码同样被转义（->> → -&gt;&gt;）",
+                  "-&gt;&gt;" in sequence and "->>" not in sequence,
+                  "-&gt;&gt;", snippet(sequence, "-&gt;"))
+
+    commented = str(render(MERMAID_COMMENT_FIRST_DOC))
+    checks.expect(section, "首行是 %% 注释时仍推断出「甘特图」",
+                  'aria-label="Mermaid 甘特图"' in commented,
+                  'aria-label="Mermaid 甘特图"', snippet(commented, "aria-label"))
+
+    unknown = ""
+    try:
+        unknown = str(render(MERMAID_UNKNOWN_DOC))
+        unknown_ok = True
+    except Exception as exc:  # noqa: BLE001
+        unknown_ok = False
+        unknown = f"{type(exc).__name__}: {exc}"
+    checks.expect(section, "认不出的图表类型不抛异常", unknown_ok,
+                  "render_markdown 正常返回", "已正常返回" if unknown_ok else unknown)
+    checks.expect(section, "认不出的图表类型退化成「图表」",
+                  'aria-label="Mermaid 图表"' in unknown and 'class="mermaid"' in unknown,
+                  'aria-label="Mermaid 图表"',
+                  snippet(unknown, "aria-label") if unknown_ok else unknown)
+
+    # 普通围栏回归：mermaid 定制不能把别的语言带跑。
+    neighbour = str(render(MERMAID_NEIGHBOUR_DOC))
+    checks.expect(section, "普通围栏仍是 <pre><code>（行为未变）",
+                  "<pre" in neighbour and "class=\"mermaid\"" not in neighbour,
+                  "<pre>…</code></pre>，且无 .mermaid 容器",
+                  snippet(neighbour, "print"))
+    checks.expect(section, "普通围栏仍带语言类（language-python）",
+                  "language-python" in neighbour.lower(),
+                  "language-python", snippet(neighbour, "language-"))
+    checks.expect(section, "普通围栏不套 mermaid 的 role/aria-label",
+                  'role="img"' not in neighbour,
+                  "没有 role=\"img\"", snippet(neighbour, "<pre"))
+
+    again = str(render(MERMAID_FLOWCHART_DOC))
+    checks.expect(section, "mermaid 围栏渲染幂等", again == html,
+                  "两次输出完全相同",
+                  f"长度 {len(again)} vs {len(html)}")
+
+    # 直接测类型推断本身：边界（空源码、渲染器后缀）由这里兜住。
+    from app.markdown_render import _mermaid_kind  # 局部导入：直接测推断本身
+
+    checks.expect(section, "_mermaid_kind：带渲染器后缀（flowchart-elk）仍认 flowchart",
+                  _mermaid_kind("flowchart-elk TD\n    A-->B") == "流程图",
+                  "流程图", _mermaid_kind("flowchart-elk TD\n    A-->B"))
+    checks.expect(section, "_mermaid_kind：空源码退化成「图表」",
+                  _mermaid_kind("") == "图表" and _mermaid_kind("\n   \n") == "图表",
+                  "图表", _mermaid_kind(""))
+    checks.expect(section, "_mermaid_kind：只有注释也退化成「图表」",
+                  _mermaid_kind("%% 只有注释\n") == "图表",
+                  "图表", _mermaid_kind("%% 只有注释\n"))
+    checks.expect(section, "_mermaid_kind：首行空行后仍能识别声明",
+                  _mermaid_kind("\n\npie title 销量") == "饼图",
+                  "饼图", _mermaid_kind("\n\npie title 销量"))
+
+
+def check_mermaid_wiring(checks: Checks) -> None:
+    """前端接线：模板引 mermaid.js、JS 按 .mermaid 找图、CSS 有对应段落。"""
+    section = "mermaid 接线"
+
+    template_path = REPO_ROOT / "app" / "templates" / "base.html"
+    template = template_path.read_text(encoding="utf-8") if template_path.exists() else ""
+    checks.expect(section, "base.html 引入 mermaid.js 且带 defer",
+                  re.search(r'<script[^>]+src="/static/mermaid\.js[^"]*"[^>]*\bdefer\b',
+                            template) is not None,
+                  '<script src="/static/mermaid.js…" defer>',
+                  snippet(template, "mermaid.js"))
+
+    js_path = REPO_ROOT / "app" / "static" / "mermaid.js"
+    js = js_path.read_text(encoding="utf-8") if js_path.exists() else ""
+    checks.expect(section, "mermaid.js 存在", bool(js),
+                  "app/static/mermaid.js 非空", f"{len(js)} 字符")
+    checks.expect(section, "按 .mermaid 选择器找图（与渲染器类名一致）",
+                  'DIAGRAM_SELECTOR = ".mermaid"' in js,
+                  'DIAGRAM_SELECTOR = ".mermaid"', snippet(js, "DIAGRAM_SELECTOR"))
+    checks.expect(section, "画成功后打 data-mermaid=\"rendered\"",
+                  'setAttribute(STATE_ATTR, "rendered")' in js,
+                  'data-mermaid="rendered"', snippet(js, '"rendered"'))
+    checks.expect(section, "画坏了退回源码态 data-mermaid=\"error\"",
+                  'setAttribute(STATE_ATTR, "error")' in js,
+                  'data-mermaid="error"', snippet(js, '"error"'))
+    checks.expect(section, "没有图表就完全不下载渲染库（按需加载）",
+                  "nodes.length === 0" in js and "return;" in js,
+                  "boot() 里 nodes 为空直接 return", snippet(js, "nodes.length === 0"))
+    checks.expect(section, "渲染库走本地 vendor，不引 CDN",
+                  "/static/vendor/mermaid/mermaid.min.js" in js
+                  and "cdn." not in js.lower() and "unpkg" not in js.lower(),
+                  "/static/vendor/mermaid/mermaid.min.js", snippet(js, "BUNDLE_URL"))
+    checks.expect(section, "关闭 mermaid 自带 startOnLoad（防两次并发 run）",
+                  "startOnLoad = false" in js,
+                  "window.mermaid.startOnLoad = false", snippet(js, "startOnLoad"))
+
+    bundle = REPO_ROOT / "app" / "static" / "vendor" / "mermaid" / "mermaid.min.js"
+    size = bundle.stat().st_size if bundle.exists() else 0
+    checks.expect(section, "本地 mermaid 产物存在且是完整包（> 1 MB）",
+                  size > 1_000_000,
+                  "> 1 000 000 字节", f"{size} 字节")
+    license_path = REPO_ROOT / "app" / "static" / "vendor" / "mermaid" / "LICENSE"
+    checks.expect(section, "vendor 里带 LICENSE", license_path.exists(),
+                  "app/static/vendor/mermaid/LICENSE", str(license_path))
+
+    css_path = REPO_ROOT / "app" / "static" / "style.css"
+    css = css_path.read_text(encoding="utf-8") if css_path.exists() else ""
+    checks.expect(section, "style.css 有 mermaid 段落",
+                  ".prose .mermaid" in css,
+                  ".prose .mermaid 选择器", snippet(css, ".prose .mermaid"))
+    checks.expect(section, "CSS 按 data-mermaid 分源码态与已渲染态",
+                  '[data-mermaid="rendered"]' in css and '[data-mermaid="error"]' in css,
+                  '两套 [data-mermaid=…] 样式',
+                  snippet(css, 'data-mermaid="rendered"'))
+    checks.expect(section, "源码态保留换行与缩进（white-space）",
+                  re.search(r'\.prose \.mermaid\b[^}]*white-space:\s*pre', css, re.S) is not None,
+                  "white-space: pre", snippet(css, "white-space"))
+
+
 def check_isolation(checks: Checks, html: str) -> None:
     """代码块隔离：围栏里的数学/强调语法必须原样保留。"""
     section = "代码块隔离"
@@ -1272,6 +1521,8 @@ def main(argv: list[str] | None = None) -> int:
     check_nested_anchors(checks, render_markdown)
     check_tables_and_images(checks, render_markdown)
     check_toc_contract(checks, render_markdown)
+    check_mermaid(checks, render_markdown)
+    check_mermaid_wiring(checks)
     check_isolation(checks, html)
     check_stability(checks, render_markdown)
 

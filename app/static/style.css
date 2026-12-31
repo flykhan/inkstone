@@ -3621,6 +3621,96 @@ html.toc-open body {
   margin: 0;
 }
 
+/* ---------- 16c. mermaid 图表 ---------- */
+
+/*
+  服务端把 ```mermaid 渲染成 <div class="mermaid" role="img" aria-label="…">源码</div>
+  （见 app/markdown_render.py 的 _mermaid_fence_format），浏览器端由
+  app/static/mermaid.js 按需加载本地打包的 mermaid.js 画成 SVG。
+
+  同一个类有两种状态，靠 JS 打的 data-mermaid 属性区分：
+
+  1. 未渲染（没有 JS / mermaid.js 还没加载完 / 画图抛错）：
+     data-mermaid 缺失或为 "error"，容器退化成「源码块」——纸张色底 + 等宽字，
+     读者至少看得到图怎么画的，而不是一块空白。
+  2. 已渲染（data-mermaid="rendered"）：mermaid 已经把 SVG 塞进 div，
+     容器只留排版职责，源码块的视觉全部撤掉。
+
+  这里**不给 SVG 写任何颜色**：mermaid 的配色由 mermaid.js 按运行时的 CSS 变量
+  （--bg / --ink / --accent / --accent-soft / --muted / --surface / --surface-2 /
+  --font-sans / --font-mono）现算成 themeVariables，四套皮肤自动跟随，
+  不需要为每套皮肤写一份覆盖。源码块的配色走 --ink-2 / --surface-2，
+  这一对是 scripts/check_tokens.py 里逐皮肤验过对比度的（≥4.5:1）。
+*/
+
+.prose .mermaid {
+  margin: 1.75em 0;
+  padding: 0.875rem 1rem;
+  /* 源码态要保留换行与缩进，否则多行 mermaid 贴成一团；
+     画成 SVG 后由下面 rendered 那条规则改回 normal。 */
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* 画图失败：源码块上面加一条红字提示，别让读者以为图坏了是自己网络的问题。 */
+.prose .mermaid[data-mermaid="error"] {
+  border-color: var(--accent);
+}
+
+.prose .mermaid[data-mermaid="error"]::before {
+  content: "图表渲染失败，下面是源码：";
+  display: block;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  color: var(--accent-strong);
+}
+
+/* 已渲染：撤掉源码块的一切视觉，只留一个居中容器。 */
+.prose .mermaid[data-mermaid="rendered"] {
+  padding: 0.5rem 0;
+  white-space: normal;
+  overflow-wrap: normal;
+  font-family: var(--font-sans);
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  /* SVG 是 inline 元素，靠 text-align 居中；配合 mermaid 给的
+     width:100% + max-width:<自然宽度>px，图永远比容器窄，不会出现
+     「居中后左边滚不到」的 flex 经典坑。 */
+  text-align: center;
+}
+
+/* mermaid 生成的 SVG：不撑破版心，超出时由容器的 overflow-x 横向滚动。
+   只设 max-width:100% 而不设 width:100%——小图不要被拉大糊掉。 */
+.prose .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 打印：图如果已经画成 SVG 就正常印；没画出来就保留源码块（比空白有用）。 */
+@media print {
+  .prose .mermaid {
+    overflow-x: visible;
+    border-color: var(--print-line);
+  }
+
+  .prose .mermaid[data-mermaid="rendered"] {
+    border: 0;
+  }
+}
+
 /* ---------- 17. 代码块增强（JS 生成外壳） ---------- */
 
 .code-block {

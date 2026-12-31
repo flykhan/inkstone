@@ -153,5 +153,11 @@
   </dialog>
 
   <script src="/static/app.js?v={{ asset_version }}"></script>
+  {#- mermaid 图表：defer 保证 DOM 就绪后再跑，且脚本内部先查页面上有没有
+      <div class="mermaid">，一张都没有就不去拉那 3.5 MB 的渲染库。
+      这个脚本本身只有几 KB，所以挂在全站 base 上（文章页、关于页都可能渲染出
+      图表），不需要按页面挑。用官方预编译的 IIFE 而不是自己打 ESM 包的原因，
+      见 app/static/vendor/mermaid/README.md 的「踩坑记录」。 -#}
+  <script src="/static/mermaid.js?v={{ asset_version }}" defer></script>
 </body>
 </html>
