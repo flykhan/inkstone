@@ -263,12 +263,13 @@ docker compose up -d --build   # the blog-data volume is kept
 Image: `flykhan/inkstone` (linux/amd64 + linux/arm64 multi-arch), manifest list digest:
 
 ```
-sha256:d73a6c52f7d87aa4b4926b3886fdb667e0d6d126d5b1c62a84d3c11527c17744
+sha256:c51f4d06b5432d42b27d45782961134e81828dccac782d50555c2e6ba4192645
 ```
 
 
 | Tag | Notes |
 |---|---|
+| `2.19.0` | Pinned version (current latest: native Mermaid diagrams — local bundle, lazy load, theme-aware) |
 | `2.18.0` | Pinned version (current latest: interactive contribution heatmap, Unifont CJK subset, panel stays open while you pick) |
 | `2.17.0` | Tag cloud view, contribution heatmap, font switcher |
 | `2.16.0` | Appearance split into three menus (theme / layout / reading) |

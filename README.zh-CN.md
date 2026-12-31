@@ -264,12 +264,13 @@ docker compose up -d --build   # 数据卷 blog-data 会保留
 镜像：`flykhan/inkstone`（linux/amd64 + linux/arm64 多架构），manifest list digest：
 
 ```
-sha256:d73a6c52f7d87aa4b4926b3886fdb667e0d6d126d5b1c62a84d3c11527c17744
+sha256:c51f4d06b5432d42b27d45782961134e81828dccac782d50555c2e6ba4192645
 ```
 
 
 | Tag | 说明 |
 |---|---|
+| `2.19.0` | 固定版本（当前最新：原生 Mermaid 图表——本地打包、按需加载、跟随主题） |
 | `2.18.0` | 固定版本（当前最新：贡献热力图可交互、Unifont 中文子集、面板选完不收起） |
 | `2.17.0` | 标签页词云视图、关于页贡献热力图、字体切换 |
 | `2.16.0` | 外观菜单拆成「外观 / 版式 / 阅读」三个独立菜单 |
